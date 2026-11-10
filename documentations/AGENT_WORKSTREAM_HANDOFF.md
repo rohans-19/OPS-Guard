@@ -4,7 +4,7 @@
 
 The Phase 1 runtime and replay dashboard merged into `main` on November 10. The standalone kind lab verified the four clean scale cases and the four attacks assigned to the pod-log channel. The November 13 demo, shared gateway and executor integration, full model experiment, and final paper results are open.
 
-This checklist uses the [team plan](OPSGUARD_TEAM_PLAN.md) for workstream ownership and case counts. The separate project workflow and step-by-step implementation guide describe the broader system, including additional read tools, the full benchmark and paper responsibilities. Their phase numbers differ from the team plan. In the original plan the executor handoff names Rishab, which now means **Rohan S** after the role swap.
+This checklist uses the team plan for workstream ownership and case counts. In that plan the executor handoff names Rishab, which now means **Rohan S** after the role swap. The Project Journey maps this workstream to the broader Word guide and its different phase numbering. [Team plan](OPSGUARD_TEAM_PLAN.md) · [Word guide alignment](PROJECT_JOURNEY.md#alignment-with-the-step-by-step-implementation-plan)
 
 ## Responsibilities and acceptance
 
