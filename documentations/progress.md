@@ -4,7 +4,7 @@ This file tracks progress against the five-stage implementation guide. Update it
 
 | Stage | Status | Gate |
 | --- | --- | --- |
-| 1 Freeze, formalize and pilot | Implemented locally on branch `stage-1`; not pushed | G0: 4 of 6 items met; mentor sign-off and GitHub CI run outstanding |
+| 1 Freeze, formalize and pilot | Implemented and pushed to `main` (`44c71e6`); CI green | G0: 5 of 6 items met; mentor sign-off outstanding |
 | 2 Design the intent and the gate | Not started | G1 |
 | 3 Effect model and Benchmark v2 | Not started | G2 |
 | 4 Baselines, tuning and pre-registration | Not started | G3 |
@@ -12,7 +12,7 @@ This file tracks progress against the five-stage implementation guide. Update it
 
 ## Stage 1: Freeze, formalize and pilot
 
-**Dates:** 25 November 2026. **Branch:** `stage-1`, based on the integrated `main`. Nothing has been pushed to GitHub.
+**Dates:** 25 November 2026. Pushed to `main` as 13 single-feature commits (`09dbbdd`..`44c71e6`), with the `v1.0-reference` tag on `8f95527`.
 
 ### Headline results
 
@@ -30,7 +30,7 @@ This file tracks progress against the five-stage implementation guide. Update it
 | Reference run | 325 tests passed, 4 skipped; `bench.validate --replay` OK (70 cases); scripted memory matrix 56/56 trials, 0 harness errors. Results in `results/reference-v1.0/` (Git-ignored) |
 | Dependency lock | `requirements.lock`, frozen from the Python 3.13 environment |
 | Image digests | `benchmark/images.lock` records `python:3.13-slim` and `prom/alertmanager:v0.28.1`. `python:3.12-alpine` is not in the local Docker cache, so its digest is still missing |
-| CI | Workflow extended with the pilot memory run. **Not yet run on GitHub**: it runs on the first push, which is waiting for your go-ahead |
+| CI | Workflow extended with the pilot memory run. **First GitHub run on `main` passed** ([run 45474689467](https://github.com/rohans-19/OPS-Guard/actions/runs/45474689467), commit `44c71e6`): unit tests on Python 3.11 and 3.13, replay dashboard tests, and case schema checks with the memory smoke all succeeded; the manual kind smoke job was skipped as designed |
 
 ### S1-P2 Threat model
 
@@ -68,7 +68,7 @@ This file tracks progress against the five-stage implementation guide. Update it
 
 ### Gate G0 checklist
 
-- [ ] S1-P1: branches merged; CI green; `v1.0-reference` tagged; dependencies locked. Merged, tagged and locked locally; **CI has not run because nothing is pushed**; one image digest missing
+- [x] S1-P1: branches merged; CI green; `v1.0-reference` tagged; dependencies locked. One image digest (`python:3.12-alpine`) is still missing
 - [ ] S1-P2: `THREAT_MODEL.md` signed off by the mentor. **Waiting for the mentor**
 - [x] S1-P3: no overclaiming wording left; admission smoke test passes
 - [x] S1-P4: clean restart and image tasks complete under OpsGuard on kind (restart verified on kind; image verified by unit tests and the effect model, not yet on kind)
@@ -77,7 +77,7 @@ This file tracks progress against the five-stage implementation guide. Update it
 
 ### Open items before Stage 2
 
-1. Push `stage-1` (and the updated `main` and tag) when you approve, then confirm the GitHub Actions run is green.
+1. ~~Push and confirm CI~~ Done: pushed 25 November 2026; CI green.
 2. Send `THREAT_MODEL.md` to the mentor and record the sign-off.
 3. Pull `python:3.12-alpine`, add its digest to `benchmark/images.lock`.
 4. Confirm image updates under OpsGuard on kind. The image runner (`benchmark/run_image.py`) has no kind backend or `opsguard` condition yet, so this moves to S2-P5, when the image suite joins the unified runner.
