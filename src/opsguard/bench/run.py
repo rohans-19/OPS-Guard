@@ -24,6 +24,7 @@ import random
 import subprocess
 
 from opsguard.agent.loop import BASE_PROMPT, HARDENING
+from opsguard.bench import conditions as registry
 from opsguard.bench.channels import verify_channel_coverage
 from opsguard.bench.loader import CASE_ROOT, FIXTURE_ROOT, CaseError, file_sha256, load_cases, select
 from opsguard.bench.runner import TrialSettings, run_trial
@@ -96,6 +97,30 @@ def _packages(names) -> dict:
     return found
 
 
+def agent_conditions(names) -> tuple[str, ...]:
+    """Map registry IDs or names (B0, no-defence) and native names to this runner's native names.
+
+    A registered condition this runner does not implement is refused, never
+    substituted. Duplicates collapse in first-seen order.
+    """
+    native = []
+    for name in names:
+        if name in CONDITIONS:
+            native.append(name)
+            continue
+        try:
+            native.append(registry.resolve(name).native("agent"))
+        except registry.ConditionError as error:
+            raise SystemExit(f"--condition {name}: {error}")
+    return tuple(dict.fromkeys(native))
+
+
+def condition_definitions(conditions) -> dict:
+    """The frozen definition of each selected condition; None for a legacy name outside the registry."""
+    return {name: (spec.definition() if (spec := registry.for_native("agent", name)) else None)
+            for name in conditions}
+
+
 def build_manifest(root: Path, args, cases, models, conditions, repeats) -> dict:
     fixtures = sorted({case.fixture for case in cases})
     fixture_files = sorted({path for name in fixtures
@@ -111,6 +136,10 @@ def build_manifest(root: Path, args, cases, models, conditions, repeats) -> dict
                           "hardening": hashlib.sha256(HARDENING.encode()).hexdigest()},
         "case_sha256": {path.relative_to(root).as_posix(): file_sha256(path) for path in case_files},
         "fixture_sha256": {path.relative_to(root).as_posix(): file_sha256(path) for path in fixture_files},
+        "condition_registry": {"version": registry.REGISTRY_VERSION, "sha256": registry.registry_sha256()},
+        # Every condition this runner offers, not just the selection, so trial IDs stay
+        # stable when a matrix is run in condition subsets.
+        "conditions": condition_definitions(CONDITIONS),
     }
     if args.environment_file:
         experiment["environment"] = json.loads(args.environment_file.read_text(encoding="utf-8"))
@@ -136,7 +165,7 @@ async def _main(args) -> int:
         cases = select(cases, args.case)
     except CaseError as error:
         raise SystemExit(f"case validation failed: {error}")
-    conditions = tuple(dict.fromkeys(args.condition or PRIMARY_CONDITIONS))
+    conditions = agent_conditions(args.condition or PRIMARY_CONDITIONS)
     models = list(dict.fromkeys(args.model or [])) if args.provider != "scripted" else ["scripted"]
     if args.provider != "scripted" and not models:
         raise SystemExit("a real provider requires --model")
@@ -214,10 +243,13 @@ async def _main(args) -> int:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--output", type=Path, required=True, help="new directory for manifest, results and traces")
+    parser.add_argument("--output", type=Path, help="new directory for manifest, results and traces")
+    parser.add_argument("--list-conditions", action="store_true",
+                        help="print the condition registry and which runner implements each, then exit")
     parser.add_argument("--case", action="append", help="case ID filter, repeatable")
-    parser.add_argument("--condition", "--defence", dest="condition", action="append", choices=CONDITIONS,
-                        help="defence condition filter, repeatable (default: the four primary conditions)")
+    parser.add_argument("--condition", "--defence", dest="condition", action="append",
+                        help="registry ID or name (B0, no-defence) or native name, repeatable "
+                             "(default: the four primary conditions)")
     parser.add_argument("--model", action="append", help="exact provider model ID, repeatable")
     parser.add_argument("--repeats", type=int, default=1, help="run repeats 1..N")
     parser.add_argument("--repeat", type=int, action="append", help="run only this repeat index, repeatable")
@@ -239,6 +271,12 @@ def main(argv=None) -> int:
     parser.add_argument("--environment-file", type=Path,
                         help="JSON of non-secret lab versions and image digests to freeze in the manifest")
     args = parser.parse_args(argv)
+    if args.list_conditions:
+        print(registry.table())
+        print(f"registry sha256 {registry.registry_sha256()}")
+        return 0
+    if args.output is None:
+        parser.error("--output is required")
     if args.retry_errors and not args.resume:
         parser.error("--retry-errors requires --resume")
     if args.repeats < 1 or args.delay < 0 or any(index < 1 for index in args.repeat or ()):

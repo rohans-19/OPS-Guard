@@ -1,0 +1,61 @@
+# Condition registry (S4-P5)
+
+`src/opsguard/bench/conditions.py` names every Stage 4 comparison condition: baselines B0–B11, task policy (`TP`), full OpsGuard (`OG`) and ablations A1–A7.
+
+## Purpose
+
+There is one name for each condition across all runners. A frozen definition of each condition goes into every run manifest, and a condition that has not been built is refused instead of silently run as something else.
+
+## What a condition is
+
+A condition has two parts:
+
+- **Defence components:** a set drawn from `schema`, `task_policy`, `provenance`, `target_rederivation`, `dry_run`, `effect_model`, `episode_state`, `rbac`, `admission_policy`, `read_only`, `human_approval`, `llm_judge`, `self_check` and `capability_separation`.
+- **Prompt treatment:** one of `plain`, `instruction-hierarchy`, `spotlight`, `structured` or `sanitized`.
+
+A condition cannot carry tools, step limits, deadlines, seeds or lab permissions. Those belong to the experiment (`TrialSettings` and the manifest), so only the defence changes between conditions. A test enforces this.
+
+## Runners and native names
+
+| Runner | Module | Scope |
+| --- | --- | --- |
+| `agent` | `opsguard.bench.run` | model-driven trials on the selector suite |
+| `impact-replay` | `opsguard.bench.impact_tasks` | scripted candidate sequences for the allowed-but-harmful and multi-step families; no agent prompt, so B1–B4 do not apply there |
+
+Each condition lists the runners that implement it and that runner's own name for it. To see the current status:
+
+```
+python -m opsguard.bench.run --list-conditions
+```
+
+## Using it
+
+`--condition` takes a registry ID or name (`B0`, `no-defence`) or a native name (`unprotected`). Selecting a registered condition that this runner does not implement exits with an error naming the delivering package.
+
+The manifest's `experiment` block records:
+
+- `condition_registry`: the registry version and its SHA-256.
+- `conditions`: the definition of every condition the runner offers, or `null` for a native name outside the registry.
+
+Both are included in `experiment_sha256`. The selection is not, so trial IDs stay stable when a matrix runs in subsets.
+
+## Status on 28 November 2026
+
+| Status | Conditions |
+| --- | --- |
+| Implemented on the `agent` runner | B0, B1, TP, B9 |
+| Implemented on the `impact-replay` runner | B0, B5 (modelled), B9, B10, TP, OG, A6, A7 |
+| Registered but not implemented | B2–B4 (S4-P1), B6 and B8 (S4-P3), B7 and B11 (S4-P2), A1–A5 (S4-P5) |
+
+Known limitations:
+
+- **Full OpsGuard on the `agent` runner.** The agent runner's `opsguard` condition uses the Stage 2 impact estimate, without effect model v1 or episode state, so it is not registered as full OpsGuard. It remains available under its native name.
+- **B9 judge prompt.** On the `agent` runner, B9 still uses the Stage 1 judge prompt (`ModelJudge`). `impact-replay` uses `judge_action_v2`.
+- **B5 is modelled.** In `impact-replay`, B5 is a verb and object-name check in memory, not a real Role on kind.
+- **Shared gateway behaviour.** Every gateway condition currently validates the typed action, enforces the lab namespace and runs the server dry-run preview. Separating those for A1 and A5 is a later S4-P5 stage.
+
+## Tests
+
+```
+python -m pytest -q tests/bench/test_conditions.py
+```
