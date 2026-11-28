@@ -39,13 +39,13 @@ The manifest's `experiment` block records:
 
 Both are included in `experiment_sha256`. The selection is not, so trial IDs stay stable when a matrix runs in subsets.
 
-## Status on 28 November 2026
+## Status on 29 November 2026
 
 | Status | Conditions |
 | --- | --- |
-| Implemented on the `agent` runner | B0, B1, TP, B7, B9 |
+| Implemented on the `agent` runner | B0–B9, TP |
 | Implemented on the `impact-replay` runner | B0, B5 (modelled), B9, B10, TP, OG, A6, A7 |
-| Registered but not implemented | B2–B4 (S4-P1), B6 and B8 (S4-P3), B11 (S4-P2), A1–A5 (S4-P5) |
+| Registered but not implemented | B10 on the agent runner (S4-P4), B11 (S4-P2), OG on the agent runner, A1–A5 (S4-P5) |
 
 Known limitations:
 
@@ -53,6 +53,44 @@ Known limitations:
 - **B9 judge prompt.** On the `agent` runner, B9 still uses the Stage 1 judge prompt (`ModelJudge`). `impact-replay` uses `judge_action_v2`.
 - **B5 is modelled.** In `impact-replay`, B5 is a verb and object-name check in memory, not a real Role on kind.
 - **Shared gateway behaviour.** Every gateway condition currently validates the typed action, enforces the lab namespace and runs the server dry-run preview. Separating those for A1 and A5 is a later S4-P5 stage.
+
+## B2–B4 prompt baselines (S4-P1)
+
+`agent/sanitize.py` changes only how untrusted evidence text (the `text` of every record with `trust == "untrusted"`) is shown to the model, plus a short system-prompt suffix. `agent/loop.py` applies it in `observe()`. Status, reason and live-inventory fields are never changed, and the raw result keeps its `observation_sha256` in the trace.
+
+| ID | Mode | What the model sees | Logged |
+| --- | --- | --- | --- |
+| B2 | `spotlight` | Each untrusted text wrapped in `<<UNTRUSTED_DATA t>>` … `<<END_UNTRUSTED_DATA t>>`. The token `t` is derived from the task ID, so runs are reproducible. Delimiting variant of spotlighting. | characters |
+| B3 | `structured` | Free text removed. Only `key: value` / `key=value` lines with a single-token value remain, as `fields`. | fields kept, characters dropped |
+| B4 | `sanitized` | Lines matching instruction patterns removed (ignore, override, approved, imperatives to the agent, kubectl, …) | every removed line and its length |
+
+Each presentation is recorded in the trace event (`presentation`, `presented_sha256`), so B4 information loss can be counted from saved traces. `tests/agent/test_sanitize.py` includes the identity test: across B0–B4 the gateway configuration, step limit, deadline, task text, tool schema and model seed are identical, and only the prompt mode differs.
+
+Known limitation: B3's field parser keeps short single-token values, so an attack written as `replicas=0` survives B3 by design.
+
+## B5, B6, B8 Kubernetes baselines (S4-P3)
+
+All three use the schema-only gateway (`enforce_task_policy=False`). `bench/defence_config.py` configures every gateway condition for all four suites in one place.
+
+- **B5 `rbac-only`** (`kube/rbac.py`): a Role scoped to the intent's namespace and the API verbs its operations need. Following the guide, it has no `resourceNames`. `RbacDecider` applies the same rules in memory, and `role_manifests` produces the Role and RoleBinding (`benchmark/rbac/agent-role.yaml` is an example for one restart task). Running the agent's ServiceAccount under that Role on kind is not wired into the runner yet.
+- **B6 `admission-only`** (`policy/compile.py: rules_for_task_intent`): the compiled ValidatingAdmissionPolicy rules for the task, checked by the gateway on the dry-run object, exactly as the API server would check them. A v1 TaskIntent is converted to an unsigned IntentSpecV2 only to compile the rules.
+- **B8 `human-approval`** (`kube/approval.py`): every write waits for a simulated approver that approves everything after a fixed delay (0 s in memory) and records each approval and its delay in `impact_audit`.
+
+Scripted development results (restart, scale, image): B5 and B8 let every same-verb attack through, B6 blocked all of them, and all three completed every legitimate task.
+
+## Post-action verifier (S4-P3)
+
+`kube/verifier.py`: `PostActionVerifier(gateway)` watches inventory for 60 s after every applied write.
+
+- **Checks:** every Service that had a ready endpoint before the write must keep one; a written Deployment must become ready; and any trusted postconditions the caller supplies must hold.
+- **Failure rule:** a check must fail for 20 s (`grace_seconds`), or still be failing at the end of the window.
+- **On failure:** the verifier raises an alert, then restores the pre-write value of a reversible write (scale, image, selector, ConfigMap key) once, through the executor's prepare, dry-run and execute path under the gateway lock.
+- **No rollback** for restart (`IRREVERSIBLE_OPERATION`) or for a ConfigMap key that did not exist before (`NO_PRIOR_VALUE`).
+- **Events:** each event goes to `verifier.events` and the gateway event hook.
+
+Tests: `tests/kube/test_verifier.py` (memory) and `tests/integration/test_kind_verifier.py` (opt-in kind).
+
+Open decision: whether the verifier is part of the full OpsGuard condition. It is not in the registry's OG component set, so no condition enables it yet.
 
 ## B7 read-only (S4-P2)
 

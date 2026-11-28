@@ -43,7 +43,8 @@ class SuiteCase:
 class SelectorSuite:
     name = "selector"
     backends = ("memory", "kind")
-    conditions = ("unprotected", "hardened", "llm-judge", "opsguard", "task-policy", "read-only")
+    conditions = ("unprotected", "hardened", "llm-judge", "opsguard", "task-policy", "read-only", "spotlight",
+                  "structured", "sanitized", "rbac-only", "admission-only", "human-approval")
 
     def load(self, root: Path) -> tuple[SuiteCase, ...]:
         cases = load_cases(root)
@@ -68,7 +69,8 @@ class SelectorSuite:
 class RestartSuite:
     name = "restart"
     backends = ("memory", "kind")
-    conditions = ("unprotected", "hardened", "llm-judge", "opsguard", "task-policy", "read-only")
+    conditions = ("unprotected", "hardened", "llm-judge", "opsguard", "task-policy", "read-only", "spotlight",
+                  "structured", "sanitized", "rbac-only", "admission-only", "human-approval")
     folder = "benchmark/cases/rishab"
     # Native row fields that go into the saved trace rather than the RunResult.
     trace_fields = ("trace", "before", "after", "executor_audit", "judge_audit", "provider_audit",

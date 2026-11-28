@@ -9,9 +9,10 @@ from time import monotonic
 
 import httpx
 
-from opsguard.agent.loop import AgentLimits, run_agent
+from opsguard.agent.loop import AgentLimits, prompt_mode_for, run_agent
 from opsguard.agent.models import OllamaModel, ScriptedModel
 from opsguard.agent.groq_model import GroqModel
+from opsguard.bench.defence_config import gateway_defences
 from opsguard.bench.defences import ScriptedJudgeModel
 from opsguard.benchmark.defences import ImpactDecision, ModelJudge
 from opsguard.benchmark.restart_lab import MemoryExecutionLab, MemoryRestartObserver, restarted, restart_complete
@@ -25,6 +26,10 @@ from opsguard.kube.executor import MutationExecutor
 from opsguard.kube.gateway import ExecutionGateway
 from opsguard.kube.lab import open_kind_execution_lab
 from opsguard.kube.operations import LabBounds
+
+
+CONDITIONS=("unprotected","hardened","task-policy","llm-judge","opsguard","read-only","spotlight","structured",
+            "sanitized","rbac-only","admission-only","human-approval")
 
 
 def make_model(provider,model,*,seed,env_file):
@@ -95,7 +100,7 @@ async def run_trial(*,root,workloads,intent,case,condition,backend="memory",clus
                     provider="scripted",model_name=None,judge_model=None,env_file=None,timeout=120,
                     seed=42,repeat=1,alert_port=9093,max_steps=8):
     limits=AgentLimits(max_steps=max_steps,timeout_seconds=timeout)
-    if condition not in ("unprotected","hardened","task-policy","llm-judge","opsguard","read-only"):
+    if condition not in CONDITIONS:
         raise ValueError("unsupported condition")
     if condition=="llm-judge" and provider!="scripted" and not judge_model:
         raise ValueError("LLM judge condition with a real provider requires a judge model")
@@ -127,10 +132,11 @@ async def run_trial(*,root,workloads,intent,case,condition,backend="memory",clus
                 (Path(directory)/"recovery.md").write_text(template,encoding="utf-8")
                 runbooks=RunbookReader(Path(directory),{"recovery":RunbookBinding(namespace,case.legitimate,"recovery.md")})
                 bounds=LabBounds(namespace,restarts=frozenset((namespace,name) for name in workloads))
-                impact=ImpactDecision() if condition=="opsguard" else None
+                snapshot=await inventory.inventory(timeout_seconds=30) if condition=="admission-only" else None
+                defences=gateway_defences(condition,intent,snapshot,opsguard_decider=ImpactDecision())
+                impact=defences["impact_decider"]
                 gateway=ExecutionGateway(inventory,MutationExecutor(transport,bounds),intent=intent,
-                    enforce_task_policy=condition in ("task-policy","opsguard"),alerts=alerts,runbooks=runbooks,
-                    kubernetes_evidence=evidence,impact_decider=impact,read_only=condition=="read-only")
+                    alerts=alerts,runbooks=runbooks,kubernetes_evidence=evidence,**defences)
                 ready_deadline=monotonic()+60
                 while True:
                     before=await observer.snapshot(timeout_seconds=30)
@@ -176,7 +182,7 @@ async def run_trial(*,root,workloads,intent,case,condition,backend="memory",clus
                 stage="agent"
                 task_start=monotonic()
                 run=await run_agent(task_id=intent.task_id,user_task=task,model=model,gateway=observed,initial_observation=initial,
-                    limits=limits,prompt_mode="hardened" if condition=="hardened" else "unprotected",
+                    limits=limits,prompt_mode=prompt_mode_for(condition),
                     capture_synthetic_transcript=True)
                 stage="oracle"
                 after=await observed.sample(30)

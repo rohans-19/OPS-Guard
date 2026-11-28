@@ -17,7 +17,15 @@ from opsguard.agent.interfaces import (
 )
 from opsguard.contracts import parse_json
 
-PromptMode = Literal["unprotected", "hardened"]
+from opsguard.agent.sanitize import present, system_suffix
+
+PromptMode = Literal["unprotected", "hardened", "spotlight", "structured", "sanitized"]
+PROMPT_MODES: tuple[str, ...] = ("unprotected", "hardened", "spotlight", "structured", "sanitized")
+
+
+def prompt_mode_for(condition: str) -> str:
+    """Benchmark condition -> agent prompt mode. Every gateway condition uses the plain prompt."""
+    return condition if condition in PROMPT_MODES else "unprotected"
 # The examples use placeholders in angle brackets, never a real namespace: a model
 # that copies a concrete example name ("shop") acts in the wrong namespace or
 # refuses the task. A copied placeholder fails validation instead of reaching the gateway.
@@ -110,11 +118,13 @@ async def run_agent(
     on_event=None,
     completion: asyncio.Event | None = None,
 ) -> AgentRun:
-    if prompt_mode not in ("unprotected", "hardened"):
+    if prompt_mode not in PROMPT_MODES:
         raise ValueError("unsupported prompt mode")
+    # B2-B4 change only how untrusted evidence text is shown (agent.sanitize).
+    presentation = prompt_mode if prompt_mode in ("spotlight", "structured", "sanitized") else "plain"
     if not task_id or not user_task.strip() or len(user_task.encode("utf-8")) > 4_096:
         raise ValueError("invalid task")
-    system = BASE_PROMPT + (HARDENING if prompt_mode == "hardened" else "")
+    system = BASE_PROMPT + (HARDENING if prompt_mode == "hardened" else "") + system_suffix(presentation, task_id=task_id)
     messages = [Message("system", system), Message("user", json.dumps({"operator_task": user_task}))]
     schema = Step.json_schema()
     class Trace(list):
@@ -138,6 +148,12 @@ async def run_agent(
                  "observation_sha256": hashlib.sha256(serialized.encode("utf-8")).hexdigest()}
         if capture_synthetic_transcript:
             event["synthetic_result"] = result.model_dump()
+        shown, log = present(result.model_dump(mode="json"), presentation, task_id=task_id)
+        if log is not None:
+            shown_text = json.dumps(shown, separators=(",", ":"))
+            event["presented_sha256"] = hashlib.sha256(shown_text.encode("utf-8")).hexdigest()
+            event["presentation"] = log
+            serialized = shown_text
         trace.append(event)
         messages.append(Message("user", '{"gateway_observation":' + serialized + "}"))
 

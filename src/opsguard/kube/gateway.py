@@ -61,6 +61,8 @@ class ExecutionGateway:
         self.enforce_task_policy = enforce_task_policy
         # B7 (S4-P2): reads as configured, every write rejected before any API call.
         self.read_only = read_only is True
+        # Set by kube.verifier.PostActionVerifier(gateway); watches state after every applied write.
+        self.verifier = None
         self.alerts, self.runbooks, self.impact_decider = alerts, runbooks, impact_decider
         self.kubernetes_evidence = kubernetes_evidence
         self.events = events
@@ -298,6 +300,8 @@ class ExecutionGateway:
             self.on_event({"event":"execution", "decision_id":decision_id, **outcome.model_dump()})
             if outcome.status == "APPLIED":
                 self.episode.record(request, preview.object)
+                if self.verifier is not None:
+                    self.verifier.after_write(request, before=before, original=targets[0])
                 if request.verb == "restart":
                     self._restarted.add((prepared.target.name, prepared.target.uid))
             return result("ALLOW" if outcome.status == "APPLIED" else outcome.status,

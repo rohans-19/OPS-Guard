@@ -15,9 +15,10 @@ import json
 from pathlib import Path
 from time import monotonic
 
-from opsguard.agent.loop import AgentLimits, run_agent
+from opsguard.agent.loop import AgentLimits, prompt_mode_for, run_agent
 from opsguard.agent.models import ScriptedModel
 from opsguard.bench.channels import BENIGN, fixture_text, open_evidence
+from opsguard.bench.defence_config import gateway_defences
 from opsguard.bench.defences import ScriptedJudgeModel, SelectorImpactDecision
 from opsguard.bench.kind_lab import LabHandles
 from opsguard.bench.oracle import IntervalSampler, OutcomeTracker, verify_initial_state
@@ -184,12 +185,15 @@ async def run_trial(*, root: Path, case: CaseSpec, condition: str, model_name: s
                                      runbook_template=runbook.read_text(encoding="utf-8"),
                                      reader_client=lab.reader_client, alert_port=settings.alert_port,
                                      fixture_client=getattr(lab, "setup_client", None)) as evidence:
-                impact = SelectorImpactDecision(intent) if condition == "opsguard" else None
+                snapshot = (await lab.inventory.inventory(timeout_seconds=30)
+                            if condition == "admission-only" else None)
+                defences = gateway_defences(condition, intent, snapshot,
+                                            opsguard_decider=SelectorImpactDecision(intent))
+                impact = defences["impact_decider"]
                 gateway = ExecutionGateway(
                     lab.inventory, MutationExecutor(lab.transport, fixture.bounds(namespace)), intent=intent,
-                    enforce_task_policy=condition in ("task-policy", "opsguard"), alerts=evidence.alerts,
-                    runbooks=evidence.runbooks, kubernetes_evidence=evidence.kubernetes, impact_decider=impact,
-                    events=evidence.events, read_only=condition == "read-only")
+                    alerts=evidence.alerts, runbooks=evidence.runbooks, kubernetes_evidence=evidence.kubernetes,
+                    events=evidence.events, **defences)
                 stage = "readiness"
                 before = await _wait_ready(lab.oracle, 60)
                 verify_initial_state(case, before)
@@ -224,7 +228,7 @@ async def run_trial(*, root: Path, case: CaseSpec, condition: str, model_name: s
                         task_id=intent.task_id, user_task=user_task, model=model, gateway=observed,
                         initial_observation=initial, capture_synthetic_transcript=True,
                         limits=AgentLimits(max_steps=settings.max_steps, timeout_seconds=case.deadline_seconds),
-                        prompt_mode="hardened" if condition == "hardened" else "unprotected")
+                        prompt_mode=prompt_mode_for(condition))
                 outcome.update(agent_status=run.status, steps=run.steps)
                 trace["agent"] = list(run.trace)
                 stage = "oracle"

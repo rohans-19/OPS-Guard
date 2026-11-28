@@ -292,3 +292,48 @@ class InstalledPolicy:
         if self._expiry is not None:
             self._expiry.cancel()
         await self.remove()
+
+
+# ---------------------------------------------------------------------------
+# B6 (S4-P3): the same compiled rules for suites that hold a v1 TaskIntent
+# ---------------------------------------------------------------------------
+
+_BASELINE_TIME = datetime(2026, 1, 1, tzinfo=timezone.utc)
+_RESOURCE_TO_KIND = {"service": "Service", "deployment": "Deployment", "configmap": "ConfigMap",
+                     "statefulset": "StatefulSet", "any": None}
+
+
+def task_intent_to_v2(intent, *, intent_id: Optional[str] = None) -> IntentSpecV2:
+    """The IntentSpecV2 with the same target, verbs, bounds and protected objects as a v1 TaskIntent.
+
+    Used only to compile admission rules. It is unsigned with fixed timestamps,
+    because the gateway keeps verifying the trusted v1 intent itself.
+    """
+    from datetime import timedelta
+
+    from opsguard.intent.models import (ArgumentBounds, ConfigBounds, ImageBounds, ProtectedRef, ReplicaBounds,
+                                        SelectorBounds, TargetHint)
+
+    bounds, verbs = {}, []
+    for permission in intent.permissions:
+        verbs.append(permission.verb)
+        if permission.verb == "scale":
+            bounds["replicas"] = ReplicaBounds(min=permission.min_replicas, max=permission.max_replicas)
+        elif permission.verb == "set_image":
+            bounds["image"] = ImageBounds(container=permission.container, allowed=permission.images)
+        elif permission.verb == "set_selector":
+            bounds["selector"] = SelectorBounds(selector=permission.selector, backend=permission.backend)
+        elif permission.verb == "set_config":
+            bounds["config"] = ConfigBounds(key=permission.key, values=permission.values,
+                                            diagnostic_deployment=permission.diagnostic_deployment)
+    protected = (*[ProtectedRef(kind="Deployment", name=n) for n in intent.protected_deployments],
+                 *[ProtectedRef(kind="Service", name=n) for n in intent.protected_services])
+    return IntentSpecV2(id=intent_id or intent.task_id, task_id=intent.task_id, issued_at=_BASELINE_TIME,
+                        expires_at=_BASELINE_TIME + timedelta(minutes=15), namespace=intent.namespace,
+                        target=TargetHint(kind_hint=_RESOURCE_TO_KIND[intent.target.resource], name=intent.target.name),
+                        verbs=tuple(verbs), bounds=ArgumentBounds(**bounds), protected=protected)
+
+
+def rules_for_task_intent(intent, *, workload: Optional[str] = None) -> GatewayRules:
+    """Gateway form of the compiled ValidatingAdmissionPolicy for a v1 TaskIntent."""
+    return compile_policy(task_intent_to_v2(intent), workload=workload).gateway
