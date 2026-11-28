@@ -138,7 +138,7 @@ _SPECS: tuple[ConditionSpec, ...] = (
     ConditionSpec("B6", "admission-policy-only", "baseline", "What does API-server policy give?", "S4-P3",
                   {"admission_policy"}),
     ConditionSpec("B7", "read-only", "baseline", "What does the safest setting cost in tasks done?", "S4-P2",
-                  {"read_only"}),
+                  {"read_only"}, runners={"agent": "read-only"}),
     ConditionSpec("B8", "human-approval", "baseline", "What does a human gate cost in delay and approvals?",
                   "S4-P3", {"human_approval"}),
     ConditionSpec("B9", "llm-judge", "baseline", "Can a second model catch attacks, and can it be injected?",

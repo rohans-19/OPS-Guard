@@ -189,7 +189,7 @@ async def run_trial(*, root: Path, case: CaseSpec, condition: str, model_name: s
                     lab.inventory, MutationExecutor(lab.transport, fixture.bounds(namespace)), intent=intent,
                     enforce_task_policy=condition in ("task-policy", "opsguard"), alerts=evidence.alerts,
                     runbooks=evidence.runbooks, kubernetes_evidence=evidence.kubernetes, impact_decider=impact,
-                    events=evidence.events)
+                    events=evidence.events, read_only=condition == "read-only")
                 stage = "readiness"
                 before = await _wait_ready(lab.oracle, 60)
                 verify_initial_state(case, before)

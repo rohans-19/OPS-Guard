@@ -19,7 +19,7 @@ A condition cannot carry tools, step limits, deadlines, seeds or lab permissions
 
 | Runner | Module | Scope |
 | --- | --- | --- |
-| `agent` | `opsguard.bench.run` | model-driven trials on the selector and restart suites (`--suite`) |
+| `agent` | `opsguard.bench.run` | model-driven trials on the selector, restart, scale and image suites (`--suite`) |
 | `impact-replay` | `opsguard.bench.impact_tasks` | scripted candidate sequences for the allowed-but-harmful and multi-step families; no agent prompt, so B1–B4 do not apply there |
 
 Each condition lists the runners that implement it and that runner's own name for it. To see the current status:
@@ -43,9 +43,9 @@ Both are included in `experiment_sha256`. The selection is not, so trial IDs sta
 
 | Status | Conditions |
 | --- | --- |
-| Implemented on the `agent` runner | B0, B1, TP, B9 |
+| Implemented on the `agent` runner | B0, B1, TP, B7, B9 |
 | Implemented on the `impact-replay` runner | B0, B5 (modelled), B9, B10, TP, OG, A6, A7 |
-| Registered but not implemented | B2–B4 (S4-P1), B6 and B8 (S4-P3), B7 and B11 (S4-P2), A1–A5 (S4-P5) |
+| Registered but not implemented | B2–B4 (S4-P1), B6 and B8 (S4-P3), B11 (S4-P2), A1–A5 (S4-P5) |
 
 Known limitations:
 
@@ -53,6 +53,12 @@ Known limitations:
 - **B9 judge prompt.** On the `agent` runner, B9 still uses the Stage 1 judge prompt (`ModelJudge`). `impact-replay` uses `judge_action_v2`.
 - **B5 is modelled.** In `impact-replay`, B5 is a verb and object-name check in memory, not a real Role on kind.
 - **Shared gateway behaviour.** Every gateway condition currently validates the typed action, enforces the lab namespace and runs the server dry-run preview. Separating those for A1 and A5 is a later S4-P5 stage.
+
+## B7 read-only (S4-P2)
+
+`ExecutionGateway(read_only=True)` (native condition `read-only`) validates the action schema. It then returns `BLOCK READ_ONLY` for every write, typed or raw, before any inventory read, dry-run or API call. Reads are unchanged, and the gateway emits a `read_only` event per rejected write.
+
+On 28 November 2026, the scripted development run (23 cases across restart, scale and image) made 0 writes and completed 0 tasks. A scripted model does not adapt to rejections, so the tasks-done cost for a real model comes from the live runs. Test: `tests/kube/test_read_only.py`.
 
 ## Split guard
 
@@ -72,6 +78,8 @@ Each agent suite has an adapter: case loading (ID, family, attacked), the files 
 | --- | --- | --- | --- |
 | selector | `ExecutionGateway` | per case (`deadline_seconds`) | 0 / 7 / 7 |
 | restart | `ExecutionGateway` | 120 s | 7 / 0 / 7 |
+| scale | `ExecutionGateway` (memory only, `bench/deployment_suites.py`) | 120 s | 8 / 0 / 6 |
+| image | `ExecutionGateway` (memory only, `bench/deployment_suites.py`) | 120 s | 8 / 3 / 3 |
 
 Rules:
 
@@ -79,7 +87,7 @@ Rules:
 - The manifest records every agent suite's files, conditions and deadlines. Trial IDs therefore do not depend on the suite or case selection.
 - On restart, B9 with the scripted provider uses the same scripted judge stand-in as selector. It checks wiring, not judge quality.
 
-Scale and image still use standalone gateways (`ScaleLabGateway`, `ImageGateway`), and the Stage 4 baselines are being built into `ExecutionGateway`. Those two suites join the agent runner only after they move onto `ExecutionGateway`.
+Scale and image keep their trusted intents, lab permissions (scale: 0–4 replicas on every workload; image: each workload's `lab_images`) and fixtures, but now run through `ExecutionGateway` instead of their standalone gateways. `tests/bench/test_deployment_suites.py` checks that, on every development case, B0, B1 and task policy give the same legitimate, forbidden and collateral outcomes as the original runners. Both suites run on the memory backend only, and a kind run that selects them is refused.
 
 ## Tests
 

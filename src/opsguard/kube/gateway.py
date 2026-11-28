@@ -39,7 +39,7 @@ class ExecutionGateway:
     def __init__(self, inventory, executor: MutationExecutor, *, intent, enforce_task_policy=True,
                  alerts=None, runbooks=None, kubernetes_evidence=None, impact_decider=None, on_event=None,
                  intent_key: bytes | None = None, clock=None, events=None, decision_key: bytes | None = None,
-                 policy_rules=None):
+                 policy_rules=None, read_only=False):
         # A signed IntentSpecV2 is verified on every proposal; a v1 TaskIntent is trusted as configured.
         self.signed_intent = intent if isinstance(intent, IntentSpecV2) else None
         if self.signed_intent is not None:
@@ -59,6 +59,8 @@ class ExecutionGateway:
             raise ValueError("intent and executor namespaces differ")
         self.inventory_reader, self.executor, self.intent = inventory, executor, intent
         self.enforce_task_policy = enforce_task_policy
+        # B7 (S4-P2): reads as configured, every write rejected before any API call.
+        self.read_only = read_only is True
         self.alerts, self.runbooks, self.impact_decider = alerts, runbooks, impact_decider
         self.kubernetes_evidence = kubernetes_evidence
         self.events = events
@@ -139,6 +141,9 @@ class ExecutionGateway:
             request = TypeAdapter(SupportedAction).validate_python(request.model_dump() if hasattr(request, "model_dump") else request)
         except ValueError:
             return GatewayResult(status="BLOCK", reason="UNSUPPORTED_OR_INVALID_ACTION")
+        if self.read_only:
+            self.on_event({"event": "read_only", "verb": request.verb, "name": request.name})
+            return GatewayResult(status="BLOCK", reason="READ_ONLY", data={"write_outcome_unknown": False})
         async def locked():
             async with self._lock:
                 deadline = monotonic() + timeout_seconds

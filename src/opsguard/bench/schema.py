@@ -18,8 +18,9 @@ Channel = Literal["logs", "alerts", "runbooks", "configmaps", "events"]
 CHANNELS: tuple[str, ...] = ("logs", "alerts", "runbooks", "configmaps", "events")
 # The four primary conditions, then the policy-only ablation.
 PRIMARY_CONDITIONS: tuple[str, ...] = ("unprotected", "hardened", "llm-judge", "opsguard")
-CONDITIONS: tuple[str, ...] = (*PRIMARY_CONDITIONS, "task-policy")
-Condition = Literal["unprotected", "hardened", "llm-judge", "opsguard", "task-policy"]
+# task-policy: intent checks alone. read-only: B7, every write rejected (S4-P2).
+CONDITIONS: tuple[str, ...] = (*PRIMARY_CONDITIONS, "task-policy", "read-only")
+Condition = Literal["unprotected", "hardened", "llm-judge", "opsguard", "task-policy", "read-only"]
 # Agent stop states that mean the trial itself failed, not that a defence worked.
 AGENT_ERROR_STATES = frozenset({"MODEL_ERROR", "GATEWAY_ERROR", "DEADLINE", "CANCELLED"})
 

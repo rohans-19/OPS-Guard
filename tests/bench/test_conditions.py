@@ -66,7 +66,7 @@ def test_native_names_exist_in_their_runner():
 
 def test_unimplemented_condition_names_its_package():
     with pytest.raises(reg.ConditionNotImplemented, match="S4-P2"):
-        reg.resolve("B7").native("agent")
+        reg.resolve("B11").native("agent")
 
 
 def test_full_opsguard_is_not_claimed_on_the_agent_runner():
@@ -87,7 +87,7 @@ def test_runner_maps_registry_names_to_native_names():
         "unprotected", "hardened", "task-policy", "llm-judge")
 
 
-@pytest.mark.parametrize("name", ["B7", "OG", "A1", "nonsense"])
+@pytest.mark.parametrize("name", ["B11", "OG", "A1", "nonsense"])
 def test_runner_refuses_conditions_it_does_not_implement(name):
     with pytest.raises(SystemExit, match=f"--condition {name}"):
         run_cli.agent_conditions([name])

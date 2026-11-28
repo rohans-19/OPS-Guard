@@ -65,4 +65,4 @@ def test_default_live_selection_is_development_cases_of_every_agent_suite():
     catalog = run_cli.load_catalog(ROOT, adapters(AGENT_SUITES))
     kept = run_cli.split_cases(catalog, None, provider="groq")
     assert kept and all(split_for(case.family) == "dev" for case in kept)
-    assert {case.suite for case in kept} == {"restart"}
+    assert {case.suite for case in kept} == {"restart", "scale", "image"}

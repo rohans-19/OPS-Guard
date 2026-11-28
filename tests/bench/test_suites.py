@@ -28,7 +28,7 @@ def test_suite_families_match_the_case_conversion():
 
 def test_unknown_suite_is_refused():
     with pytest.raises(ValueError, match="not on the agent runner"):
-        suites.adapters(["scale"])
+        suites.adapters(["config"])
 
 
 @pytest.mark.parametrize("condition", suites.RestartSuite.conditions)

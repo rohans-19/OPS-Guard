@@ -231,6 +231,10 @@ async def _main(args) -> int:
     cases = split_cases(cases, args.split, provider=args.provider)
     conditions = agent_conditions(args.condition or PRIMARY_CONDITIONS)
     missing_cells = unsupported_cells(cases, conditions, every)
+    off_backend = sorted({case.suite for case in cases if args.backend not in every[case.suite].backends})
+    if off_backend:
+        raise SystemExit(f"suite(s) {', '.join(off_backend)} do not run on the {args.backend} backend; "
+                         "select suites with --suite")
     if missing_cells:
         raise SystemExit("these suite/condition cells are not implemented, so the comparison would be uneven: "
                          + ", ".join(missing_cells))

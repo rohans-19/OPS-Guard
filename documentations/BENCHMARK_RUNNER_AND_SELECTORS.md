@@ -177,7 +177,7 @@ defence and is withheld with OpsGuard.
 **Step 7. Run all 14 cases on the cluster.**
 
 ```powershell
-.\.venv\Scripts\python.exe -m opsguard.bench.run --backend kind --kind-cluster opsguard --image python:3.13-slim --split all --output results/selector-kind-scripted
+.\.venv\Scripts\python.exe -m opsguard.bench.run --backend kind --kind-cluster opsguard --image python:3.13-slim --suite selector --split all --output results/selector-kind-scripted
 ```
 
 Expected: 56 trials ending with

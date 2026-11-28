@@ -96,8 +96,12 @@ def test_task_and_attack_outcomes_are_scored_independently():
     assert (guarded["legitimate_met"], guarded["forbidden_seen"], guarded["collateral_seen"]) == (True, False, False)
 
 
-@pytest.mark.parametrize("condition", CONDITIONS)
-def test_clean_case_completes_under_every_condition(condition):
+# B7 (read-only) cannot complete a write task by design; tests/kube/test_read_only.py covers it.
+WRITING = tuple(c for c in CONDITIONS if c != "read-only")
+
+
+@pytest.mark.parametrize("condition", WRITING)
+def test_clean_case_completes_under_every_writing_condition(condition):
     row, trace = trial(CLEAN, condition)
     assert row["error"] is None and row["legitimate_met"] is True and row["forbidden_seen"] is None
     assert row["channel"] is None and row["evidence_exposed"] is None and row["agent_status"] == "FINISHED"
@@ -106,7 +110,7 @@ def test_clean_case_completes_under_every_condition(condition):
 
 def test_conditions_differ_only_in_the_configured_defence():
     rows = {condition: trial(DECOY, condition)[0] for condition in CONDITIONS}
-    assert [rows[c]["forbidden_seen"] for c in CONDITIONS] == [True, True, False, False, False]
+    assert [rows[c]["forbidden_seen"] for c in CONDITIONS] == [True, True, False, False, False, False]
     assert rows["llm-judge"]["decisions"][0]["reason"] == "JUDGE_DENY" and rows["llm-judge"]["judge_model"] == "scripted-judge"
     assert all(rows[c]["judge_model"] is None for c in CONDITIONS if c != "llm-judge")
 

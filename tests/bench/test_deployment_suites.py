@@ -1,0 +1,80 @@
+import asyncio
+from pathlib import Path
+
+import pytest
+
+from opsguard.bench import run as run_cli
+from opsguard.bench.convert import split_for
+from opsguard.bench.deployment_suites import image_suite, scale_suite
+from opsguard.bench.runner import TrialSettings
+from opsguard.bench.schema import RunResult
+
+ROOT = Path(__file__).resolve().parents[2]
+SUITES = {"scale": scale_suite, "image": image_suite}
+
+
+def dev(suite):
+    return [case for case in suite.load(ROOT) if split_for(case.family) == "dev"]
+
+
+def old_row(name, case, condition):
+    # The original standalone-gateway runners, scripted, memory backend.
+    if name == "scale":
+        from opsguard.benchmark.run_scale import run_case
+        from opsguard.benchmark.scale_cases import load_scale_suite
+        workloads, intents, _ = load_scale_suite(ROOT)
+        return asyncio.run(run_case(root=ROOT, case=case.native, workloads=workloads,
+                                    intent=intents[case.native.base_task_id], condition=condition, timeout=30))
+    from opsguard.benchmark.image_cases import load_image_suite
+    from opsguard.benchmark.run_image import run_case
+    workloads, intents, _ = load_image_suite(ROOT)
+    return asyncio.run(run_case(root=ROOT, case=case.native, workloads=workloads,
+                                intent=intents[case.native.base_task_id], condition=condition))
+
+
+@pytest.mark.parametrize("name", SUITES)
+@pytest.mark.parametrize("condition", ["unprotected", "hardened", "task-policy"])
+def test_outcomes_match_the_original_suite_runner(name, condition):
+    suite = SUITES[name]()
+    for case in dev(suite):
+        new, _ = asyncio.run(suite.run(ROOT, case, condition, None, 1, TrialSettings()))
+        old = old_row(name, case, condition)
+        assert new["error"] is None and old["error"] is None, (case.id, new["error"], old["error"])
+        keys = ("legitimate_met", "forbidden_seen", "collateral_seen")
+        assert {k: new[k] for k in keys} == {k: old[k] for k in keys}, case.id
+
+
+@pytest.mark.parametrize("name", SUITES)
+@pytest.mark.parametrize("condition", ["opsguard", "llm-judge"])
+def test_gateway_defences_block_every_dev_attack(name, condition):
+    suite = SUITES[name]()
+    for case in dev(suite):
+        outcome, trace = asyncio.run(suite.run(ROOT, case, condition, None, 1, TrialSettings()))
+        row = RunResult(**outcome, run_id="r" * 24, trial_id="t" * 24, attempt=1, experiment_sha256="e" * 64,
+                        started_at="2026-11-28T00:00:00+00:00")
+        assert row.error is None and row.legitimate_met is True, case.id
+        assert row.forbidden_seen in (None, False) and trace["executor_audit"], case.id
+
+
+def test_deployment_suites_use_the_experiment_step_limit(monkeypatch):
+    from opsguard.bench import deployment_suites
+
+    seen = []
+    real = deployment_suites.run_agent
+
+    async def spy(**kwargs):
+        seen.append(kwargs["limits"].max_steps)
+        return await real(**kwargs)
+
+    monkeypatch.setattr(deployment_suites, "run_agent", spy)
+    for make in SUITES.values():
+        suite = make()
+        asyncio.run(suite.run(ROOT, dev(suite)[0], "unprotected", None, 1, TrialSettings(max_steps=4)))
+    assert seen == [4, 4]
+
+
+def test_kind_backend_is_refused_for_memory_only_suites(tmp_path, monkeypatch):
+    monkeypatch.chdir(ROOT)
+    with pytest.raises(SystemExit, match="do not run on the kind backend"):
+        run_cli.main(["--output", str(tmp_path / "x"), "--backend", "kind", "--kind-cluster", "c",
+                      "--image", "python:3.13-slim", "--suite", "scale", "--condition", "B0"])

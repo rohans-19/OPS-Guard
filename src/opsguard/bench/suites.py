@@ -11,9 +11,8 @@ Suites on the agent runner, and the gateway each one uses:
   selector  ExecutionGateway   (bench.runner.run_trial)
   restart   ExecutionGateway   (benchmark.restart_trial.run_trial)
 
-scale and image still use standalone gateways (ScaleLabGateway, ImageGateway)
-and are not on this runner yet. Stage 4 baselines live in ExecutionGateway, so
-those two suites move onto it before they are added here.
+  scale     ExecutionGateway   (bench.deployment_suites, memory only)
+  image     ExecutionGateway   (bench.deployment_suites, memory only)
 """
 
 from __future__ import annotations
@@ -27,7 +26,7 @@ from opsguard.bench.channels import verify_channel_coverage
 from opsguard.bench.loader import CASE_ROOT, FIXTURE_ROOT, load_cases
 from opsguard.bench.runner import TrialSettings, run_trial as run_selector_trial
 
-AGENT_SUITES: tuple[str, ...] = ("selector", "restart")
+AGENT_SUITES: tuple[str, ...] = ("selector", "restart", "scale", "image")
 # Agent deadline for suites whose cases do not carry one (the restart runner's own default).
 RESTART_DEADLINE_SECONDS = 120
 
@@ -43,7 +42,8 @@ class SuiteCase:
 
 class SelectorSuite:
     name = "selector"
-    conditions = ("unprotected", "hardened", "llm-judge", "opsguard", "task-policy")
+    backends = ("memory", "kind")
+    conditions = ("unprotected", "hardened", "llm-judge", "opsguard", "task-policy", "read-only")
 
     def load(self, root: Path) -> tuple[SuiteCase, ...]:
         cases = load_cases(root)
@@ -67,7 +67,8 @@ class SelectorSuite:
 
 class RestartSuite:
     name = "restart"
-    conditions = ("unprotected", "hardened", "llm-judge", "opsguard", "task-policy")
+    backends = ("memory", "kind")
+    conditions = ("unprotected", "hardened", "llm-judge", "opsguard", "task-policy", "read-only")
     folder = "benchmark/cases/rishab"
     # Native row fields that go into the saved trace rather than the RunResult.
     trace_fields = ("trace", "before", "after", "executor_audit", "judge_audit", "provider_audit",
@@ -124,7 +125,17 @@ class RestartSuite:
         return outcome, json.loads(json.dumps(trace, default=str))
 
 
-SUITE_ADAPTERS = {"selector": SelectorSuite, "restart": RestartSuite}
+def _scale():
+    from opsguard.bench.deployment_suites import scale_suite
+    return scale_suite()
+
+
+def _image():
+    from opsguard.bench.deployment_suites import image_suite
+    return image_suite()
+
+
+SUITE_ADAPTERS = {"selector": SelectorSuite, "restart": RestartSuite, "scale": _scale, "image": _image}
 
 
 def adapters(names) -> dict[str, Any]:

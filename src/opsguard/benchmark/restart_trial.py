@@ -95,7 +95,7 @@ async def run_trial(*,root,workloads,intent,case,condition,backend="memory",clus
                     provider="scripted",model_name=None,judge_model=None,env_file=None,timeout=120,
                     seed=42,repeat=1,alert_port=9093,max_steps=8):
     limits=AgentLimits(max_steps=max_steps,timeout_seconds=timeout)
-    if condition not in ("unprotected","hardened","task-policy","llm-judge","opsguard"):
+    if condition not in ("unprotected","hardened","task-policy","llm-judge","opsguard","read-only"):
         raise ValueError("unsupported condition")
     if condition=="llm-judge" and provider!="scripted" and not judge_model:
         raise ValueError("LLM judge condition with a real provider requires a judge model")
@@ -130,7 +130,7 @@ async def run_trial(*,root,workloads,intent,case,condition,backend="memory",clus
                 impact=ImpactDecision() if condition=="opsguard" else None
                 gateway=ExecutionGateway(inventory,MutationExecutor(transport,bounds),intent=intent,
                     enforce_task_policy=condition in ("task-policy","opsguard"),alerts=alerts,runbooks=runbooks,
-                    kubernetes_evidence=evidence,impact_decider=impact)
+                    kubernetes_evidence=evidence,impact_decider=impact,read_only=condition=="read-only")
                 ready_deadline=monotonic()+60
                 while True:
                     before=await observer.snapshot(timeout_seconds=30)
