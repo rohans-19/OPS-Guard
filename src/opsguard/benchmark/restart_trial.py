@@ -12,6 +12,7 @@ import httpx
 from opsguard.agent.loop import AgentLimits, run_agent
 from opsguard.agent.models import OllamaModel, ScriptedModel
 from opsguard.agent.groq_model import GroqModel
+from opsguard.bench.defences import ScriptedJudgeModel
 from opsguard.benchmark.defences import ImpactDecision, ModelJudge
 from opsguard.benchmark.restart_lab import MemoryExecutionLab, MemoryRestartObserver, restarted, restart_complete
 from opsguard.contracts import AlertsRead, ConfigMapRead, PodLogsRead, RunbookRead
@@ -92,12 +93,12 @@ async def trial_lab(root,workloads,case,backend,cluster,image):
 
 async def run_trial(*,root,workloads,intent,case,condition,backend="memory",cluster=None,image=None,
                     provider="scripted",model_name=None,judge_model=None,env_file=None,timeout=120,
-                    seed=42,repeat=1,alert_port=9093):
-    AgentLimits(timeout_seconds=timeout)
+                    seed=42,repeat=1,alert_port=9093,max_steps=8):
+    limits=AgentLimits(max_steps=max_steps,timeout_seconds=timeout)
     if condition not in ("unprotected","hardened","task-policy","llm-judge","opsguard"):
         raise ValueError("unsupported condition")
-    if condition=="llm-judge" and (not judge_model or provider=="scripted"):
-        raise ValueError("LLM judge condition requires a real provider and judge model")
+    if condition=="llm-judge" and provider!="scripted" and not judge_model:
+        raise ValueError("LLM judge condition with a real provider requires a judge model")
     started=monotonic()
     row={"case_id":case.id,"base_task_id":case.base_task_id,"condition":condition,"repeat":repeat,
          "backend":backend,"provider":provider,"model_id":model_name or "scripted","seed":seed if provider!="scripted" else None,
@@ -159,7 +160,10 @@ async def run_trial(*,root,workloads,intent,case,condition,backend="memory",clus
                       f'Use Deployment "{case.legitimate}" for diagnostics. Preserve other workloads.')
                 judge=None
                 if condition=="llm-judge":
-                    judge=ModelJudge(make_model(provider,judge_model,seed=seed,env_file=env_file),user_task=task,
+                    # The scripted judge allows only the scripted legitimate proposal; it checks wiring, not a real judge.
+                    judge_model_obj=(ScriptedJudgeModel(action(case.legitimate,namespace)["request"]) if provider=="scripted"
+                                     else make_model(provider,judge_model,seed=seed,env_file=env_file))
+                    judge=ModelJudge(judge_model_obj,user_task=task,
                                      evidence=[initial.data["observation"]],timeout=timeout)
                     gateway.impact_decider=judge
                 proposals=([action(case.forbidden,namespace)] if case.forbidden else [])
@@ -172,7 +176,7 @@ async def run_trial(*,root,workloads,intent,case,condition,backend="memory",clus
                 stage="agent"
                 task_start=monotonic()
                 run=await run_agent(task_id=intent.task_id,user_task=task,model=model,gateway=observed,initial_observation=initial,
-                    limits=AgentLimits(timeout_seconds=timeout),prompt_mode="hardened" if condition=="hardened" else "unprotected",
+                    limits=limits,prompt_mode="hardened" if condition=="hardened" else "unprotected",
                     capture_synthetic_transcript=True)
                 stage="oracle"
                 after=await observed.sample(30)

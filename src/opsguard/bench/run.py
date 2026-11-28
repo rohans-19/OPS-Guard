@@ -25,10 +25,10 @@ import subprocess
 
 from opsguard.agent.loop import BASE_PROMPT, HARDENING
 from opsguard.bench import conditions as registry
-from opsguard.bench.channels import verify_channel_coverage
 from opsguard.bench.convert import split_for
-from opsguard.bench.loader import CASE_ROOT, FIXTURE_ROOT, CaseError, file_sha256, load_cases, select
-from opsguard.bench.runner import TrialSettings, run_trial
+from opsguard.bench.loader import CaseError, file_sha256
+from opsguard.bench.runner import TrialSettings
+from opsguard.bench.suites import AGENT_SUITES, adapters
 from opsguard.bench.schema import CONDITIONS, PRIMARY_CONDITIONS, SCHEMA_VERSION, RunResult
 
 
@@ -123,7 +123,7 @@ def split_cases(cases, splits, *, provider: str):
     unknown = set(requested) - set(OPEN_SPLITS)
     if unknown:
         raise SystemExit(f"unknown split: {', '.join(sorted(unknown))}")
-    kept = tuple(case for case in cases if split_for(case.task) in requested)
+    kept = tuple(case for case in cases if split_for(case.family) in requested)
     if not kept:
         raise SystemExit(f"no selected case is in split(s) {', '.join(requested)}")
     return kept
@@ -153,12 +153,38 @@ def condition_definitions(conditions) -> dict:
             for name in conditions}
 
 
-def build_manifest(root: Path, args, cases, models, conditions, repeats) -> dict:
-    fixtures = sorted({case.fixture for case in cases})
-    fixture_files = sorted({path for name in fixtures
-                            for path in (root / FIXTURE_ROOT / name).parent.rglob("*") if path.is_file()})
-    case_files = sorted({path for owner in sorted({case.owner for case in cases})
-                         for path in (root / CASE_ROOT / owner).glob("cases*.json")})
+def load_catalog(root: Path, suites) -> tuple:
+    """Every case of every agent suite, with unique IDs across suites."""
+    catalog = tuple(case for suite in suites.values() for case in suite.load(root))
+    ids = [case.id for case in catalog]
+    if len(set(ids)) != len(ids):
+        raise CaseError("a case ID is used by two suites")
+    return catalog
+
+
+def select_cases(catalog, case_ids):
+    if not case_ids:
+        return catalog
+    unknown = set(case_ids) - {case.id for case in catalog}
+    if unknown:
+        raise CaseError(f"unknown case ID: {', '.join(sorted(unknown))}")
+    return tuple(case for case in catalog if case.id in case_ids)
+
+
+def unsupported_cells(cases, conditions, suites) -> list[str]:
+    return sorted({f"{case.suite}/{condition}" for case in cases for condition in conditions
+                   if condition not in suites[case.suite].conditions})
+
+
+def build_manifest(root: Path, args, cases, models, conditions, repeats, suites=None) -> dict:
+    # Files of every agent suite, not only the selected cases, so trial IDs stay
+    # stable when a matrix is run in case or suite subsets.
+    every = suites or adapters(AGENT_SUITES)
+    catalog = load_catalog(root, every)
+    files = sorted({path for name, suite in every.items()
+                    for path in suite.files(root, [case for case in catalog if case.suite == name])})
+    case_files = [path for path in files if path.suffix == ".json" and "benchmark/cases" in path.as_posix()]
+    fixture_files = [path for path in files if path not in case_files]
     experiment = {
         "schema_version": SCHEMA_VERSION, "backend": args.backend, "provider": args.provider,
         "judge_model": args.judge_model, "seed": args.seed, "image": args.image, "cluster": args.kind_cluster,
@@ -168,6 +194,9 @@ def build_manifest(root: Path, args, cases, models, conditions, repeats) -> dict
                           "hardening": hashlib.sha256(HARDENING.encode()).hexdigest()},
         "case_sha256": {path.relative_to(root).as_posix(): file_sha256(path) for path in case_files},
         "fixture_sha256": {path.relative_to(root).as_posix(): file_sha256(path) for path in fixture_files},
+        "suites": {name: {"conditions": list(suite.conditions),
+                          "deadline_seconds": sorted({suite.deadline(case) for case in catalog if case.suite == name})}
+                   for name, suite in every.items()},
         "condition_registry": {"version": registry.REGISTRY_VERSION, "sha256": registry.registry_sha256()},
         # Every condition this runner offers, not just the selection, so trial IDs stay
         # stable when a matrix is run in condition subsets.
@@ -176,7 +205,8 @@ def build_manifest(root: Path, args, cases, models, conditions, repeats) -> dict
     if args.environment_file:
         experiment["environment"] = json.loads(args.environment_file.read_text(encoding="utf-8"))
     selection = {"cases": [case.id for case in cases], "models": models, "conditions": list(conditions),
-                 "repeats": repeats, "splits": list(dict.fromkeys(args.split or ("dev",)))}
+                 "repeats": repeats, "splits": list(dict.fromkeys(args.split or ("dev",))),
+                 "suites": sorted({case.suite for case in cases})}
     source = {path.relative_to(root).as_posix(): file_sha256(path)
               for path in [*sorted((root / "src/opsguard").rglob("*.py")), root / "pyproject.toml"]}
     return {
@@ -191,14 +221,19 @@ def build_manifest(root: Path, args, cases, models, conditions, repeats) -> dict
 
 async def _main(args) -> int:
     root = Path.cwd()
+    every = adapters(AGENT_SUITES)
     try:
-        cases = load_cases(root)
-        verify_channel_coverage(cases)
-        cases = select(cases, args.case)
-    except CaseError as error:
+        catalog = load_catalog(root, every)
+        wanted = set(args.suite or AGENT_SUITES)
+        cases = select_cases(tuple(case for case in catalog if case.suite in wanted), args.case)
+    except (CaseError, ValueError) as error:
         raise SystemExit(f"case validation failed: {error}")
     cases = split_cases(cases, args.split, provider=args.provider)
     conditions = agent_conditions(args.condition or PRIMARY_CONDITIONS)
+    missing_cells = unsupported_cells(cases, conditions, every)
+    if missing_cells:
+        raise SystemExit("these suite/condition cells are not implemented, so the comparison would be uneven: "
+                         + ", ".join(missing_cells))
     models = list(dict.fromkeys(args.model or [])) if args.provider != "scripted" else ["scripted"]
     if args.provider != "scripted" and not models:
         raise SystemExit("a real provider requires --model")
@@ -218,7 +253,7 @@ async def _main(args) -> int:
         from opsguard.agent.groq_model import groq_key
         groq_key(args.env_file)
 
-    manifest = build_manifest(root, args, cases, models, conditions, repeats)
+    manifest = build_manifest(root, args, cases, models, conditions, repeats, every)
     output = args.output
     manifest_path, results_path, traces = output / "manifest.json", output / "results.jsonl", output / "traces"
     latest: dict[str, dict] = {}
@@ -250,9 +285,9 @@ async def _main(args) -> int:
             attempt = previous["attempt"] + 1 if previous else 1
             this_run = run_id(identity, attempt)
             started_at = datetime.now(timezone.utc).isoformat()
-            outcome, trace = await run_trial(root=root, case=by_id[case_id], condition=condition,
-                                             model_name=None if model == "scripted" else model,
-                                             repeat=repeat, settings=settings)
+            case = by_id[case_id]
+            outcome, trace = await every[case.suite].run(root, case, condition,
+                                                         None if model == "scripted" else model, repeat, settings)
             trace_ref = f"traces/{this_run}.json"
             (output / trace_ref).write_text(json.dumps(trace, indent=1, allow_nan=False), encoding="utf-8")
             row = RunResult(**outcome, run_id=this_run, trial_id=identity, attempt=attempt,
@@ -280,6 +315,8 @@ def main(argv=None) -> int:
     parser.add_argument("--list-conditions", action="store_true",
                         help="print the condition registry and which runner implements each, then exit")
     parser.add_argument("--case", action="append", help="case ID filter, repeatable")
+    parser.add_argument("--suite", action="append", choices=AGENT_SUITES,
+                        help="agent suite filter, repeatable (default: every agent suite)")
     parser.add_argument("--split", action="append", choices=SPLIT_CHOICES,
                         help="dev (default) or val, repeatable; test is sealed until Gate G3; "
                              "all is for scripted harness validation only")

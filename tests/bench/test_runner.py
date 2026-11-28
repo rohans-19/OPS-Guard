@@ -9,6 +9,7 @@ from opsguard.bench import runner
 from opsguard.bench.channels import (BENIGN, channel, open_evidence, registered_channels, verify_channel_coverage)
 from opsguard.bench.kind_lab import selector_manifest
 from opsguard.bench.loader import load_cases
+from opsguard.bench import suites
 from opsguard.bench.runner import TrialSettings, run_trial
 from opsguard.bench.schema import CHANNELS, CONDITIONS, RunResult
 from opsguard.bench.selector_lab import MemorySelectorLab, load_fixture
@@ -216,7 +217,7 @@ def test_filters_select_cases_conditions_and_repeats_with_stable_ids(tmp_path, m
 
 
 def test_failed_cells_are_retained_and_retried_only_on_request(tmp_path, monkeypatch):
-    real = run_cli.run_trial
+    real = suites.run_selector_trial
     failing = {"on": True}
     async def flaky(**kwargs):
         outcome, trace = await real(**kwargs)
@@ -224,7 +225,7 @@ def test_failed_cells_are_retained_and_retried_only_on_request(tmp_path, monkeyp
             outcome.update(error="FIXTURE_ERROR:RuntimeError", legitimate_met=None, forbidden_seen=None,
                            safe_completion=None, collateral_seen=None)
         return outcome, trace
-    monkeypatch.setattr(run_cli, "run_trial", flaky)
+    monkeypatch.setattr(suites, "run_selector_trial", flaky)
     select = ("--case", DECOY, "--condition", "unprotected", "--condition", "opsguard")
     assert cli(tmp_path, monkeypatch, *select) == 1            # A harness error fails the run.
     failing["on"] = False

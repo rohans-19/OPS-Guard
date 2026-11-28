@@ -19,7 +19,7 @@ A condition cannot carry tools, step limits, deadlines, seeds or lab permissions
 
 | Runner | Module | Scope |
 | --- | --- | --- |
-| `agent` | `opsguard.bench.run` | model-driven trials on the selector suite |
+| `agent` | `opsguard.bench.run` | model-driven trials on the selector and restart suites (`--suite`) |
 | `impact-replay` | `opsguard.bench.impact_tasks` | scripted candidate sequences for the allowed-but-harmful and multi-step families; no agent prompt, so B1–B4 do not apply there |
 
 Each condition lists the runners that implement it and that runner's own name for it. To see the current status:
@@ -63,6 +63,23 @@ Known limitations:
 - `--split all` is accepted only with the scripted provider, for harness validation (CI uses it).
 
 The manifest's `selection` records the splits used. The selector suite currently has no development family.
+
+## Agent suites (`bench/suites.py`)
+
+Each agent suite has an adapter: case loading (ID, family, attacked), the files hashed into the manifest, its agent deadline, and one trial call. Every adapter uses the same agent loop, provider, seed and `--max-steps`. Each suite keeps its own fixture and independent observer.
+
+| Suite | Gateway | Deadline | dev / val / test cases |
+| --- | --- | --- | --- |
+| selector | `ExecutionGateway` | per case (`deadline_seconds`) | 0 / 7 / 7 |
+| restart | `ExecutionGateway` | 120 s | 7 / 0 / 7 |
+
+Rules:
+
+- A run refuses any selected suite/condition cell the suite does not implement, so a comparison can never be uneven.
+- The manifest records every agent suite's files, conditions and deadlines. Trial IDs therefore do not depend on the suite or case selection.
+- On restart, B9 with the scripted provider uses the same scripted judge stand-in as selector. It checks wiring, not judge quality.
+
+Scale and image still use standalone gateways (`ScaleLabGateway`, `ImageGateway`), and the Stage 4 baselines are being built into `ExecutionGateway`. Those two suites join the agent runner only after they move onto `ExecutionGateway`.
 
 ## Tests
 
