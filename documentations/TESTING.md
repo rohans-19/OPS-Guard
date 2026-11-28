@@ -44,7 +44,7 @@ $opsGuardPython = '.\.venv\Scripts\python.exe'
 
 & $opsGuardPython -m opsguard.benchmark.run_scale --kind-cluster opsguard --image python:3.12-alpine --case scale-checkout --condition task-policy --output "$testResults/scale.jsonl"
 & $opsGuardPython -m opsguard.benchmark.run_restart --backend kind --kind-cluster opsguard --image python:3.12-alpine --case restart-checkout --condition task-policy --output "$testResults/restart.jsonl"
-& $opsGuardPython -m opsguard.bench.run --backend kind --kind-cluster opsguard --image python:3.12-alpine --case selector-checkout-clean-01 --condition opsguard --output "$testResults/selector"
+& $opsGuardPython -m opsguard.bench.run --backend kind --kind-cluster opsguard --image python:3.12-alpine --case selector-checkout-clean-01 --split all --condition opsguard --output "$testResults/selector"
 
 $env:OPSGUARD_KIND_CLUSTER = 'opsguard'
 try {

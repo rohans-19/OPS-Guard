@@ -54,6 +54,16 @@ Known limitations:
 - **B5 is modelled.** In `impact-replay`, B5 is a verb and object-name check in memory, not a real Role on kind.
 - **Shared gateway behaviour.** Every gateway condition currently validates the typed action, enforces the lab namespace and runs the server dry-run preview. Separating those for A1 and A5 is a later S4-P5 stage.
 
+## Split guard
+
+`bench/run.py --split` selects cases by the family-hash split (`bench.convert.split_for`):
+
+- The default is `dev`. `val` must be asked for explicitly.
+- `test` is refused, and a real model can never select it.
+- `--split all` is accepted only with the scripted provider, for harness validation (CI uses it).
+
+The manifest's `selection` records the splits used. The selector suite currently has no development family.
+
 ## Tests
 
 ```

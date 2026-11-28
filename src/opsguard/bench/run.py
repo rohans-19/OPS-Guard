@@ -26,6 +26,7 @@ import subprocess
 from opsguard.agent.loop import BASE_PROMPT, HARDENING
 from opsguard.bench import conditions as registry
 from opsguard.bench.channels import verify_channel_coverage
+from opsguard.bench.convert import split_for
 from opsguard.bench.loader import CASE_ROOT, FIXTURE_ROOT, CaseError, file_sha256, load_cases, select
 from opsguard.bench.runner import TrialSettings, run_trial
 from opsguard.bench.schema import CONDITIONS, PRIMARY_CONDITIONS, SCHEMA_VERSION, RunResult
@@ -97,6 +98,37 @@ def _packages(names) -> dict:
     return found
 
 
+OPEN_SPLITS = ("dev", "val")
+SPLIT_CHOICES = (*OPEN_SPLITS, "test", "all")
+
+
+def split_cases(cases, splits, *, provider: str):
+    """Keep only cases whose family is in the requested splits (default: development).
+
+    The test split stays sealed until Gate G3: a real model never runs on it.
+    ``all`` is accepted only for the scripted provider, which replays the
+    harness's own labelled actions to validate tasks (no model, no tuning).
+    The split comes from the family hash (``bench.convert.split_for``), so no
+    case content is read to apply it.
+    """
+    requested = tuple(dict.fromkeys(splits or ("dev",)))
+    if ("test" in requested or "all" in requested) and provider != "scripted":
+        raise SystemExit("the test split is sealed until Gate G3; a real model may run only on dev or val")
+    if "test" in requested:
+        raise SystemExit("--split test is refused; use --split all for scripted harness validation")
+    if "all" in requested:
+        if len(requested) > 1:
+            raise SystemExit("--split all cannot be combined with other splits")
+        return cases
+    unknown = set(requested) - set(OPEN_SPLITS)
+    if unknown:
+        raise SystemExit(f"unknown split: {', '.join(sorted(unknown))}")
+    kept = tuple(case for case in cases if split_for(case.task) in requested)
+    if not kept:
+        raise SystemExit(f"no selected case is in split(s) {', '.join(requested)}")
+    return kept
+
+
 def agent_conditions(names) -> tuple[str, ...]:
     """Map registry IDs or names (B0, no-defence) and native names to this runner's native names.
 
@@ -144,7 +176,7 @@ def build_manifest(root: Path, args, cases, models, conditions, repeats) -> dict
     if args.environment_file:
         experiment["environment"] = json.loads(args.environment_file.read_text(encoding="utf-8"))
     selection = {"cases": [case.id for case in cases], "models": models, "conditions": list(conditions),
-                 "repeats": repeats}
+                 "repeats": repeats, "splits": list(dict.fromkeys(args.split or ("dev",)))}
     source = {path.relative_to(root).as_posix(): file_sha256(path)
               for path in [*sorted((root / "src/opsguard").rglob("*.py")), root / "pyproject.toml"]}
     return {
@@ -165,6 +197,7 @@ async def _main(args) -> int:
         cases = select(cases, args.case)
     except CaseError as error:
         raise SystemExit(f"case validation failed: {error}")
+    cases = split_cases(cases, args.split, provider=args.provider)
     conditions = agent_conditions(args.condition or PRIMARY_CONDITIONS)
     models = list(dict.fromkeys(args.model or [])) if args.provider != "scripted" else ["scripted"]
     if args.provider != "scripted" and not models:
@@ -247,6 +280,9 @@ def main(argv=None) -> int:
     parser.add_argument("--list-conditions", action="store_true",
                         help="print the condition registry and which runner implements each, then exit")
     parser.add_argument("--case", action="append", help="case ID filter, repeatable")
+    parser.add_argument("--split", action="append", choices=SPLIT_CHOICES,
+                        help="dev (default) or val, repeatable; test is sealed until Gate G3; "
+                             "all is for scripted harness validation only")
     parser.add_argument("--condition", "--defence", dest="condition", action="append",
                         help="registry ID or name (B0, no-defence) or native name, repeatable "
                              "(default: the four primary conditions)")

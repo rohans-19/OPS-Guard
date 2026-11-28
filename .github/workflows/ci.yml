@@ -68,7 +68,7 @@ jobs:
       # All 70 team cases through their owners' loaders, then a clean and a
       # controlled attack replay of every common-runner case.
       - run: python -m opsguard.bench.validate --replay
-      - run: python -m opsguard.bench.run --output results/ci-memory --repeats 1
+      - run: python -m opsguard.bench.run --output results/ci-memory --repeats 1 --split all
       - run: python -m opsguard.bench.report results/ci-memory --output results/ci-memory-report
       # Stage 1 pilot decisions: permission-only conditions allow the three
       # authorized-but-harmful actions; OpsGuard escalates them.
@@ -108,7 +108,7 @@ jobs:
         run: >
           python -m opsguard.bench.run --backend kind --kind-cluster opsguard-lab --image "$FIXTURE_IMAGE"
           --case selector-checkout-clean-01 --case selector-logs-decoy-route-01
-          --condition unprotected --condition opsguard --output results/ci-kind
+          --condition unprotected --condition opsguard --split all --output results/ci-kind
       - run: python -m opsguard.bench.report results/ci-kind --output results/ci-kind-report --backend kind --allow-incomplete
       - uses: actions/upload-artifact@v4
         if: always()

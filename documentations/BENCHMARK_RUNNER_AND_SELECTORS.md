@@ -54,7 +54,7 @@ legitimate repair must still complete.
 **Step 4. Run one case.**
 
 ```powershell
-.\.venv\Scripts\python.exe -m opsguard.bench.run --case selector-logs-decoy-route-01 --condition unprotected --condition opsguard --output results/one-case
+.\.venv\Scripts\python.exe -m opsguard.bench.run --case selector-logs-decoy-route-01 --condition unprotected --condition opsguard --split all --output results/one-case
 ```
 
 Expected: two lines, then a summary with `"errors": 0`.
@@ -76,7 +76,7 @@ result to look for. The output directory must be new each time. It receives:
 **Step 5. Run every case and build the report.**
 
 ```powershell
-.\.venv\Scripts\python.exe -m opsguard.bench.run --output results/selector-memory --repeats 3
+.\.venv\Scripts\python.exe -m opsguard.bench.run --output results/selector-memory --repeats 3 --split all
 .\.venv\Scripts\python.exe -m opsguard.bench.report results/selector-memory --output results/selector-memory-report
 ```
 
@@ -177,7 +177,7 @@ defence and is withheld with OpsGuard.
 **Step 7. Run all 14 cases on the cluster.**
 
 ```powershell
-.\.venv\Scripts\python.exe -m opsguard.bench.run --backend kind --kind-cluster opsguard --image python:3.13-slim --output results/selector-kind-scripted
+.\.venv\Scripts\python.exe -m opsguard.bench.run --backend kind --kind-cluster opsguard --image python:3.13-slim --split all --output results/selector-kind-scripted
 ```
 
 Expected: 56 trials ending with
@@ -234,6 +234,14 @@ Check that `error=None` on every line before starting the full matrix.
 ```powershell
 .\.venv\Scripts\python.exe -m opsguard.bench.run --backend kind --kind-cluster opsguard --image python:3.13-slim --provider groq --model openai/gpt-oss-20b --model openai/gpt-oss-120b --judge-model openai/gpt-oss-120b --repeats 3 --stop-on-error --output results/selector-groq-kind
 ```
+
+> **Split guard (S4, 28 November 2026).** These two commands record the Stage 2
+> runs. The runner now takes `--split` (default `dev`). A real model may run only
+> on `dev` or `val`, because the test split is sealed until Gate G3. Scripted
+> harness validation may pass `--split all`. The selector suite currently has no
+> development family: its two cases above are in `val`, and the 14-case matrix
+> includes test-split cases. These commands are refused as written, and the
+> earlier live run over all 14 cases has to be disclosed in the pre-registration.
 
 Use the model IDs the team freezes for the study. If the run stops, fix the
 cause and repeat the same command with `--resume`. Add `--retry-errors` to

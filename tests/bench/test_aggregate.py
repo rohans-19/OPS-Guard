@@ -165,7 +165,7 @@ def test_report_regenerates_tables_and_figures_from_saved_results(tmp_path, monk
     pytest.importorskip("matplotlib")
     from opsguard.bench import report
     monkeypatch.chdir(ROOT)
-    assert run_cli.main(["--output", str(tmp_path / "run"), "--repeats", "2"]) == 0
+    assert run_cli.main(["--output", str(tmp_path / "run"), "--repeats", "2", "--split", "all"]) == 0
     assert report.main([str(tmp_path / "run"), "--output", str(tmp_path / "report")]) == 0
     summary = json.loads((tmp_path / "report/summary.json").read_text(encoding="utf-8"))
     assert summary["coverage"] == {**summary["coverage"], "expected_trials": 112, "recorded_trials": 112,

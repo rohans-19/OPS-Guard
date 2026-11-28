@@ -177,7 +177,7 @@ def test_trial_ids_are_deterministic_and_independent_of_the_selection():
 
 def cli(tmp_path, monkeypatch, *args):
     monkeypatch.chdir(ROOT)
-    return run_cli.main(["--output", str(tmp_path / "run"), *args])
+    return run_cli.main(["--output", str(tmp_path / "run"), "--split", "all", *args])
 
 
 def rows_of(tmp_path):
@@ -207,7 +207,7 @@ def test_filters_select_cases_conditions_and_repeats_with_stable_ids(tmp_path, m
     assert sorted((row["case_id"], row["condition"], row["repeat"]) for row in rows) == [
         (CLEAN, "opsguard", 2), (DECOY, "opsguard", 2)]
     monkeypatch.chdir(ROOT)
-    assert run_cli.main(["--output", str(tmp_path / "full"), "--case", DECOY, "--repeats", "2"]) == 0
+    assert run_cli.main(["--output", str(tmp_path / "full"), "--case", DECOY, "--repeats", "2", "--split", "all"]) == 0
     full = {(r["condition"], r["repeat"]): r["trial_id"] for r in run_cli.read_results(tmp_path / "full/results.jsonl")}
     # The filtered run and the wider run agree on the identity of the shared cell.
     assert full[("opsguard", 2)] == next(r["trial_id"] for r in rows if r["case_id"] == DECOY)
