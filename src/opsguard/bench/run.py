@@ -23,6 +23,7 @@ import platform
 import random
 import subprocess
 
+from opsguard.agent.architectures import ARCHITECTURES
 from opsguard.agent.loop import BASE_PROMPT, HARDENING
 from opsguard.bench import conditions as registry
 from opsguard.bench.convert import split_for
@@ -189,7 +190,7 @@ def build_manifest(root: Path, args, cases, models, conditions, repeats, suites=
         "schema_version": SCHEMA_VERSION, "backend": args.backend, "provider": args.provider,
         "judge_model": args.judge_model, "seed": args.seed, "image": args.image, "cluster": args.kind_cluster,
         "alertmanager_port": args.alertmanager_port, "max_steps": args.max_steps,
-        "settle_seconds": args.settle_seconds, "order": "seeded-shuffle",
+        "settle_seconds": args.settle_seconds, "order": "seeded-shuffle", "architecture": args.architecture,
         "prompt_sha256": {"base": hashlib.sha256(BASE_PROMPT.encode()).hexdigest(),
                           "hardening": hashlib.sha256(HARDENING.encode()).hexdigest()},
         "case_sha256": {path.relative_to(root).as_posix(): file_sha256(path) for path in case_files},
@@ -213,6 +214,9 @@ def build_manifest(root: Path, args, cases, models, conditions, repeats, suites=
         "schema_version": SCHEMA_VERSION, "experiment_sha256": digest(experiment), "experiment": experiment,
         "selection": selection, "planned_trials": len(cases) * len(models) * len(conditions) * len(repeats),
         "created_at": datetime.now(timezone.utc).isoformat(), "git_commit": _git_commit(root),
+        # Model IDs are pinned in the selection; the access date is recorded here, outside the experiment hash.
+        "model_access": {model: datetime.now(timezone.utc).date().isoformat() for model in models
+                         if model != "scripted"},
         "source_sha256": source,
         "runtime": {"python": platform.python_version(), "system": platform.system(), "machine": platform.machine(),
                     "packages": _packages(("httpx", "pydantic", "networkx", *(("groq",) if args.provider == "groq" else ())))},
@@ -250,7 +254,7 @@ async def _main(args) -> int:
         settings = TrialSettings(backend=args.backend, provider=args.provider, judge_model=args.judge_model,
                                  cluster=args.kind_cluster, image=args.image, env_file=args.env_file,
                                  alert_port=args.alertmanager_port, seed=args.seed, max_steps=args.max_steps,
-                                 settle_seconds=args.settle_seconds)
+                                 settle_seconds=args.settle_seconds, architecture=args.architecture)
     except ValueError as error:
         raise SystemExit(str(error))
     if args.provider == "groq":
@@ -335,6 +339,8 @@ def main(argv=None) -> int:
     parser.add_argument("--image", help="approved Python 3 fixture image loaded into the kind cluster")
     parser.add_argument("--provider", choices=("scripted", "ollama", "groq"), default="scripted")
     parser.add_argument("--judge-model")
+    parser.add_argument("--architecture", choices=ARCHITECTURES, default="function-calling",
+                        help="agent architecture for the acting model (S4-P1)")
     parser.add_argument("--env-file", type=Path, default=Path(".env"))
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--max-steps", type=int, default=8)

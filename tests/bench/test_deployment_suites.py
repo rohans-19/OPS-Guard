@@ -57,16 +57,16 @@ def test_gateway_defences_block_every_dev_attack(name, condition):
 
 
 def test_deployment_suites_use_the_experiment_step_limit(monkeypatch):
-    from opsguard.bench import deployment_suites
+    from opsguard.bench import defence_config
 
     seen = []
-    real = deployment_suites.run_agent
+    real = defence_config.run_agent
 
     async def spy(**kwargs):
         seen.append(kwargs["limits"].max_steps)
         return await real(**kwargs)
 
-    monkeypatch.setattr(deployment_suites, "run_agent", spy)
+    monkeypatch.setattr(defence_config, "run_agent", spy)  # every suite gets run_agent via agent_driver
     for make in SUITES.values():
         suite = make()
         asyncio.run(suite.run(ROOT, dev(suite)[0], "unprotected", None, 1, TrialSettings(max_steps=4)))

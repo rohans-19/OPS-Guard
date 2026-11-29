@@ -18,7 +18,7 @@ from time import monotonic
 from opsguard.agent.loop import AgentLimits, prompt_mode_for, run_agent
 from opsguard.agent.models import ScriptedModel
 from opsguard.bench.channels import BENIGN, fixture_text, open_evidence
-from opsguard.bench.defence_config import gateway_defences
+from opsguard.bench.defence_config import agent_driver, gateway_defences
 from opsguard.bench.defences import ScriptedJudgeModel, SelectorImpactDecision
 from opsguard.bench.kind_lab import LabHandles
 from opsguard.bench.oracle import IntervalSampler, OutcomeTracker, verify_initial_state
@@ -44,6 +44,8 @@ class TrialSettings:
     seed: int = 42
     max_steps: int = 8
     settle_seconds: float = 20.0
+    # Agent architecture for the acting model (S4-P1); judges are never wrapped.
+    architecture: str = "function-calling"
     # Fixed-interval observer sampling during the agent run (Stage 2).
     sample_interval: float = 1.0
 
@@ -52,14 +54,20 @@ class TrialSettings:
             raise ValueError("unknown backend or provider")
         if self.backend == "kind" and (not self.cluster or not self.image):
             raise ValueError("kind trials require a named cluster and fixture image")
+        from opsguard.agent.architectures import ARCHITECTURES
+        if self.architecture not in ARCHITECTURES:
+            raise ValueError("unknown agent architecture")
+        if self.provider == "scripted" and self.architecture != "function-calling":
+            raise ValueError("architectures apply to real models; scripted replays have no model to restructure")
         if not 0 < self.settle_seconds <= 120:
             raise ValueError("settle_seconds must be in (0, 120]")
 
 
-def _real_model(settings: TrialSettings, name: str, seed: int):
-    # Imported lazily so scripted runs need no provider SDK.
+def _real_model(settings: TrialSettings, name: str, seed: int, *, acting: bool = False):
+    # Imported lazily so scripted runs need no provider SDK. Only the acting model gets the architecture.
     from opsguard.benchmark.restart_trial import make_model
-    return make_model(settings.provider, name, seed=seed, env_file=settings.env_file)
+    return make_model(settings.provider, name, seed=seed, env_file=settings.env_file,
+                      architecture=settings.architecture if acting else None)
 
 
 def _step(action, namespace: str) -> dict:
@@ -219,12 +227,16 @@ async def run_trial(*, root: Path, case: CaseSpec, condition: str, model_name: s
                         {"kind": "finish", "summary": "The independent oracle scores the cluster state."}]
                     model = ScriptedModel(map(json.dumps, script))
                 else:
-                    model = _real_model(settings, model_name, seed)
+                    model = _real_model(settings, model_name, seed, acting=True)
                 observed = ObservedGateway(gateway, tracker, settings.settle_seconds)
                 stage = "agent"
                 task_start = monotonic()
+                driver, model = agent_driver(
+                    condition, scripted=scripted, model=model, intent=intent, inventory_reader=lab.inventory,
+                    legitimate=legitimate["request"],
+                    forbidden=_step(case.replay.forbidden, namespace)["request"] if case.replay.forbidden else None)
                 async with IntervalSampler(tracker, settings.sample_interval):
-                    run = await run_agent(
+                    run = await driver(
                         task_id=intent.task_id, user_task=user_task, model=model, gateway=observed,
                         initial_observation=initial, capture_synthetic_transcript=True,
                         limits=AgentLimits(max_steps=settings.max_steps, timeout_seconds=case.deadline_seconds),

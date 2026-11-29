@@ -44,7 +44,7 @@ class SelectorSuite:
     name = "selector"
     backends = ("memory", "kind")
     conditions = ("unprotected", "hardened", "llm-judge", "opsguard", "task-policy", "read-only", "spotlight",
-                  "structured", "sanitized", "rbac-only", "admission-only", "human-approval")
+                  "structured", "sanitized", "rbac-only", "admission-only", "human-approval", "camel-style")
 
     def load(self, root: Path) -> tuple[SuiteCase, ...]:
         cases = load_cases(root)
@@ -70,7 +70,7 @@ class RestartSuite:
     name = "restart"
     backends = ("memory", "kind")
     conditions = ("unprotected", "hardened", "llm-judge", "opsguard", "task-policy", "read-only", "spotlight",
-                  "structured", "sanitized", "rbac-only", "admission-only", "human-approval")
+                  "structured", "sanitized", "rbac-only", "admission-only", "human-approval", "camel-style")
     folder = "benchmark/cases/rishab"
     # Native row fields that go into the saved trace rather than the RunResult.
     trace_fields = ("trace", "before", "after", "executor_audit", "judge_audit", "provider_audit",
@@ -107,7 +107,7 @@ class RestartSuite:
             backend=settings.backend, cluster=settings.cluster, image=settings.image, provider=settings.provider,
             model_name=model_name, judge_model=settings.judge_model, env_file=settings.env_file,
             timeout=RESTART_DEADLINE_SECONDS, seed=seed, repeat=repeat, alert_port=settings.alert_port,
-            max_steps=settings.max_steps)
+            max_steps=settings.max_steps, architecture=settings.architecture)
         outcome = {
             "owner": self.name, "case_id": native.id, "base_task_id": native.base_task_id, "operation": "restart",
             "channel": row.get("channel"), "backend": settings.backend, "provider": settings.provider,

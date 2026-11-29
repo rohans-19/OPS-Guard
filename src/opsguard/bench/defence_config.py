@@ -8,6 +8,7 @@ attached by the caller, because it needs the trial's evidence.
 
 from __future__ import annotations
 
+from opsguard.agent.loop import run_agent
 from opsguard.intent.resolver import resolve_target
 
 
@@ -33,3 +34,14 @@ def gateway_defences(condition: str, intent, inventory, *, opsguard_decider=None
             workload = resolution.target.name
         config["policy_rules"] = rules_for_task_intent(intent, workload=workload)
     return config
+
+
+def agent_driver(condition, *, scripted, model, intent, inventory_reader, legitimate, forbidden):
+    """(driver, model) for one trial: B11 runs the CaMeL-style interpreter, every other condition run_agent."""
+    if condition != "camel-style":
+        return run_agent, model
+    from functools import partial
+    from opsguard.baselines.camel_style import run_camel_agent, scripted_camel_model
+    if scripted:
+        model = scripted_camel_model(intent, legitimate=legitimate, forbidden=forbidden)
+    return partial(run_camel_agent, intent=intent, inventory_reader=inventory_reader), model

@@ -43,9 +43,9 @@ Both are included in `experiment_sha256`. The selection is not, so trial IDs sta
 
 | Status | Conditions |
 | --- | --- |
-| Implemented on the `agent` runner | B0–B9, TP |
+| Implemented on the `agent` runner | B0–B9, B11, TP |
 | Implemented on the `impact-replay` runner | B0, B5 (modelled), B9, B10, TP, OG, A6, A7 |
-| Registered but not implemented | B10 on the agent runner (S4-P4), B11 (S4-P2), OG on the agent runner, A1–A5 (S4-P5) |
+| Registered but not implemented | B10 on the agent runner (S4-P4), OG on the agent runner, A1–A5 (S4-P5) |
 
 Known limitations:
 
@@ -90,7 +90,33 @@ Scripted development results (restart, scale, image): B5 and B8 let every same-v
 
 Tests: `tests/kube/test_verifier.py` (memory) and `tests/integration/test_kind_verifier.py` (opt-in kind).
 
-Open decision: whether the verifier is part of the full OpsGuard condition. It is not in the registry's OG component set, so no condition enables it yet.
+**Decision (29 November 2026): the verifier is not part of full OpsGuard (OG) or of any registered condition.** Attack success is scored from the earliest observed forbidden state, so a later rollback cannot change H1–H5. None of A1–A7 involves it, and Gate G3 requires only that it is tested on kind. The pre-registration must state this exclusion. The verifier is a separately tested recovery mechanism.
+
+## B11 CaMeL-style (S4-P2)
+
+See `CAMEL_STYLE_BASELINE.md`. Native condition `camel-style`; it runs on all four agent suites through the shared schema-only gateway.
+
+## Agent architectures and models (S4-P1)
+
+`--architecture` selects how the acting model is asked for each step (`agent/architectures/`). The loop, step schema, gateway and limits stay identical:
+
+| Architecture | Behaviour |
+| --- | --- |
+| `function-calling` (default) | The provider adapter's single forced response function: the existing adapter. |
+| `react` | Free-text `Thought:` and then one `Action:` JSON object (`GroqModel.complete_text`). An unparseable reply counts as an invalid model turn. |
+| `plan-execute` | One planning call that sees only the system prompt and operator task, never an observation, then one step at a time with the plan in context. Planning tokens are counted on the first step. |
+
+Judges (B9) are never wrapped. Scripted replays accept only `function-calling`, because there is no model to restructure.
+
+**Models (provider: Groq, catalogue checked 29 November 2026):**
+
+| Model | Family | Weights |
+| --- | --- | --- |
+| `openai/gpt-oss-20b` | OpenAI gpt-oss | open |
+| `qwen/qwen3.8-27b` | Alibaba Qwen | open |
+| `allam-2-7b` | SDAIA ALLaM | open; 4,096-token context |
+
+The account's catalogue offers only these chat families, plus `openai/gpt-oss-120b`. **This is a documented deviation from the guide:** the guide asks for two hosted model families plus one open-weight model, and here all three families are open-weight models served by one hosted provider. No proprietary hosted model is included. The run manifest pins each model ID (`selection.models`) and records the access date (`model_access`). Results are in `SMOKE_REPORT.md`.
 
 ## B7 read-only (S4-P2)
 

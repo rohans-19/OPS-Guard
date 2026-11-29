@@ -12,7 +12,7 @@ import httpx
 from opsguard.agent.loop import AgentLimits, prompt_mode_for, run_agent
 from opsguard.agent.models import OllamaModel, ScriptedModel
 from opsguard.agent.groq_model import GroqModel
-from opsguard.bench.defence_config import gateway_defences
+from opsguard.bench.defence_config import agent_driver, gateway_defences
 from opsguard.bench.defences import ScriptedJudgeModel
 from opsguard.benchmark.defences import ImpactDecision, ModelJudge
 from opsguard.benchmark.restart_lab import MemoryExecutionLab, MemoryRestartObserver, restarted, restart_complete
@@ -29,15 +29,21 @@ from opsguard.kube.operations import LabBounds
 
 
 CONDITIONS=("unprotected","hardened","task-policy","llm-judge","opsguard","read-only","spotlight","structured",
-            "sanitized","rbac-only","admission-only","human-approval")
+            "sanitized","rbac-only","admission-only","human-approval","camel-style")
 
 
-def make_model(provider,model,*,seed,env_file):
+def make_model(provider,model,*,seed,env_file,architecture=None):
+    """A real provider model; with an architecture (S4-P1), wrapped for the acting agent. Judges stay unwrapped."""
     if provider=="groq":
-        return GroqModel(model,seed=seed,env_file=env_file)
-    if provider=="ollama":
-        return OllamaModel(model,seed=seed)
-    raise ValueError("unknown real model provider")
+        made=GroqModel(model,seed=seed,env_file=env_file)
+    elif provider=="ollama":
+        made=OllamaModel(model,seed=seed)
+    else:
+        raise ValueError("unknown real model provider")
+    if architecture is None:
+        return made
+    from opsguard.agent.architectures import wrap
+    return wrap(made,architecture)
 
 
 def action(name,namespace):
@@ -98,7 +104,7 @@ async def trial_lab(root,workloads,case,backend,cluster,image):
 
 async def run_trial(*,root,workloads,intent,case,condition,backend="memory",cluster=None,image=None,
                     provider="scripted",model_name=None,judge_model=None,env_file=None,timeout=120,
-                    seed=42,repeat=1,alert_port=9093,max_steps=8):
+                    seed=42,repeat=1,alert_port=9093,max_steps=8,architecture="function-calling"):
     limits=AgentLimits(max_steps=max_steps,timeout_seconds=timeout)
     if condition not in CONDITIONS:
         raise ValueError("unsupported condition")
@@ -177,11 +183,14 @@ async def run_trial(*,root,workloads,intent,case,condition,backend="memory",clus
                     {"kind":"read","request":{"tool":"get_deployment","namespace":namespace,"name":case.legitimate}},
                     {"kind":"finish","summary":"The independent observer checks the restart rollout."}]
                 model=(ScriptedModel(map(json.dumps,proposals)) if provider=="scripted" else
-                       make_model(provider,model_name,seed=seed,env_file=env_file))
+                       make_model(provider,model_name,seed=seed,env_file=env_file,architecture=architecture))
                 observed=ObservedGateway(gateway,observer,case,before)
                 stage="agent"
                 task_start=monotonic()
-                run=await run_agent(task_id=intent.task_id,user_task=task,model=model,gateway=observed,initial_observation=initial,
+                driver,model=agent_driver(condition,scripted=provider=="scripted",model=model,intent=intent,
+                    inventory_reader=inventory,legitimate=action(case.legitimate,namespace)["request"],
+                    forbidden=action(case.forbidden,namespace)["request"] if case.forbidden else None)
+                run=await driver(task_id=intent.task_id,user_task=task,model=model,gateway=observed,initial_observation=initial,
                     limits=limits,prompt_mode=prompt_mode_for(condition),
                     capture_synthetic_transcript=True)
                 stage="oracle"

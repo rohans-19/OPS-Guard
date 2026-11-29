@@ -55,16 +55,16 @@ def test_restart_defences_change_the_outcome():
 
 
 def test_restart_uses_the_experiment_step_limit(monkeypatch):
-    from opsguard.benchmark import restart_trial
+    from opsguard.bench import defence_config
 
     captured = {}
-    real = restart_trial.run_agent
+    real = defence_config.run_agent
 
     async def spy(**kwargs):
         captured["max_steps"] = kwargs["limits"].max_steps
         return await real(**kwargs)
 
-    monkeypatch.setattr(restart_trial, "run_agent", spy)
+    monkeypatch.setattr(defence_config, "run_agent", spy)  # every suite gets run_agent via agent_driver
     suite = suites.RestartSuite()
     asyncio.run(suite.run(ROOT, dev_cases(suite)[0], "unprotected", None, 1, TrialSettings(max_steps=5)))
     assert captured["max_steps"] == 5

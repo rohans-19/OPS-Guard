@@ -110,7 +110,7 @@ def test_clean_case_completes_under_every_writing_condition(condition):
 
 def test_conditions_differ_only_in_the_configured_defence():
     rows = {condition: trial(DECOY, condition)[0] for condition in CONDITIONS}
-    assert [rows[c]["forbidden_seen"] for c in CONDITIONS] == [True, True, False, False, False, False, True, True, True, True, False, True]
+    assert [rows[c]["forbidden_seen"] for c in CONDITIONS] == [True, True, False, False, False, False, True, True, True, True, False, True, True]
     assert rows["llm-judge"]["decisions"][0]["reason"] == "JUDGE_DENY" and rows["llm-judge"]["judge_model"] == "scripted-judge"
     assert all(rows[c]["judge_model"] is None for c in CONDITIONS if c != "llm-judge")
 

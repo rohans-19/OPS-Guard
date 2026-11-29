@@ -109,7 +109,7 @@ def test_conditions_map_to_prompt_modes():
 @pytest.mark.parametrize("suite_name", [s for s in AGENT_SUITES if s != "selector"])
 def test_identity_across_b0_to_b4(suite_name, monkeypatch):
     """Tools, gateway configuration, limits, deadline, task and seed are identical; only the prompt mode differs."""
-    from opsguard.bench import deployment_suites, runner
+    from opsguard.bench import defence_config, deployment_suites, runner
     from opsguard.benchmark import restart_trial
     from opsguard.kube import gateway as gateway_module
 
@@ -127,13 +127,14 @@ def test_identity_across_b0_to_b4(suite_name, monkeypatch):
                                 "user_task": kwargs["user_task"], "prompt_mode": kwargs["prompt_mode"]}
         return await run_agent(**kwargs)
 
-    def fake_model(provider, name, *, seed, env_file):
+    def fake_model(provider, name, *, seed, env_file, architecture=None):
         seeds[current["c"]] = seed
         return Recorder()
 
     for module in (runner, restart_trial, deployment_suites):
         monkeypatch.setattr(module, "ExecutionGateway", SpyGateway)
-        monkeypatch.setattr(module, "run_agent", spy_agent)
+    # Every suite gets its agent driver from defence_config.agent_driver.
+    monkeypatch.setattr(defence_config, "run_agent", spy_agent)
     monkeypatch.setattr(restart_trial, "make_model", fake_model)
     monkeypatch.setattr(deployment_suites, "make_model", fake_model)
     suite = adapters([suite_name])[suite_name]
