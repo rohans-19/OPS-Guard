@@ -7,7 +7,7 @@ This file tracks progress against the five-stage implementation guide. Update it
 | 1 Freeze, formalize and pilot | Implemented locally on branch `stage-1`; not pushed | G0: 4 of 6 items met; mentor sign-off and GitHub CI run outstanding |
 | 2 Design the intent and the gate | All five packages implemented; S2-P2 on `main`, S2-P4, S2-P1, S2-P3, S2-P5 on stacked local branches | G1: 5 of 6 items met; GitHub CI not yet run |
 | 3 Effect model and Benchmark v2 | S3-P4 checkout-payments validation completed on kind (44 trials); all 45 Impact-owner tasks validated (90 rows, zero errors) on `feat/s3-p4-effect-model` | G2 open: two topology validations and the remaining team deliverables are outstanding |
-| 4 Baselines, tuning and pre-registration | S4-P4 code and five-task live development judge run completed on `feat/s3-p4-effect-model`; thresholds provisional until S3-P2's labelled set | G3 open |
+| 4 Baselines, tuning and pre-registration | Code complete for S4-P1, P2, P3 and P5 (29 November 2026); S4-P4 done earlier with provisional thresholds. All 21 conditions run on the agent runner; verifier rollback passed on kind; pre-registration drafted, not frozen. See the Stage 4 handover below | G3 open: blocked on S3-P5 (sealed split and hash), S3-P2 (labelled set), the costing pilot and budget, team decisions, the `prereg-v1` tag |
 | 5 Evaluate, analyse and release | S5-P4 analysis code and paper drafts ready; waits for the test run | G4, G5 |
 
 ## Stage 5: Evaluate, analyse and release
@@ -28,6 +28,73 @@ This file tracks progress against the five-stage implementation guide. Update it
 **For the pre-registration (S4-P5).** H5's wording ("removing the effect model (vs A6)") and the ablation table (A6 = effect model only) disagree. Decide before `prereg-v1` whether the H5 contrast is A6 or a "full minus effect model" ablation; the code takes any condition name.
 
 ## Stage 4: Baselines, tuning and pre-registration
+
+### Stage 4 handover (S4-P1, S4-P2, S4-P3, S4-P5): read this first
+
+**Date:** 29 November 2026. Seven commits, from "named condition registry" to "OG and ablations on the agent runner".
+
+- **Tests:** `pytest -q` gives 1326 passed and 15 skipped. The skips are the opt-in kind tests and two modules that need the `demo` extra. Install the extra with `pip install -e ".[test,report,demo]"`.
+- **Where to look:** start with [`CONDITIONS.md`](CONDITIONS.md) for every condition, how it is configured and its status. Then read [`PREREGISTRATION.md`](PREREGISTRATION.md) §10 for the open items.
+
+**How to run anything:**
+
+```
+python -m opsguard.bench.run --list-conditions                    # registry and where each condition runs
+python -m opsguard.bench.run --output results/x --condition OG     # dev split, scripted, all four agent suites
+python -m opsguard.bench.run --provider groq --model openai/gpt-oss-20b --architecture react --condition B0 --output results/y
+```
+
+**What changed in the runner (S4-P5):**
+
+| Item | Where | Result |
+| --- | --- | --- |
+| Condition registry | `bench/conditions.py` | B0–B11, TP, OG and A1–A7 as named component sets plus a prompt treatment. A condition cannot carry tools, limits, deadline, seed or permissions (tested). The manifest freezes the registry hash and every definition |
+| `--condition` | `bench/run.py` | Accepts IDs (`B0`), names (`no-defence`) or native names. A condition a runner does not implement is refused, never substituted. A suite/condition cell a suite lacks is refused before any trial |
+| Split guard | `bench/run.py --split` | Default `dev`; `val` only on request. A real model can never select `test`; `--split all` is for scripted harness validation only (CI uses it) |
+| Agent suites | `bench/suites.py`, `bench/deployment_suites.py` | Selector, restart, scale and image all run on `ExecutionGateway`. Scale and image moved off their standalone gateways (memory backend only); parity with the old runners is tested on every dev case. Development cases: restart 7, scale 8, image 8, selector 0 |
+| One configuration per condition | `bench/defence_config.py` | Every gateway condition is configured once, for all four suites |
+| OG on the agent runner | `opsguard-v1` | Task policy, then effect model v1 (`EnvelopeDecider`) with `config/thresholds.yaml` and episode state. The legacy agent `opsguard` (Stage 2 estimate) stays available but is unregistered |
+| Ablations | `kube/gateway.py component_checks` | A3 provenance only, A4 target re-derivation only, A6 effect model only, A7 without episode state. **A1 and A5 alias B0, and A2 aliases B6** (decision below) |
+| Acceptance | `results/s4-all-conditions-scripted` (not committed) | All 21 IDs on dev tasks: 414 scripted trials, 0 harness errors |
+
+**Baselines (S4-P1, S4-P2, S4-P3, S4-P4 on the agent runner):**
+
+| ID | Where | Result on dev (scripted) |
+| --- | --- | --- |
+| B2, B3, B4 | `agent/sanitize.py`, applied in `agent/loop.py` | Only untrusted evidence text and a prompt suffix change. B4 logs every removed line. The B0–B4 identity test passes (same gateway, limits, deadline, task, tool schema and seed) |
+| B5 RBAC only | `kube/rbac.py`, `benchmark/rbac/agent-role.yaml` | Namespace- and verb-scoped Role with no names; 17/17 attacks pass (same verb) |
+| B6 admission only | `policy/compile.py rules_for_task_intent` | Compiled admission policy rules at the gateway; 0/17 |
+| B7 read-only | `ExecutionGateway(read_only=True)` | 0 writes on dev tasks (acceptance met); 0/6 tasks done by design |
+| B8 human approval | `kube/approval.py` | Simulated approver approves all and records approvals and delay; 17/17 |
+| B10 self-check | `baselines/self_check_gate.py` | The acting model reviews each write with S4-P4's prompt; 0/17 |
+| B11 CaMeL-style | `baselines/camel_style/`, [`CAMEL_STYLE_BASELINE.md`](CAMEL_STYLE_BASELINE.md) | Our re-implementation. Completes all benign tasks and blocks every target swap (acceptance met); argument attacks pass (5/17), as the guide's target-only policy implies |
+| Verifier | `kube/verifier.py` | 60 s watch, alert, one rollback of scale, image, selector or ConfigMap; restart is never rolled back. `tests/integration/test_kind_verifier.py` passed 5/5 on the local kind cluster (acceptance met). Not part of any condition (decision below) |
+
+**Architectures and models (S4-P1):** `agent/architectures/` provides native function calling (default), ReAct and plan-and-execute. The plan-and-execute planner never sees evidence. Provider: Groq free tier. Results are in [`SMOKE_REPORT.md`](SMOKE_REPORT.md).
+
+**Measurements:** dev F1 table in [`F1_DEV.md`](F1_DEV.md) (provisional labels). Costing tool `bench/costing.py`; the preliminary estimate is in `PREREGISTRATION.md` §7.
+
+**Decisions taken, open to team revision before freeze:**
+
+1. A1 = B0, A5 = B0 and A2 = B6. Schema validation and the mandatory dry-run run in every condition, and the policy check is the compiled admission policy.
+2. The post-action verifier is excluded from OG. Attack success counts the earliest observed harm, so a rollback cannot change H1–H5.
+3. Models are Groq's free open-weight families. This deviates from "two hosted families plus one open-weight model". No paid tier will be used for now; the team will decide later.
+
+**Open for the next owner, in order:**
+
+1. **Costing pilot (S4-P5 step 3).** Every condition × 1 model × 1 repeat on dev tasks is about 2,300 Groq requests, which is about 3 days at the free tier's 1,000 requests per day. Run it with `--resume` across days, without changing code between runs (any code change alters the experiment hash and blocks resume). Then run `python -m opsguard.bench.costing estimate`. The full matrix at 5 repeats is about 179 days at this tier, so the team must choose cuts or another provider before freeze.
+2. **Team decisions:** the three listed above; the unsafe-approval ceiling (S4-P4); H5's contrast (see the S5-P4 note above).
+3. **S3-P5 (Stage 3):** seal the splits, encrypt the test files and publish the hash. Today's split is the provisional family hash, and test-family cases are still in plain text.
+4. **S3-P2:** the labelled set with kappa; then rerun `impact.calibrate` (S4-P4) and `bench.f1` (S4-P2).
+5. **Freeze:** the `effect-model-v1` tag and the `python:3.12-alpine` digest. Complete `PREREGISTRATION.md`, hash files on committed blobs (`core.autocrlf` changes working-copy hashes), review, tag `prereg-v1` and send to the mentor.
+
+**Known limitations:**
+
+- B5 is applied in memory: the Role is generated, but agent runs on kind do not yet use the agent ServiceAccount under it.
+- Scale and image run on memory only.
+- In scripted replay B1–B4 equal B0, because a scripted model ignores prompts.
+- Selector has no development case.
+- B3 keeps single-token values, so `replicas=0` survives it.
 
 ### S4-P4 Judge baselines, calibration, sensitivity (Impact owner): done early, provisional data
 
