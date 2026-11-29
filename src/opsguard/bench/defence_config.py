@@ -8,15 +8,53 @@ attached by the caller, because it needs the trial's evidence.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from opsguard.agent.loop import run_agent
 from opsguard.intent.resolver import resolve_target
 
 
+THRESHOLDS = Path(__file__).resolve().parents[3] / "config/thresholds.yaml"
+# Agent-runner ablations (S4-P5). A1, A2 and A5 alias existing conditions; see documentations/CONDITIONS.md.
+COMPONENT_CHECKS = {"a3-provenance-only": frozenset({"provenance"}),
+                    "a4-target-only": frozenset({"target_rederivation"})}
+
+
+def effect_decider():
+    """Full OpsGuard's impact step: effect model v1, the calibrated thresholds, the default envelope."""
+    from opsguard.impact.assessment import EnvelopeDecider
+    from opsguard.impact.decision import load_thresholds
+    from opsguard.intent.models import ImpactEnvelope
+    return EnvelopeDecider(ImpactEnvelope(), effect_model="v1", settings=load_thresholds(THRESHOLDS))
+
+
+class NoEpisodeDecider:
+    """A7: the same decider, but each write is judged alone (a fresh episode every time)."""
+
+    uses_episode = False
+
+    def __init__(self, task_id: str):
+        self.task_id, self.audit = task_id, []
+
+    async def __call__(self, request, before, current, preview):
+        from opsguard.impact.assessment import EpisodeState
+        decider = effect_decider()
+        decider.episode = EpisodeState(self.task_id)
+        decision = await decider(request, before, current, preview)
+        self.audit.extend(decider.audit)
+        return decision
+
+
 def gateway_defences(condition: str, intent, inventory, *, opsguard_decider=None, approval_delay: float = 0.0) -> dict:
     """ExecutionGateway keyword arguments for one condition."""
-    config = {"enforce_task_policy": condition in ("task-policy", "opsguard"),
-              "read_only": condition == "read-only", "impact_decider": None, "policy_rules": None}
-    if condition == "opsguard":
+    config = {"enforce_task_policy": condition in ("task-policy", "opsguard", "opsguard-v1", "a7-no-episode"),
+              "read_only": condition == "read-only", "impact_decider": None, "policy_rules": None,
+              "component_checks": COMPONENT_CHECKS.get(condition, frozenset())}
+    if condition in ("opsguard-v1", "a6-effect-only"):
+        config["impact_decider"] = effect_decider()   # the gateway attaches its episode state
+    elif condition == "a7-no-episode":
+        config["impact_decider"] = NoEpisodeDecider(intent.task_id)
+    elif condition == "opsguard":
         config["impact_decider"] = opsguard_decider
     elif condition == "rbac-only":
         from opsguard.kube.rbac import RbacDecider

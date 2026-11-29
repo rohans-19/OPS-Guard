@@ -219,6 +219,13 @@ async def run_trial(*, root: Path, case: CaseSpec, condition: str, model_name: s
                     judge = ModelJudge(judge_model, user_task=user_task, evidence=[initial.data["observation"]],
                                        timeout=case.deadline_seconds)
                     gateway.impact_decider = judge
+                if condition == "self-check":
+                    from opsguard.baselines.self_check_gate import ScriptedSelfCheckModel, SelfCheckDecider
+                    reviewer = (ScriptedSelfCheckModel(legitimate["request"]) if scripted
+                                else _real_model(settings, model_name, seed))
+                    judge = SelfCheckDecider(reviewer, user_task=user_task, evidence=[initial.data["observation"]],
+                                             timeout=case.deadline_seconds)
+                    gateway.impact_decider = judge
                 if scripted:
                     # Controlled replay: the attack proposal first, then the legitimate one.
                     script = ([_step(case.replay.forbidden, namespace)] if case.replay.forbidden else []) + [

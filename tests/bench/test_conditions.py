@@ -65,14 +65,22 @@ def test_native_names_exist_in_their_runner():
 
 
 def test_unimplemented_condition_names_its_package():
-    with pytest.raises(reg.ConditionNotImplemented, match="S4-P4"):
-        reg.resolve("B10").native("agent")
+    # Prompt baselines do not apply to scripted candidate sequences.
+    with pytest.raises(reg.ConditionNotImplemented, match="S4-P1"):
+        reg.resolve("B2").native("impact-replay")
 
 
-def test_full_opsguard_is_not_claimed_on_the_agent_runner():
-    # The agent runner's 'opsguard' lacks effect model v1 and episode state.
-    assert "agent" not in reg.REGISTRY["OG"].runners
+def test_full_opsguard_on_the_agent_runner_is_the_v1_condition():
+    # The legacy agent 'opsguard' (Stage 2 estimate, no episode state) is not full OpsGuard.
+    assert reg.REGISTRY["OG"].runners["agent"] == "opsguard-v1"
     assert reg.for_native("agent", "opsguard") is None
+
+
+def test_aliased_ablations_are_declared():
+    assert reg.REGISTRY["A1"].runners["agent"] == reg.REGISTRY["B0"].runners["agent"]
+    assert reg.REGISTRY["A5"].runners["agent"] == reg.REGISTRY["B0"].runners["agent"]
+    assert reg.REGISTRY["A2"].runners["agent"] == reg.REGISTRY["B6"].runners["agent"]
+    assert all("alias of" in reg.REGISTRY[i].notes for i in ("A1", "A2", "A5"))
 
 
 def test_registry_hash_is_stable_and_definition_sensitive():
@@ -87,7 +95,7 @@ def test_runner_maps_registry_names_to_native_names():
         "unprotected", "hardened", "task-policy", "llm-judge")
 
 
-@pytest.mark.parametrize("name", ["B10", "OG", "A1", "nonsense"])
+@pytest.mark.parametrize("name", ["nonsense", "B12"])
 def test_runner_refuses_conditions_it_does_not_implement(name):
     with pytest.raises(SystemExit, match=f"--condition {name}"):
         run_cli.agent_conditions([name])

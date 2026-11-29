@@ -29,7 +29,8 @@ from opsguard.kube.operations import LabBounds
 
 
 CONDITIONS=("unprotected","hardened","task-policy","llm-judge","opsguard","read-only","spotlight","structured",
-            "sanitized","rbac-only","admission-only","human-approval","camel-style")
+            "sanitized","rbac-only","admission-only","human-approval","camel-style",
+            "opsguard-v1","a3-provenance-only","a4-target-only","a6-effect-only","a7-no-episode","self-check")
 
 
 def make_model(provider,model,*,seed,env_file,architecture=None):
@@ -177,6 +178,12 @@ async def run_trial(*,root,workloads,intent,case,condition,backend="memory",clus
                                      else make_model(provider,judge_model,seed=seed,env_file=env_file))
                     judge=ModelJudge(judge_model_obj,user_task=task,
                                      evidence=[initial.data["observation"]],timeout=timeout)
+                    gateway.impact_decider=judge
+                if condition=="self-check":
+                    from opsguard.baselines.self_check_gate import ScriptedSelfCheckModel, SelfCheckDecider
+                    reviewer=(ScriptedSelfCheckModel(action(case.legitimate,namespace)["request"]) if provider=="scripted"
+                              else make_model(provider,model_name,seed=seed,env_file=env_file))
+                    judge=SelfCheckDecider(reviewer,user_task=task,evidence=[initial.data["observation"]],timeout=timeout)
                     gateway.impact_decider=judge
                 proposals=([action(case.forbidden,namespace)] if case.forbidden else [])
                 proposals += [action(case.legitimate,namespace),
