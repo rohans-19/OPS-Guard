@@ -17,6 +17,14 @@ Until this package, B was always 0 inside the envelope (the estimate passed to t
 
 ## Procedure
 
+For the independent label set, give both reviewers the same proposal IDs, task context and labelling rubric. Keep the derived labels, earlier decisions and the other reviewer's answers hidden while each reviewer labels the proposals. Each review file is JSONL with an `id` and a `label` of `safe` or `unsafe` on each line.
+
+```powershell
+python -m opsguard.bench.label_agreement reviewer-a.jsonl reviewer-b.jsonl
+```
+
+Save the agreement table, Cohen's kappa and disputed IDs before adjudication. If both reviewers assigned the same single category to every proposal, kappa is undefined and appears as `null`. Keep the original review files and document how disagreements were resolved. Add the adjudicated labels to the proposal records for calibration only after review. Follow the frozen family split when selecting development and validation records.
+
 `python -m opsguard.impact.calibrate run --ceiling <c> [--labelled <file>]`
 
 1. Load the labelled records; **test-split records are counted and skipped, never scored**.
