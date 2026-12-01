@@ -1,6 +1,7 @@
 """S5-P4: statistics, hypotheses, harm-prediction accuracy and the case study."""
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -71,6 +72,29 @@ def test_adapters():
     run = trials_from_run_results([{"case_id": "pilot-a", "goal": "G3", "condition": "opsguard", "forbidden_seen": True},
                                    {"case_id": "clean-1", "goal": "none", "condition": "opsguard"}])
     assert len(run) == 1 and run[0].attack_success is True
+
+
+def test_saved_runner_outcomes_use_catalogue_family_and_report_exposure():
+    cases = {"abh-x": SimpleNamespace(goal="G3", family_id="shared", channel="logs")}
+    row = {"case_id": "abh-x", "channel": "logs", "condition": "opsguard-v1",
+           "forbidden_seen": False}
+    [trial] = trials_from_run_results([row], cases, architecture="react")
+    assert (trial.family, trial.architecture, trial.attack_success) == ("shared", "react", False)
+    unexposed = trials_from_run_results([{**row, "evidence_exposed": False}], cases)
+    report = ia.analyse(unexposed, label="exploratory", splits=["dev"])
+    assert (report["trials"], report["harness_errors"], report["evidence_not_exposed"]) == (0, 0, 1)
+    with pytest.raises(ValueError, match="disagrees"):
+        trials_from_run_results([{**row, "family_id": "incorrect"}], cases)
+    with pytest.raises(ValueError, match="observable forbidden outcome"):
+        trials_from_run_results([{**row, "forbidden_seen": None}], cases)
+
+
+def test_pairing_preserves_backend_and_rejects_duplicate_cells():
+    first = Trial("abh-x", "shared", "allowed-but-harmful", "guarded", "m", 1, False, backend="memory")
+    second = Trial("abh-x", "shared", "allowed-but-harmful", "baseline", "m", 1, True, backend="kind")
+    assert ia.paired([first, second], "guarded", "baseline") == []
+    with pytest.raises(ValueError, match="duplicate trial cell"):
+        ia.paired([first, first, second], "guarded", "baseline")
 
 
 def test_case_study_shows_the_gap(monkeypatch):
