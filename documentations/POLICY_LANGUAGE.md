@@ -3,7 +3,7 @@
 OpsGuard rules are written in a small subset of [CEL](https://github.com/google/cel-spec), the language Kubernetes ValidatingAdmissionPolicy uses. `opsguard.policy.compile.compile_policy(intent)` turns one signed `IntentSpecV2` into:
 
 1. **Gateway rules.** `GatewayRules.check()` evaluates each rule in Python (`opsguard.policy.cel`) on the server dry-run object, before any write.
-2. **A ValidatingAdmissionPolicy and its binding.** The API server evaluates the same expression strings, so a write that bypasses the gateway is still refused.
+2. **A ValidatingAdmissionPolicy and its binding.** The API server evaluates the same expression strings and refuses violating requests within the policy's namespace, identity and resource matches.
 
 Both enforcement points read the same text. The gateway's interpreter accepts only the subset below and treats anything else as a violation. Every compiled rule is parsed at compile time, so a rule outside the subset never ships.
 
@@ -62,5 +62,6 @@ Each rule is wrapped in a resource guard, so one list covers every matched resou
 
 ## Limits
 
+- The gateway checks a signed intent again immediately before a permitted write. The executor binds the signed decision to the exact prepared request and the one-use preview ticket. Replacing the executor creates a new ticket for any new write.
 - The gateway's interpreter is a subset of CEL, not all of it. It is enough for the compiled rules and is tested against the API server on kind (`tests/integration/test_kind_security.py`).
 - Rules see one request at a time. The sequence of actions is judged by the episode state in the gateway (S2-P4), not by admission.

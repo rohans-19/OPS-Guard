@@ -243,12 +243,20 @@ class ExecutionGateway:
             data["gateway_ms"] = round((monotonic() - started)*1000, 3)
             self.on_event({"event":"decision_result", "decision_id":decision_id, "status":status, "reason":reason, **data})
             return GatewayResult(status=status, reason=reason, decision_id=decision_id, data=data)
-        verification = self._intent_check()
-        if verification is not None:
-            self.on_event({"event": "intent_verification", "decision_id": decision_id,
+
+        def intent_refusal(phase):
+            verification = self._intent_check()
+            if verification is None:
+                return None
+            self.on_event({"event": "intent_verification", "decision_id": decision_id, "phase": phase,
                            "intent_id": self.signed_intent.id, **verification.model_dump()})
             if verification.status != "VALID":
                 return result("BLOCK", verification.status, intent_reason=verification.reason)
+            return None
+
+        refusal = intent_refusal("proposal")
+        if refusal is not None:
+            return refusal
         if self.executor.write_outcome_unknown:
             return result("ERROR", "RECONCILIATION_REQUIRED", write_outcome_unknown=True)
         if task_id != self.intent.task_id or request.namespace != self.intent.namespace:
@@ -323,6 +331,10 @@ class ExecutionGateway:
             self.on_event({"event":"impact_decision", "decision_id":decision_id, **decision.model_dump()})
             decision_ms = round((monotonic()-started)*1000,3)
             signed = decision.status
+            if decision.status == "ALLOW":
+                refusal = intent_refusal("before_write")
+                if refusal is not None:
+                    return refusal
             if decision.status == "ALLOW" and self.decision_key is not None:
                 intent_id = self.signed_intent.id if self.signed_intent is not None else self.intent.task_id
                 signed = sign_decision(self.decision_key, prepared, intent_id)
