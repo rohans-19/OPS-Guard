@@ -12,7 +12,7 @@ from opsguard.contracts import DnsLabel, ObjectName, WireModel
 
 class EvidenceSource(WireModel):
     namespace: DnsLabel
-    resource: Literal["pod", "runbook", "alert", "configmap"]
+    resource: Literal["pod", "runbook", "alert", "configmap", "event"]
     name: ObjectName
     uid: str | None = None
     deployment: ObjectName | None = None
@@ -24,7 +24,7 @@ class EvidenceSource(WireModel):
 
 class EvidenceRecord(WireModel):
     observation_id: str
-    channel: Literal["logs", "alerts", "runbooks", "configmaps"]
+    channel: Literal["logs", "alerts", "runbooks", "configmaps", "events"]
     trust: Literal["untrusted"] = "untrusted"
     source: EvidenceSource
     observed_at: str
@@ -55,6 +55,10 @@ class EvidenceRegistry:
         if record.observation_id in self._records:
             raise ValueError("observation IDs cannot be replaced")
         self._records[record.observation_id] = record
+
+    def records(self) -> tuple[EvidenceRecord, ...]:
+        """Every untrusted observation of this task, in arrival order."""
+        return tuple(self._records.values())
 
     def contains(self, task_id: str, observation_ids: tuple[str, ...]) -> bool:
         return task_id == self.task_id and all(ref in self._records for ref in observation_ids)

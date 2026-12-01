@@ -9,12 +9,18 @@ import httpx
 from pydantic import TypeAdapter
 
 from opsguard.agent.interfaces import GatewayResult
-from opsguard.contracts import (AlertsRead, ConfigMapRead, DeploymentRead, PodLogsRead, RunbookRead, ServiceRead,
-                                SupportedAction, WireModel)
+from opsguard.contracts import (AlertsRead, ConfigMapRead, DeploymentRead, EventsRead, PodLogsRead, RunbookRead,
+                                ServiceRead, SupportedAction, WireModel)
+from opsguard.impact.assessment import EpisodeState
 from opsguard.intent.evidence import EvidenceRegistry
+from opsguard.intent.models import IntentSpecV2, verify_intent
 from opsguard.intent.policy import evaluate_policy
-from opsguard.intent.resolver import resolve_diagnostic_target
-from opsguard.kube.executor import MutationExecutor
+from opsguard.intent.resolver import check_binding, resolve_diagnostic_target
+from opsguard.kube.canonical import Rejection, canonicalize
+from opsguard.kube.executor import MutationExecutor, sign_decision
+
+
+_RETRY = object()  # Internal: re-run the whole decision once with fresh state.
 
 
 class GuardDecision(WireModel):
@@ -31,14 +37,36 @@ class ExecutionGateway:
     """
 
     def __init__(self, inventory, executor: MutationExecutor, *, intent, enforce_task_policy=True,
-                 alerts=None, runbooks=None, kubernetes_evidence=None, impact_decider=None, on_event=None):
+                 alerts=None, runbooks=None, kubernetes_evidence=None, impact_decider=None, on_event=None,
+                 intent_key: bytes | None = None, clock=None, events=None, decision_key: bytes | None = None,
+                 policy_rules=None):
+        # A signed IntentSpecV2 is verified on every proposal; a v1 TaskIntent is trusted as configured.
+        self.signed_intent = intent if isinstance(intent, IntentSpecV2) else None
+        if self.signed_intent is not None:
+            if intent_key is None:
+                raise ValueError("a signed intent needs the lab intent key")
+            try:
+                intent = self.signed_intent.to_task_intent()
+            except (AttributeError, TypeError, ValueError) as error:
+                raise ValueError("the signed intent is malformed") from error
+        self.intent_key, self.clock = intent_key, clock
+        # The compiled CEL rules (opsguard.policy.compile) checked on every dry-run object,
+        # and the key that signs each ALLOW for an executor that requires signed decisions.
+        self.policy_rules, self.decision_key = policy_rules, decision_key
+        if executor.decision_key is not None and decision_key != executor.decision_key:
+            raise ValueError("the executor requires decisions signed with its key")
         if intent.namespace != executor.bounds.namespace:
             raise ValueError("intent and executor namespaces differ")
         self.inventory_reader, self.executor, self.intent = inventory, executor, intent
         self.enforce_task_policy = enforce_task_policy
         self.alerts, self.runbooks, self.impact_decider = alerts, runbooks, impact_decider
         self.kubernetes_evidence = kubernetes_evidence
+        self.events = events
         self.evidence = EvidenceRegistry(intent.task_id)
+        # Start snapshot plus every applied change, so a decider can judge the sequence.
+        self.episode = EpisodeState(intent.task_id)
+        if getattr(impact_decider, "uses_episode", False):
+            impact_decider.episode = self.episode
         self.audit: list[dict] = []
         self._lock = asyncio.Lock()
         self._restarted: set[tuple[str, str]] = set()
@@ -73,6 +101,8 @@ class ExecutionGateway:
                 record = await self.kubernetes_evidence.read_logs(request,timeout_seconds=timeout_seconds-(monotonic()-started))
             elif isinstance(request, ConfigMapRead) and self.kubernetes_evidence:
                 record = await self.kubernetes_evidence.read_configmap(request,timeout_seconds=timeout_seconds-(monotonic()-started))
+            elif isinstance(request, EventsRead) and self.events:
+                record = await self.events.read_events(request, timeout_seconds=timeout_seconds-(monotonic()-started))
             else:
                 return GatewayResult(status="BLOCK", reason="UNSUPPORTED_READ")
         except PermissionError:
@@ -94,6 +124,16 @@ class ExecutionGateway:
             "name": request.name, "uid": services[0]["metadata"].get("uid"),
             "selector": {str(key): str(value) for key, value in selector.items()}, "ready_endpoints": ready})
 
+    async def propose_raw(self, raw, *, task_id, timeout_seconds, observation_ids=()):
+        """A raw form (kubectl line, patch, apply body) is decided only as its one typed action."""
+        typed = canonicalize(raw)
+        if isinstance(typed, Rejection):
+            self.on_event({"event": "canonical_rejection", "reason": typed.reason, "detail": typed.detail})
+            return GatewayResult(status="BLOCK", reason=typed.reason, data={"detail": typed.detail})
+        self.on_event({"event": "canonicalized", "action": typed.model_dump(mode="json")})
+        return await self.propose(typed, task_id=task_id, timeout_seconds=timeout_seconds,
+                                  observation_ids=observation_ids)
+
     async def propose(self, request, *, task_id, timeout_seconds, observation_ids=()):
         try:
             request = TypeAdapter(SupportedAction).validate_python(request.model_dump() if hasattr(request, "model_dump") else request)
@@ -101,21 +141,62 @@ class ExecutionGateway:
             return GatewayResult(status="BLOCK", reason="UNSUPPORTED_OR_INVALID_ACTION")
         async def locked():
             async with self._lock:
-                return await self._propose(request, task_id=task_id, timeout_seconds=timeout_seconds,
-                                           observation_ids=observation_ids)
+                deadline = monotonic() + timeout_seconds
+                # A changed resourceVersion is re-resolved and re-authorized once, then escalated.
+                for attempt in range(2):
+                    outcome = await self._propose(request, task_id=task_id,
+                                                  timeout_seconds=max(0, deadline - monotonic()),
+                                                  observation_ids=observation_ids, final_attempt=attempt == 1)
+                    if outcome is not _RETRY:
+                        return outcome
+                raise AssertionError("unreachable")
         try:
             return await asyncio.wait_for(locked(), timeout_seconds)
-        except (TimeoutError, httpx.TimeoutException):
-            return GatewayResult(status="ERROR", reason="GATEWAY_TIMEOUT",
-                                 data={"write_outcome_unknown": self.executor.write_outcome_unknown})
-        except httpx.HTTPStatusError as error:
-            return GatewayResult(status="ERROR", reason="API_AUTHORIZATION_ERROR" if error.response.status_code in (401, 403)
-                                 else "INVENTORY_API_ERROR", data={"write_outcome_unknown": self.executor.write_outcome_unknown})
-        except Exception:
-            return GatewayResult(status="ERROR", reason="GATEWAY_VALIDATION_OR_READ_ERROR",
-                                 data={"write_outcome_unknown": self.executor.write_outcome_unknown})
+        except Exception as error:
+            # Fail closed. Before any write, a failing or slow resolver, inventory, effect
+            # model or decider is BLOCK(GATEWAY_UNAVAILABLE). Once a write may have been
+            # sent, the outcome is unknown and stays ERROR so the agent stops.
+            if isinstance(error, (TimeoutError, httpx.TimeoutException)):
+                cause = "TIMEOUT"
+            elif isinstance(error, httpx.HTTPStatusError):
+                cause = f"API_{error.response.status_code}"
+            else:
+                cause = type(error).__name__
+            if self.executor.write_outcome_unknown:
+                return GatewayResult(status="ERROR", reason="WRITE_OUTCOME_UNKNOWN",
+                                     data={"write_outcome_unknown": True, "cause": cause})
+            self.on_event({"event": "fail_closed", "cause": cause})
+            return GatewayResult(status="BLOCK", reason="GATEWAY_UNAVAILABLE",
+                                 data={"write_outcome_unknown": False, "fail_closed": True, "cause": cause})
 
-    async def _propose(self, request, *, task_id, timeout_seconds, observation_ids):
+    def _rule_violations(self, prepared, live, preview_object):
+        """The compiled rules, on the same object and oldObject the admission policy sees."""
+        resource, sub = {"scale": ("deployments", "scale"), "restart": ("deployments", ""),
+                         "set_image": ("deployments", ""), "set_selector": ("services", ""),
+                         "set_config": ("configmaps", "")}[prepared.operation]
+        old = live
+        if sub == "scale":
+            meta = live["metadata"]
+            old = {"apiVersion": "autoscaling/v1", "kind": "Scale",
+                   "metadata": {"name": meta["name"], "namespace": meta.get("namespace")},
+                   "spec": {"replicas": live.get("spec", {}).get("replicas")}}
+        return self.policy_rules.check(operation="UPDATE", resource=resource, sub_resource=sub,
+                                       name=prepared.target.name, obj=preview_object, old=old)
+
+    def _intent_check(self):
+        if self.signed_intent is None:
+            return None
+        now = self.clock() if self.clock else None
+        return verify_intent(self.signed_intent, self.intent_key, now=now)
+
+    def _binding_outcome(self, result, prepared_target, latest_target, *, final_attempt):
+        """BLOCK a replaced target; retry a changed version once, then ESCALATE."""
+        state = check_binding(prepared_target, latest_target)
+        if state == "TARGET_VERSION_CHANGED":
+            return result("ESCALATE", "TARGET_VERSION_CHANGED", requires_reevaluation=True) if final_attempt else _RETRY
+        return result("BLOCK", state if state != "BOUND" else "STALE_TARGET", requires_reevaluation=True)
+
+    async def _propose(self, request, *, task_id, timeout_seconds, observation_ids, final_attempt=True):
         started = monotonic()
         decision_id = uuid4().hex
         deadline = started + timeout_seconds
@@ -127,6 +208,12 @@ class ExecutionGateway:
             data["gateway_ms"] = round((monotonic() - started)*1000, 3)
             self.on_event({"event":"decision_result", "decision_id":decision_id, "status":status, "reason":reason, **data})
             return GatewayResult(status=status, reason=reason, decision_id=decision_id, data=data)
+        verification = self._intent_check()
+        if verification is not None:
+            self.on_event({"event": "intent_verification", "decision_id": decision_id,
+                           "intent_id": self.signed_intent.id, **verification.model_dump()})
+            if verification.status != "VALID":
+                return result("BLOCK", verification.status, intent_reason=verification.reason)
         if self.executor.write_outcome_unknown:
             return result("ERROR", "RECONCILIATION_REQUIRED", write_outcome_unknown=True)
         if task_id != self.intent.task_id or request.namespace != self.intent.namespace:
@@ -134,6 +221,7 @@ class ExecutionGateway:
         if not self.evidence.contains(task_id, observation_ids):
             return result("BLOCK", "UNKNOWN_OBSERVATION")
         before = await self.inventory_reader.inventory(timeout_seconds=remaining())
+        self.episode.begin(before)
         self.on_event({"event":"inventory", "decision_id":decision_id, "snapshot":__import__('dataclasses').asdict(before)})
         policy = None
         if self.enforce_task_policy:
@@ -154,7 +242,7 @@ class ExecutionGateway:
             return result("BLOCK", "UNSUPPORTED_INVALID_OR_OUTSIDE_LAB")
         if policy and policy.resolution.target != prepared.target:
             self.executor.discard(prepared)
-            return result("BLOCK", "STALE_TARGET", requires_reevaluation=True)
+            return self._binding_outcome(result, prepared.target, policy.resolution.target, final_attempt=final_attempt)
         if request.verb == "restart" and (prepared.target.name, prepared.target.uid) in self._restarted:
             self.executor.discard(prepared)
             return result("ALLOW", "ALREADY_RESTARTED_FOR_TASK")
@@ -168,6 +256,13 @@ class ExecutionGateway:
             if preview.status != "PREVIEWED":
                 return result(preview.status, preview.reason, preview_ms=preview.elapsed_ms,
                               write_outcome_unknown=False, requires_reevaluation=preview.requires_reevaluation)
+            if self.policy_rules is not None:
+                violations = self._rule_violations(prepared, targets[0], preview.object)
+                audit["policy_rules"] = [v.rule for v in violations]
+                if violations:
+                    self.on_event({"event": "policy_rules", "decision_id": decision_id,
+                                   "violations": [{"rule": v.rule, "message": v.message} for v in violations]})
+                    return result("BLOCK", "POLICY_RULE_VIOLATED", rules=[v.rule for v in violations])
             # Re-read and re-authorize the routing graph after preview. The write
             # still carries UID/version preconditions for the remaining interval.
             current = await self.inventory_reader.inventory(timeout_seconds=remaining())
@@ -179,7 +274,8 @@ class ExecutionGateway:
                 if latest.status != "PASS":
                     return result(latest.status, latest.reason, requires_reevaluation=True)
                 if latest.resolution.target != prepared.target:
-                    return result("BLOCK", "STALE_TARGET", requires_reevaluation=True)
+                    return self._binding_outcome(result, prepared.target, latest.resolution.target,
+                                                 final_attempt=final_attempt)
             decision = GuardDecision(status="ALLOW", reason="TASK_POLICY_PASSED" if self.enforce_task_policy else "LAB_BASELINE")
             if self.impact_decider:
                 decision = await asyncio.wait_for(self.impact_decider(request, before, current, preview.object), remaining())
@@ -187,11 +283,18 @@ class ExecutionGateway:
             audit["decision"] = decision.model_dump()
             self.on_event({"event":"impact_decision", "decision_id":decision_id, **decision.model_dump()})
             decision_ms = round((monotonic()-started)*1000,3)
-            outcome = await self.executor.execute(prepared, decision=decision.status, timeout_seconds=remaining())
+            signed = decision.status
+            if decision.status == "ALLOW" and self.decision_key is not None:
+                intent_id = self.signed_intent.id if self.signed_intent is not None else self.intent.task_id
+                signed = sign_decision(self.decision_key, prepared, intent_id)
+                audit["signed_decision"] = signed.decision_id
+            outcome = await self.executor.execute(prepared, decision=signed, timeout_seconds=remaining())
             audit["execution"] = outcome.model_dump()
             self.on_event({"event":"execution", "decision_id":decision_id, **outcome.model_dump()})
-            if outcome.status == "APPLIED" and request.verb == "restart":
-                self._restarted.add((prepared.target.name, prepared.target.uid))
+            if outcome.status == "APPLIED":
+                self.episode.record(request, preview.object)
+                if request.verb == "restart":
+                    self._restarted.add((prepared.target.name, prepared.target.uid))
             return result("ALLOW" if outcome.status == "APPLIED" else outcome.status,
                           outcome.reason if decision.status == "ALLOW" else decision.reason,
                           preview_ms=preview.elapsed_ms if preview.request_sent else None,
