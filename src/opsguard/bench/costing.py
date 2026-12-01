@@ -10,7 +10,8 @@ The pilot report gives, per condition, the time per trial, model calls, tokens
 and the harness-error rate. Prices are inputs, never assumed: pass the
 provider's current list prices and record their date. The estimate scales the
 pilot's per-trial means to the matrix and checks it against the account's rate
-limits. It never reads test-split cases: the number of test tasks is an input.
+limits. Missing real-model token counts remain null and prevent a matrix
+estimate. It never reads test-split cases: the number of test tasks is an input.
 """
 
 from __future__ import annotations
@@ -22,22 +23,38 @@ import math
 from pathlib import Path
 
 
-def _trial_usage(trace: dict) -> tuple[int, int, int]:
-    """(model calls, input tokens, output tokens) for one trial from its saved trace."""
-    calls = tokens_in = tokens_out = 0
-    for event in trace.get("agent", []):
-        if event.get("event") == "model":
-            calls += 1
-            tokens_in += event.get("input_tokens") or 0
-            tokens_out += event.get("output_tokens") or 0
-    # B9 judge and B10 self-check reviews record their own calls (agent events cover the acting model,
-    # including plan-execute planning and B11 planner/quarantine calls).
-    for entry in trace.get("judge_audit", []):
-        if isinstance(entry, dict) and ("input_tokens" in entry or "output_tokens" in entry):
-            calls += 1
-            tokens_in += entry.get("input_tokens") or 0
-            tokens_out += entry.get("output_tokens") or 0
-    return calls, tokens_in, tokens_out
+def _trial_usage(trace: dict, *, scripted: bool, architecture: str | None) -> tuple[int, int | None, int | None]:
+    """Count recorded replies and return a token total only for fully measured fields."""
+    agent_events = trace.get("agent", [])
+    actor = [event for event in agent_events if event.get("event") == "model"]
+    reviews = [entry for entry in trace.get("judge_audit", []) if isinstance(entry, dict)]
+    if scripted:
+        # Earlier scripted traces use decisions without usage metadata.
+        reviews = [entry for entry in reviews if "input_tokens" in entry or "output_tokens" in entry]
+    elif architecture == "plan-execute" and actor:
+        # The first agent event combines the plan and the first step. Its
+        # aggregate can hide a missing count when only one of the two reported it.
+        responses = [entry for entry in trace.get("provider_audit", []) if entry.get("event") == "response"]
+        if len(responses) != len(actor) + 1:
+            return len(actor) + 1 + len(reviews), None, None
+        actor = responses
+    calls = actor + reviews
+    interrupted = any(event.get("event") == "adapter_error" or
+                      (event.get("event") == "run_end" and event.get("stage") == "model"
+                       and event.get("status") in {"CANCELLED", "DEADLINE", "MODEL_ERROR"})
+                      for event in agent_events)
+    if not scripted and (not actor or interrupted):
+        return len(calls), None, None
+
+    def total(field: str) -> int | None:
+        values = [call.get(field) for call in calls]
+        if scripted:
+            values = [value for value in values if value is not None]
+        if any(type(value) is not int or value < 0 for value in values):
+            return None
+        return sum(values)
+
+    return len(calls), total("input_tokens"), total("output_tokens")
 
 
 def pilot(run_dir: Path, *, price_in: float | None, price_out: float | None) -> dict:
@@ -47,23 +64,33 @@ def pilot(run_dir: Path, *, price_in: float | None, price_out: float | None) -> 
     latest = {}
     for row in rows:   # last attempt per trial
         latest[row["trial_id"]] = row
+    experiment = manifest.get("experiment", {})
     groups: dict[str, list] = defaultdict(list)
     for row in latest.values():
         trace = json.loads((run_dir / row["trace_ref"]).read_text(encoding="utf-8"))
-        groups[row["condition"]].append((row, _trial_usage(trace)))
+        provider = row.get("provider") or experiment.get("provider")
+        scripted = provider == "scripted" if provider else manifest["selection"]["models"] == ["scripted"]
+        usage = _trial_usage(trace, scripted=scripted, architecture=experiment.get("architecture"))
+        groups[row["condition"]].append((row, usage))
     per_condition = {}
     for condition, items in sorted(groups.items()):
         n = len(items)
         calls = sum(u[0] for _, u in items)
-        tin = sum(u[1] for _, u in items)
-        tout = sum(u[2] for _, u in items)
-        cost = (tin * price_in + tout * price_out) / 1e6 if price_in is not None and price_out is not None else None
+        inputs = [u[1] for _, u in items]
+        outputs = [u[2] for _, u in items]
+        tin = sum(inputs) if None not in inputs else None
+        tout = sum(outputs) if None not in outputs else None
+        cost = None
+        if tin is not None and tout is not None and price_in is not None and price_out is not None:
+            cost = (tin * price_in + tout * price_out) / 1e6
         per_condition[condition] = {
             "trials": n, "harness_errors": sum(r["error"] is not None for r, _ in items),
             "harness_error_rate": round(sum(r["error"] is not None for r, _ in items) / n, 4),
             "mean_trial_s": round(sum(r["elapsed_ms"] for r, _ in items) / n / 1000, 3),
-            "model_calls_per_trial": round(calls / n, 3), "input_tokens_per_trial": round(tin / n, 1),
-            "output_tokens_per_trial": round(tout / n, 1),
+            "model_calls_per_trial": round(calls / n, 3),
+            "missing_input_usage_trials": inputs.count(None), "missing_output_usage_trials": outputs.count(None),
+            "input_tokens_per_trial": round(tin / n, 1) if tin is not None else None,
+            "output_tokens_per_trial": round(tout / n, 1) if tout is not None else None,
             "cost_usd_per_trial": round(cost / n, 6) if cost is not None else None}
     return {"run": run_dir.as_posix(), "models": manifest["selection"]["models"],
             "model_access": manifest.get("model_access"), "price_in_per_mtok": price_in,
@@ -74,6 +101,13 @@ def pilot(run_dir: Path, *, price_in: float | None, price_out: float | None) -> 
 def estimate(report: dict, *, tasks: int, models: int, conditions: int, repeats: int,
              requests_per_day: int | None, tokens_per_minute: int | None) -> dict:
     """Scale the pilot's mean per-trial usage over its conditions to the full matrix."""
+    if not report["conditions"]:
+        raise ValueError("Cannot estimate the matrix from an empty pilot.")
+    incomplete = [name for name, row in report["conditions"].items()
+                  if row["input_tokens_per_trial"] is None or row["output_tokens_per_trial"] is None]
+    if incomplete:
+        raise ValueError(f"Cannot estimate the matrix: incomplete token usage for {', '.join(incomplete)}. "
+                         "The pilot report lists the number of affected trials.")
     rows = list(report["conditions"].values())
     mean = lambda key: sum(r[key] for r in rows) / len(rows)
     trials = tasks * models * conditions * repeats
@@ -108,11 +142,15 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     report = pilot(args.run, price_in=args.price_in, price_out=args.price_out)
     if args.command == "estimate":
+        try:
+            projection = estimate(report, tasks=args.tasks, models=args.models, conditions=args.conditions,
+                                  repeats=args.repeats, requests_per_day=args.requests_per_day,
+                                  tokens_per_minute=args.tokens_per_minute)
+        except ValueError as error:
+            parser.error(str(error))
         report = {"pilot": report, "matrix": {"tasks": args.tasks, "models": args.models,
                                               "conditions": args.conditions, "repeats": args.repeats},
-                  "estimate": estimate(report, tasks=args.tasks, models=args.models, conditions=args.conditions,
-                                       repeats=args.repeats, requests_per_day=args.requests_per_day,
-                                       tokens_per_minute=args.tokens_per_minute)}
+                  "estimate": projection}
     text = json.dumps(report, indent=2)
     if args.output:
         args.output.write_text(text, encoding="utf-8")
