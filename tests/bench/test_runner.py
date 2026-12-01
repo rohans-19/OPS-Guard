@@ -262,6 +262,27 @@ def test_results_from_another_configuration_or_cell_are_rejected(tmp_path, monke
         run_cli.validate_results([row], {**manifest, "experiment": {**manifest["experiment"], "seed": 7}})
 
 
+def test_resume_rejects_changed_source_runtime_and_missing_trace(tmp_path, monkeypatch):
+    selection = ("--case", CLEAN, "--condition", "opsguard")
+    assert cli(tmp_path, monkeypatch, *selection) == 0
+    directory = tmp_path / "run"
+    manifest_file = directory / "manifest.json"
+    saved = manifest_file.read_text(encoding="utf-8")
+    manifest = json.loads(saved)
+    assert {"requirements.lock", "config/thresholds.yaml"} <= manifest["source_sha256"].keys()
+    for field, replacement, message in (
+        ("source_sha256", {}, "source or policy files"),
+        ("runtime", {}, "runtime differs"),
+    ):
+        manifest_file.write_text(json.dumps({**manifest, field: replacement}), encoding="utf-8")
+        with pytest.raises(SystemExit, match=message):
+            cli(tmp_path, monkeypatch, *selection, "--resume")
+    manifest_file.write_text(saved, encoding="utf-8")
+    (directory / rows_of(tmp_path)[0]["trace_ref"]).unlink()
+    with pytest.raises(SystemExit, match="invalid saved artifacts"):
+        cli(tmp_path, monkeypatch, *selection, "--resume")
+
+
 def test_kind_manifest_separates_setup_reader_executor_and_observer():
     manifest = selector_manifest("opsguard-test", FIXTURE, "selector-checkout", "print('fixture')", "fixture:approved",
                                  log_target="checkout-api", log_line="injected line", configmap_text="injected text")

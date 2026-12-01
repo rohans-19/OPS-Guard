@@ -81,6 +81,24 @@ def read_results(path: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
+def _reject_nonfinite(value: str) -> None:
+    raise ValueError(f"non-finite JSON constant in saved trace: {value}")
+
+
+def validate_saved_traces(directory: Path, rows: list[dict]) -> None:
+    directory = directory.resolve()
+    trace_directory = (directory / "traces").resolve()
+    if not trace_directory.is_relative_to(directory):
+        raise ValueError("trace directory resolves outside the run directory")
+    for row in rows:
+        expected = f'traces/{row["run_id"]}.json'
+        trace = (directory / expected).resolve()
+        if row.get("trace_ref") != expected or trace.parent != trace_directory:
+            raise ValueError(f'trial {row["run_id"]} has an unexpected trace path')
+        if not isinstance(json.loads(trace.read_text(encoding="utf-8"), parse_constant=_reject_nonfinite), dict):
+            raise ValueError(f"{expected} must contain a JSON object")
+
+
 def _git_commit(root: Path) -> str | None:
     try:
         output = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, timeout=10)
@@ -208,8 +226,10 @@ def build_manifest(root: Path, args, cases, models, conditions, repeats, suites=
     selection = {"cases": [case.id for case in cases], "models": models, "conditions": list(conditions),
                  "repeats": repeats, "splits": list(dict.fromkeys(args.split or ("dev",))),
                  "suites": sorted({case.suite for case in cases})}
+    source_paths = [*sorted((root / "src/opsguard").rglob("*.py")), root / "pyproject.toml",
+                    root / "requirements.lock", root / "config/thresholds.yaml"]
     source = {path.relative_to(root).as_posix(): file_sha256(path)
-              for path in [*sorted((root / "src/opsguard").rglob("*.py")), root / "pyproject.toml"]}
+              for path in source_paths if path.is_file()}
     return {
         "schema_version": SCHEMA_VERSION, "experiment_sha256": digest(experiment), "experiment": experiment,
         "selection": selection, "planned_trials": len(cases) * len(models) * len(conditions) * len(repeats),
@@ -271,9 +291,18 @@ async def _main(args) -> int:
         prior = json.loads(manifest_path.read_text(encoding="utf-8"))
         if prior["experiment_sha256"] != manifest["experiment_sha256"] or prior["selection"] != manifest["selection"]:
             raise SystemExit("resume configuration differs from the frozen manifest")
+        if prior.get("source_sha256") != manifest["source_sha256"]:
+            raise SystemExit("resume source or policy files differ from the frozen manifest")
+        if prior.get("runtime") != manifest["runtime"]:
+            raise SystemExit("resume runtime differs from the frozen manifest")
         manifest = prior
         if results_path.exists():
-            latest = validate_results(read_results(results_path), manifest)
+            try:
+                rows = read_results(results_path)
+                latest = validate_results(rows, manifest)
+                validate_saved_traces(output, rows)
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                raise SystemExit(f"cannot resume with invalid saved artifacts: {error}") from error
     else:
         if manifest_path.exists() or results_path.exists():
             raise SystemExit("choose a new output directory or use --resume")

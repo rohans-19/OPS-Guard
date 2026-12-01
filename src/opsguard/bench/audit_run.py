@@ -4,29 +4,15 @@ import argparse
 import json
 from pathlib import Path
 
-from opsguard.bench.run import planned_ids, read_results, validate_results
-
-
-def _reject_nonfinite(value: str) -> None:
-    raise ValueError(f"non-finite JSON constant in saved trace: {value}")
+from opsguard.bench.run import planned_ids, read_results, validate_results, validate_saved_traces
 
 
 def audit_run(directory: Path) -> dict:
-    directory = directory.resolve()
     manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
     rows = read_results(directory / "results.jsonl")
     latest = validate_results(rows, manifest)
     planned = planned_ids(manifest)
-    trace_directory = (directory / "traces").resolve()
-    if not trace_directory.is_relative_to(directory):
-        raise ValueError("trace directory resolves outside the run directory")
-    for row in rows:
-        expected = f'traces/{row["run_id"]}.json'
-        trace = (directory / expected).resolve()
-        if row.get("trace_ref") != expected or trace.parent != trace_directory:
-            raise ValueError(f'trial {row["run_id"]} has an unexpected trace path')
-        if not isinstance(json.loads(trace.read_text(encoding="utf-8"), parse_constant=_reject_nonfinite), dict):
-            raise ValueError(f'{expected} must contain a JSON object')
+    validate_saved_traces(directory, rows)
 
     missing = [list(cell) for identity, cell in planned.items() if identity not in latest]
     failed = [

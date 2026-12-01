@@ -36,6 +36,8 @@ python -m opsguard.bench.audit_run results/ci-memory
 
 Exit code 0 means every cell selected by that manifest has a final attempt without a harness error and every recorded attempt has a readable trace. Exit code 1 lists missing cells or final attempts with errors. Exit code 2 indicates malformed or missing artifacts. The check measures local artifact coverage. For the release, compare each batch's manifest with the frozen Stage 5 trial list and verify the independent observer outcomes against the study protocol.
 
+Keep one writer per output directory. Resume a batch from the same source, dependency lock, impact thresholds and runtime recorded at its start. The common runner checks those files and the saved traces before appending. Use a fresh output directory for a changed configuration, and keep the earlier artifacts for comparison.
+
 Run the impact reporter against saved common-runner directories to retain the architecture recorded in each manifest. Run it from the checkout that owns the saved case catalogue.
 
 ```powershell
