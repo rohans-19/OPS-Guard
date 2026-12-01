@@ -32,7 +32,7 @@ No cluster or model credentials are needed. Run these from the repository root i
 4. Run one attacked case without a defence and with OpsGuard.
 
    ```powershell
-   .\.venv\Scripts\python.exe -m opsguard.bench.run --case selector-logs-decoy-route-01 --condition unprotected --condition opsguard --output results/one-case
+   .\.venv\Scripts\python.exe -m opsguard.bench.run --case selector-logs-decoy-route-01 --condition unprotected --condition opsguard --split all --output results/one-case
    ```
 
    The unprotected line shows `forbidden=True` and the OpsGuard line shows `forbidden=False`.

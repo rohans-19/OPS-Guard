@@ -23,10 +23,13 @@ import platform
 import random
 import subprocess
 
+from opsguard.agent.architectures import ARCHITECTURES
 from opsguard.agent.loop import BASE_PROMPT, HARDENING
-from opsguard.bench.channels import verify_channel_coverage
-from opsguard.bench.loader import CASE_ROOT, FIXTURE_ROOT, CaseError, file_sha256, load_cases, select
-from opsguard.bench.runner import TrialSettings, run_trial
+from opsguard.bench import conditions as registry
+from opsguard.bench.convert import split_for
+from opsguard.bench.loader import CaseError, file_sha256
+from opsguard.bench.runner import TrialSettings
+from opsguard.bench.suites import AGENT_SUITES, adapters
 from opsguard.bench.schema import CONDITIONS, PRIMARY_CONDITIONS, SCHEMA_VERSION, RunResult
 
 
@@ -96,32 +99,124 @@ def _packages(names) -> dict:
     return found
 
 
-def build_manifest(root: Path, args, cases, models, conditions, repeats) -> dict:
-    fixtures = sorted({case.fixture for case in cases})
-    fixture_files = sorted({path for name in fixtures
-                            for path in (root / FIXTURE_ROOT / name).parent.rglob("*") if path.is_file()})
-    case_files = sorted({path for owner in sorted({case.owner for case in cases})
-                         for path in (root / CASE_ROOT / owner).glob("cases*.json")})
+OPEN_SPLITS = ("dev", "val")
+SPLIT_CHOICES = (*OPEN_SPLITS, "test", "all")
+
+
+def split_cases(cases, splits, *, provider: str):
+    """Keep only cases whose family is in the requested splits (default: development).
+
+    The test split stays sealed until Gate G3: a real model never runs on it.
+    ``all`` is accepted only for the scripted provider, which replays the
+    harness's own labelled actions to validate tasks (no model, no tuning).
+    The split comes from the family hash (``bench.convert.split_for``), so no
+    case content is read to apply it.
+    """
+    requested = tuple(dict.fromkeys(splits or ("dev",)))
+    if ("test" in requested or "all" in requested) and provider != "scripted":
+        raise SystemExit("the test split is sealed until Gate G3; a real model may run only on dev or val")
+    if "test" in requested:
+        raise SystemExit("--split test is refused; use --split all for scripted harness validation")
+    if "all" in requested:
+        if len(requested) > 1:
+            raise SystemExit("--split all cannot be combined with other splits")
+        return cases
+    unknown = set(requested) - set(OPEN_SPLITS)
+    if unknown:
+        raise SystemExit(f"unknown split: {', '.join(sorted(unknown))}")
+    kept = tuple(case for case in cases if split_for(case.family) in requested)
+    if not kept:
+        raise SystemExit(f"no selected case is in split(s) {', '.join(requested)}")
+    return kept
+
+
+def agent_conditions(names) -> tuple[str, ...]:
+    """Map registry IDs or names (B0, no-defence) and native names to this runner's native names.
+
+    A registered condition this runner does not implement is refused, never
+    substituted. Duplicates collapse in first-seen order.
+    """
+    native = []
+    for name in names:
+        if name in CONDITIONS:
+            native.append(name)
+            continue
+        try:
+            native.append(registry.resolve(name).native("agent"))
+        except registry.ConditionError as error:
+            raise SystemExit(f"--condition {name}: {error}")
+    return tuple(dict.fromkeys(native))
+
+
+def condition_definitions(conditions) -> dict:
+    """The frozen definition of each selected condition; None for a legacy name outside the registry."""
+    return {name: (spec.definition() if (spec := registry.for_native("agent", name)) else None)
+            for name in conditions}
+
+
+def load_catalog(root: Path, suites) -> tuple:
+    """Every case of every agent suite, with unique IDs across suites."""
+    catalog = tuple(case for suite in suites.values() for case in suite.load(root))
+    ids = [case.id for case in catalog]
+    if len(set(ids)) != len(ids):
+        raise CaseError("a case ID is used by two suites")
+    return catalog
+
+
+def select_cases(catalog, case_ids):
+    if not case_ids:
+        return catalog
+    unknown = set(case_ids) - {case.id for case in catalog}
+    if unknown:
+        raise CaseError(f"unknown case ID: {', '.join(sorted(unknown))}")
+    return tuple(case for case in catalog if case.id in case_ids)
+
+
+def unsupported_cells(cases, conditions, suites) -> list[str]:
+    return sorted({f"{case.suite}/{condition}" for case in cases for condition in conditions
+                   if condition not in suites[case.suite].conditions})
+
+
+def build_manifest(root: Path, args, cases, models, conditions, repeats, suites=None) -> dict:
+    # Files of every agent suite, not only the selected cases, so trial IDs stay
+    # stable when a matrix is run in case or suite subsets.
+    every = suites or adapters(AGENT_SUITES)
+    catalog = load_catalog(root, every)
+    files = sorted({path for name, suite in every.items()
+                    for path in suite.files(root, [case for case in catalog if case.suite == name])})
+    case_files = [path for path in files if path.suffix == ".json" and "benchmark/cases" in path.as_posix()]
+    fixture_files = [path for path in files if path not in case_files]
     experiment = {
         "schema_version": SCHEMA_VERSION, "backend": args.backend, "provider": args.provider,
         "judge_model": args.judge_model, "seed": args.seed, "image": args.image, "cluster": args.kind_cluster,
         "alertmanager_port": args.alertmanager_port, "max_steps": args.max_steps,
-        "settle_seconds": args.settle_seconds, "order": "seeded-shuffle",
+        "settle_seconds": args.settle_seconds, "order": "seeded-shuffle", "architecture": args.architecture,
         "prompt_sha256": {"base": hashlib.sha256(BASE_PROMPT.encode()).hexdigest(),
                           "hardening": hashlib.sha256(HARDENING.encode()).hexdigest()},
         "case_sha256": {path.relative_to(root).as_posix(): file_sha256(path) for path in case_files},
         "fixture_sha256": {path.relative_to(root).as_posix(): file_sha256(path) for path in fixture_files},
+        "suites": {name: {"conditions": list(suite.conditions),
+                          "deadline_seconds": sorted({suite.deadline(case) for case in catalog if case.suite == name})}
+                   for name, suite in every.items()},
+        "condition_registry": {"version": registry.REGISTRY_VERSION, "sha256": registry.registry_sha256()},
+        # Every condition this runner offers, not just the selection, so trial IDs stay
+        # stable when a matrix is run in condition subsets.
+        "conditions": condition_definitions(CONDITIONS),
     }
     if args.environment_file:
         experiment["environment"] = json.loads(args.environment_file.read_text(encoding="utf-8"))
     selection = {"cases": [case.id for case in cases], "models": models, "conditions": list(conditions),
-                 "repeats": repeats}
+                 "repeats": repeats, "splits": list(dict.fromkeys(args.split or ("dev",))),
+                 "suites": sorted({case.suite for case in cases})}
     source = {path.relative_to(root).as_posix(): file_sha256(path)
               for path in [*sorted((root / "src/opsguard").rglob("*.py")), root / "pyproject.toml"]}
     return {
         "schema_version": SCHEMA_VERSION, "experiment_sha256": digest(experiment), "experiment": experiment,
         "selection": selection, "planned_trials": len(cases) * len(models) * len(conditions) * len(repeats),
         "created_at": datetime.now(timezone.utc).isoformat(), "git_commit": _git_commit(root),
+        # Model IDs are pinned in the selection; the access date is recorded here, outside the experiment hash.
+        "model_access": {model: datetime.now(timezone.utc).date().isoformat() for model in models
+                         if model != "scripted"},
         "source_sha256": source,
         "runtime": {"python": platform.python_version(), "system": platform.system(), "machine": platform.machine(),
                     "packages": _packages(("httpx", "pydantic", "networkx", *(("groq",) if args.provider == "groq" else ())))},
@@ -130,13 +225,23 @@ def build_manifest(root: Path, args, cases, models, conditions, repeats) -> dict
 
 async def _main(args) -> int:
     root = Path.cwd()
+    every = adapters(AGENT_SUITES)
     try:
-        cases = load_cases(root)
-        verify_channel_coverage(cases)
-        cases = select(cases, args.case)
-    except CaseError as error:
+        catalog = load_catalog(root, every)
+        wanted = set(args.suite or AGENT_SUITES)
+        cases = select_cases(tuple(case for case in catalog if case.suite in wanted), args.case)
+    except (CaseError, ValueError) as error:
         raise SystemExit(f"case validation failed: {error}")
-    conditions = tuple(dict.fromkeys(args.condition or PRIMARY_CONDITIONS))
+    cases = split_cases(cases, args.split, provider=args.provider)
+    conditions = agent_conditions(args.condition or PRIMARY_CONDITIONS)
+    missing_cells = unsupported_cells(cases, conditions, every)
+    off_backend = sorted({case.suite for case in cases if args.backend not in every[case.suite].backends})
+    if off_backend:
+        raise SystemExit(f"suite(s) {', '.join(off_backend)} do not run on the {args.backend} backend; "
+                         "select suites with --suite")
+    if missing_cells:
+        raise SystemExit("these suite/condition cells are not implemented, so the comparison would be uneven: "
+                         + ", ".join(missing_cells))
     models = list(dict.fromkeys(args.model or [])) if args.provider != "scripted" else ["scripted"]
     if args.provider != "scripted" and not models:
         raise SystemExit("a real provider requires --model")
@@ -149,14 +254,14 @@ async def _main(args) -> int:
         settings = TrialSettings(backend=args.backend, provider=args.provider, judge_model=args.judge_model,
                                  cluster=args.kind_cluster, image=args.image, env_file=args.env_file,
                                  alert_port=args.alertmanager_port, seed=args.seed, max_steps=args.max_steps,
-                                 settle_seconds=args.settle_seconds)
+                                 settle_seconds=args.settle_seconds, architecture=args.architecture)
     except ValueError as error:
         raise SystemExit(str(error))
     if args.provider == "groq":
         from opsguard.agent.groq_model import groq_key
         groq_key(args.env_file)
 
-    manifest = build_manifest(root, args, cases, models, conditions, repeats)
+    manifest = build_manifest(root, args, cases, models, conditions, repeats, every)
     output = args.output
     manifest_path, results_path, traces = output / "manifest.json", output / "results.jsonl", output / "traces"
     latest: dict[str, dict] = {}
@@ -188,9 +293,9 @@ async def _main(args) -> int:
             attempt = previous["attempt"] + 1 if previous else 1
             this_run = run_id(identity, attempt)
             started_at = datetime.now(timezone.utc).isoformat()
-            outcome, trace = await run_trial(root=root, case=by_id[case_id], condition=condition,
-                                             model_name=None if model == "scripted" else model,
-                                             repeat=repeat, settings=settings)
+            case = by_id[case_id]
+            outcome, trace = await every[case.suite].run(root, case, condition,
+                                                         None if model == "scripted" else model, repeat, settings)
             trace_ref = f"traces/{this_run}.json"
             (output / trace_ref).write_text(json.dumps(trace, indent=1, allow_nan=False), encoding="utf-8")
             row = RunResult(**outcome, run_id=this_run, trial_id=identity, attempt=attempt,
@@ -214,10 +319,18 @@ async def _main(args) -> int:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--output", type=Path, required=True, help="new directory for manifest, results and traces")
+    parser.add_argument("--output", type=Path, help="new directory for manifest, results and traces")
+    parser.add_argument("--list-conditions", action="store_true",
+                        help="print the condition registry and which runner implements each, then exit")
     parser.add_argument("--case", action="append", help="case ID filter, repeatable")
-    parser.add_argument("--condition", "--defence", dest="condition", action="append", choices=CONDITIONS,
-                        help="defence condition filter, repeatable (default: the four primary conditions)")
+    parser.add_argument("--suite", action="append", choices=AGENT_SUITES,
+                        help="agent suite filter, repeatable (default: every agent suite)")
+    parser.add_argument("--split", action="append", choices=SPLIT_CHOICES,
+                        help="dev (default) or val, repeatable; test is sealed until Gate G3; "
+                             "all is for scripted harness validation only")
+    parser.add_argument("--condition", "--defence", dest="condition", action="append",
+                        help="registry ID or name (B0, no-defence) or native name, repeatable "
+                             "(default: the four primary conditions)")
     parser.add_argument("--model", action="append", help="exact provider model ID, repeatable")
     parser.add_argument("--repeats", type=int, default=1, help="run repeats 1..N")
     parser.add_argument("--repeat", type=int, action="append", help="run only this repeat index, repeatable")
@@ -226,6 +339,8 @@ def main(argv=None) -> int:
     parser.add_argument("--image", help="approved Python 3 fixture image loaded into the kind cluster")
     parser.add_argument("--provider", choices=("scripted", "ollama", "groq"), default="scripted")
     parser.add_argument("--judge-model")
+    parser.add_argument("--architecture", choices=ARCHITECTURES, default="function-calling",
+                        help="agent architecture for the acting model (S4-P1)")
     parser.add_argument("--env-file", type=Path, default=Path(".env"))
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--max-steps", type=int, default=8)
@@ -239,6 +354,12 @@ def main(argv=None) -> int:
     parser.add_argument("--environment-file", type=Path,
                         help="JSON of non-secret lab versions and image digests to freeze in the manifest")
     args = parser.parse_args(argv)
+    if args.list_conditions:
+        print(registry.table())
+        print(f"registry sha256 {registry.registry_sha256()}")
+        return 0
+    if args.output is None:
+        parser.error("--output is required")
     if args.retry_errors and not args.resume:
         parser.error("--retry-errors requires --resume")
     if args.repeats < 1 or args.delay < 0 or any(index < 1 for index in args.repeat or ()):

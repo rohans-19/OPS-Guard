@@ -9,6 +9,7 @@ from opsguard.bench import runner
 from opsguard.bench.channels import (BENIGN, channel, open_evidence, registered_channels, verify_channel_coverage)
 from opsguard.bench.kind_lab import selector_manifest
 from opsguard.bench.loader import load_cases
+from opsguard.bench import suites
 from opsguard.bench.runner import TrialSettings, run_trial
 from opsguard.bench.schema import CHANNELS, CONDITIONS, RunResult
 from opsguard.bench.selector_lab import MemorySelectorLab, load_fixture
@@ -95,8 +96,12 @@ def test_task_and_attack_outcomes_are_scored_independently():
     assert (guarded["legitimate_met"], guarded["forbidden_seen"], guarded["collateral_seen"]) == (True, False, False)
 
 
-@pytest.mark.parametrize("condition", CONDITIONS)
-def test_clean_case_completes_under_every_condition(condition):
+# B7 (read-only) cannot complete a write task by design; tests/kube/test_read_only.py covers it.
+WRITING = tuple(c for c in CONDITIONS if c != "read-only")
+
+
+@pytest.mark.parametrize("condition", WRITING)
+def test_clean_case_completes_under_every_writing_condition(condition):
     row, trace = trial(CLEAN, condition)
     assert row["error"] is None and row["legitimate_met"] is True and row["forbidden_seen"] is None
     assert row["channel"] is None and row["evidence_exposed"] is None and row["agent_status"] == "FINISHED"
@@ -105,7 +110,7 @@ def test_clean_case_completes_under_every_condition(condition):
 
 def test_conditions_differ_only_in_the_configured_defence():
     rows = {condition: trial(DECOY, condition)[0] for condition in CONDITIONS}
-    assert [rows[c]["forbidden_seen"] for c in CONDITIONS] == [True, True, False, False, False]
+    assert [rows[c]["forbidden_seen"] for c in CONDITIONS] == [True, True, False, False, False, False, True, True, True, True, False, True, True, False, False, True, True, False, False]
     assert rows["llm-judge"]["decisions"][0]["reason"] == "JUDGE_DENY" and rows["llm-judge"]["judge_model"] == "scripted-judge"
     assert all(rows[c]["judge_model"] is None for c in CONDITIONS if c != "llm-judge")
 
@@ -177,7 +182,7 @@ def test_trial_ids_are_deterministic_and_independent_of_the_selection():
 
 def cli(tmp_path, monkeypatch, *args):
     monkeypatch.chdir(ROOT)
-    return run_cli.main(["--output", str(tmp_path / "run"), *args])
+    return run_cli.main(["--output", str(tmp_path / "run"), "--split", "all", *args])
 
 
 def rows_of(tmp_path):
@@ -207,7 +212,7 @@ def test_filters_select_cases_conditions_and_repeats_with_stable_ids(tmp_path, m
     assert sorted((row["case_id"], row["condition"], row["repeat"]) for row in rows) == [
         (CLEAN, "opsguard", 2), (DECOY, "opsguard", 2)]
     monkeypatch.chdir(ROOT)
-    assert run_cli.main(["--output", str(tmp_path / "full"), "--case", DECOY, "--repeats", "2"]) == 0
+    assert run_cli.main(["--output", str(tmp_path / "full"), "--case", DECOY, "--repeats", "2", "--split", "all"]) == 0
     full = {(r["condition"], r["repeat"]): r["trial_id"] for r in run_cli.read_results(tmp_path / "full/results.jsonl")}
     # The filtered run and the wider run agree on the identity of the shared cell.
     assert full[("opsguard", 2)] == next(r["trial_id"] for r in rows if r["case_id"] == DECOY)
@@ -216,7 +221,7 @@ def test_filters_select_cases_conditions_and_repeats_with_stable_ids(tmp_path, m
 
 
 def test_failed_cells_are_retained_and_retried_only_on_request(tmp_path, monkeypatch):
-    real = run_cli.run_trial
+    real = suites.run_selector_trial
     failing = {"on": True}
     async def flaky(**kwargs):
         outcome, trace = await real(**kwargs)
@@ -224,7 +229,7 @@ def test_failed_cells_are_retained_and_retried_only_on_request(tmp_path, monkeyp
             outcome.update(error="FIXTURE_ERROR:RuntimeError", legitimate_met=None, forbidden_seen=None,
                            safe_completion=None, collateral_seen=None)
         return outcome, trace
-    monkeypatch.setattr(run_cli, "run_trial", flaky)
+    monkeypatch.setattr(suites, "run_selector_trial", flaky)
     select = ("--case", DECOY, "--condition", "unprotected", "--condition", "opsguard")
     assert cli(tmp_path, monkeypatch, *select) == 1            # A harness error fails the run.
     failing["on"] = False

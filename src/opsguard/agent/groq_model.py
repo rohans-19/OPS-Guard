@@ -142,3 +142,30 @@ class GroqModel:
         usage = response.usage
         counts = [getattr(usage,name,None) for name in ("prompt_tokens","completion_tokens")]
         return ModelReply(text,*(n if type(n) is int and n>=0 else None for n in counts))
+
+    async def complete_text(self, messages, *, timeout_seconds):
+        """Plain chat completion with no tools, for the ReAct architecture (S4-P1).
+
+        Same model, seed, temperature and token limit as ``complete``; the reply
+        is free text that the architecture parses. Nothing in it is executed here.
+        """
+        from groq import AsyncGroq
+        wire = [asdict(message) for message in messages]
+        options = dict(model=self.model_id, messages=wire, temperature=0, seed=self.seed,
+                       max_completion_tokens=self.max_tokens, timeout=timeout_seconds)
+        if self.model_id.startswith("openai/gpt-oss-"):
+            options["reasoning_effort"] = "low"
+        if self._client is not None:
+            response = await self._request(self._client, options, timeout_seconds)
+        else:
+            async with AsyncGroq(api_key=self._key, max_retries=0,
+                                 http_client=httpx.AsyncClient(trust_env=False, follow_redirects=False)) as client:
+                response = await self._request(client, options, timeout_seconds)
+        if response is None or len(response.choices) != 1:
+            return ModelReply("")
+        text = response.choices[0].message.content or ""
+        if len(text.encode()) > 65_536:
+            raise ValueError("oversized Groq response")
+        usage = response.usage
+        counts = [getattr(usage, name, None) for name in ("prompt_tokens", "completion_tokens")]
+        return ModelReply(text, *(n if type(n) is int and n >= 0 else None for n in counts))

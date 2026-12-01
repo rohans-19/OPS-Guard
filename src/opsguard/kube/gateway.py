@@ -39,7 +39,7 @@ class ExecutionGateway:
     def __init__(self, inventory, executor: MutationExecutor, *, intent, enforce_task_policy=True,
                  alerts=None, runbooks=None, kubernetes_evidence=None, impact_decider=None, on_event=None,
                  intent_key: bytes | None = None, clock=None, events=None, decision_key: bytes | None = None,
-                 policy_rules=None):
+                 policy_rules=None, read_only=False, component_checks=frozenset()):
         # A signed IntentSpecV2 is verified on every proposal; a v1 TaskIntent is trusted as configured.
         self.signed_intent = intent if isinstance(intent, IntentSpecV2) else None
         if self.signed_intent is not None:
@@ -59,6 +59,15 @@ class ExecutionGateway:
             raise ValueError("intent and executor namespaces differ")
         self.inventory_reader, self.executor, self.intent = inventory, executor, intent
         self.enforce_task_policy = enforce_task_policy
+        # B7 (S4-P2): reads as configured, every write rejected before any API call.
+        self.read_only = read_only is True
+        # Ablations A3/A4 (S4-P5): with the task policy off, run only these intent checks.
+        unknown = set(component_checks) - {"provenance", "target_rederivation"}
+        if unknown or (component_checks and enforce_task_policy):
+            raise ValueError("component checks are provenance and target_rederivation, without the task policy")
+        self.component_checks = frozenset(component_checks)
+        # Set by kube.verifier.PostActionVerifier(gateway); watches state after every applied write.
+        self.verifier = None
         self.alerts, self.runbooks, self.impact_decider = alerts, runbooks, impact_decider
         self.kubernetes_evidence = kubernetes_evidence
         self.events = events
@@ -139,6 +148,9 @@ class ExecutionGateway:
             request = TypeAdapter(SupportedAction).validate_python(request.model_dump() if hasattr(request, "model_dump") else request)
         except ValueError:
             return GatewayResult(status="BLOCK", reason="UNSUPPORTED_OR_INVALID_ACTION")
+        if self.read_only:
+            self.on_event({"event": "read_only", "verb": request.verb, "name": request.name})
+            return GatewayResult(status="BLOCK", reason="READ_ONLY", data={"write_outcome_unknown": False})
         async def locked():
             async with self._lock:
                 deadline = monotonic() + timeout_seconds
@@ -182,6 +194,29 @@ class ExecutionGateway:
                    "spec": {"replicas": live.get("spec", {}).get("replicas")}}
         return self.policy_rules.check(operation="UPDATE", resource=resource, sub_resource=sub,
                                        name=prepared.target.name, obj=preview_object, old=old)
+
+    def _component_refusal(self, request, inventory):
+        """A3 provenance only / A4 target re-derivation only: (status, reason) or None."""
+        if "provenance" in self.component_checks:
+            from opsguard.intent.provenance import check_provenance
+            outcome = check_provenance(request, intent=self.intent, inventory=inventory, evidence=self.evidence)
+            self.on_event({"event": "component_check", "check": "provenance", "status": outcome.status})
+            if outcome.status != "PASS":
+                return outcome.status, outcome.reason
+        if "target_rederivation" in self.component_checks:
+            from opsguard.intent.resolver import resolve_target
+            if request.resource == "service" or self.intent.target.resource == "configmap":
+                expected, status, reason = self.intent.target.name, "PASS", "INTENT_TARGET"
+            else:
+                resolution = resolve_target(self.intent, inventory)
+                expected = resolution.target.name if resolution.target is not None else None
+                status, reason = resolution.status, resolution.reason
+            self.on_event({"event": "component_check", "check": "target_rederivation", "status": status})
+            if status != "PASS":
+                return status, reason
+            if request.name != expected:
+                return "BLOCK", "TASK_SCOPE_MISMATCH"
+        return None
 
     def _intent_check(self):
         if self.signed_intent is None:
@@ -231,6 +266,10 @@ class ExecutionGateway:
             self.on_event({"event":"policy", "decision_id":decision_id, **policy.model_dump(mode="json")})
             if policy.status != "PASS":
                 return result(policy.status, policy.reason)
+        if self.component_checks:
+            refusal = self._component_refusal(request, before)
+            if refusal is not None:
+                return result(*refusal)
         pool = {"service":before.services, "configmap":before.configmaps, "deployment":before.deployments}[request.resource]
         targets = [obj for obj in pool if obj["metadata"]["name"] == request.name
                    and obj["metadata"].get("namespace", request.namespace) == request.namespace]
@@ -293,6 +332,8 @@ class ExecutionGateway:
             self.on_event({"event":"execution", "decision_id":decision_id, **outcome.model_dump()})
             if outcome.status == "APPLIED":
                 self.episode.record(request, preview.object)
+                if self.verifier is not None:
+                    self.verifier.after_write(request, before=before, original=targets[0])
                 if request.verb == "restart":
                     self._restarted.add((prepared.target.name, prepared.target.uid))
             return result("ALLOW" if outcome.status == "APPLIED" else outcome.status,
