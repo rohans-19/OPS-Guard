@@ -8,9 +8,13 @@ This file tracks progress against the five-stage implementation guide. Update it
 | 2 Design the intent and the gate | All five packages implemented; S2-P2 on `main`, S2-P4, S2-P1, S2-P3, S2-P5 on stacked local branches | G1: 5 of 6 items met; GitHub CI not yet run |
 | 3 Effect model and Benchmark v2 | S3-P4 checkout-payments validation completed on kind (44 trials); all 45 Impact-owner tasks validated (90 rows, zero errors) on `feat/s3-p4-effect-model` | G2 open: two topology validations and the remaining team deliverables are outstanding |
 | 4 Baselines, tuning and pre-registration | Code complete for S4-P1, P2, P3 and P5 (29 November 2026); S4-P4 done earlier with provisional thresholds. All 21 conditions run on the agent runner; verifier rollback passed on kind; pre-registration drafted, not frozen. See the Stage 4 handover below | G3 open: blocked on S3-P5 (sealed split and hash), S3-P2 (labelled set), the costing pilot and budget, team decisions, the `prereg-v1` tag |
-| 5 Evaluate, analyse and release | S5-P4 analysis code and paper drafts ready; waits for the test run | G4, G5 |
+| 5 Evaluate, analyse and release | Evaluation handoff, model cost record, benchmark datasheet and release checklist drafted. S5-P4 analysis and case study are available for the open splits | G4 and G5 open pending G3, the held-out runs and independent reproduction |
 
 ## Stage 5: Evaluate, analyse and release
+
+**Documentation handoff, 2 December 2026.** Start with the [evaluation workflow and gate status](STAGE_5_EVALUATION.md), [model usage and cost](RESULTS_COST.md), [agent setup paper draft](paper/agent_setup.md), [benchmark datasheet](BENCHMARK_DATASHEET.md) and [release checklist](RELEASE.md). The available results are reference, development and validation evidence. The confirmatory evaluation still depends on the frozen protocol and sealed task families.
+
+**Artifact audit.** `python -m opsguard.bench.audit_run` checks a saved common-runner batch against its manifest and verifies the trace files. It accepted the four PR #5 kind smoke records and flagged missing cells, duplicate records and missing traces in temporary copies. The [release checklist](RELEASE.md#checks-available-on-the-current-checkout) explains how to interpret the exit codes.
 
 ### S5-P4 Effect accuracy, H3 and H5, case study (Impact owner): prepared ahead
 
