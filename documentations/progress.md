@@ -2,6 +2,8 @@
 
 This file tracks progress against the five-stage implementation guide. Update it at the end of every work package: what was done, the evidence, and what is still open. Newest stage first.
 
+The [mentor requirements ledger](MENTOR_REQUIREMENTS.md) maps the full feedback to current evidence and open work.
+
 | Stage | Status | Gate |
 | --- | --- | --- |
 | 1 Freeze, formalize and pilot | Implemented and pushed to `main` (`44c71e6`); CI green | G0: 5 of 6 items met; mentor sign-off outstanding |
