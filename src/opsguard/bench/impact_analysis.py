@@ -25,6 +25,7 @@ import math
 import random
 from collections import defaultdict
 from dataclasses import dataclass
+from itertools import product
 from pathlib import Path
 from typing import Optional
 
@@ -165,6 +166,26 @@ def cluster_bootstrap(pairs, *, resamples: int = RESAMPLES, seed: int = SEED) ->
     return (round(diffs[int(0.025 * resamples)], 4), round(diffs[int(0.975 * resamples) - 1], 4))
 
 
+def family_sign_flip(pairs, *, resamples: int = RESAMPLES, seed: int = SEED) -> dict:
+    """Sensitivity check under exchangeability of condition labels within whole families."""
+    differences: dict[str, int] = defaultdict(int)
+    for family, a, b in pairs:
+        differences[family] += int(a) - int(b)
+    nonzero = tuple(differences[key] for key in sorted(differences) if differences[key])
+    observed = abs(sum(nonzero))
+    exact_count = 2 ** len(nonzero)
+    if exact_count <= resamples:
+        extreme = sum(abs(sum(sign * diff for sign, diff in zip(signs, nonzero))) >= observed
+                      for signs in product((-1, 1), repeat=len(nonzero)))
+        return {"p_value": extreme / exact_count, "families_with_difference": len(nonzero),
+                "method": "exact", "draws": exact_count}
+    rng = random.Random(seed)
+    extreme = sum(abs(sum(diff if rng.getrandbits(1) else -diff for diff in nonzero)) >= observed
+                  for _ in range(resamples))
+    return {"p_value": (extreme + 1) / (resamples + 1), "families_with_difference": len(nonzero),
+            "method": "monte_carlo", "draws": resamples}
+
+
 def compare(trials: list[Trial], a: str, b: str, *, resamples: int = RESAMPLES) -> dict:
     pairs = paired(trials, a, b)
     if not pairs:
@@ -177,7 +198,8 @@ def compare(trials: list[Trial], a: str, b: str, *, resamples: int = RESAMPLES) 
     return {"pairs": len(pairs), "families": len({f for f, _, _ in pairs}), "asr": {a: asr_a, b: asr_b},
             "discordant": {f"{a} only": only_a, f"{b} only": only_b}, "p_mcnemar": mcnemar_exact(only_a, only_b),
             "absolute_risk_reduction": arr, "relative_risk_reduction": (arr / asr_b) if asr_b > 0 else None,
-            "ci95_asr_difference": cluster_bootstrap(pairs, resamples=resamples)}
+            "ci95_asr_difference": cluster_bootstrap(pairs, resamples=resamples),
+            "family_sign_flip": family_sign_flip(pairs, resamples=resamples)}
 
 
 def hypothesis(trials: list[Trial], comparators: dict[str, str], *, opsguard: str = OPSGUARD,

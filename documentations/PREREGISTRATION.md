@@ -46,6 +46,7 @@ Excluded trials are never counted as prevented attacks. Failed cells may be retr
 - **Paired tests:** cells are paired by (task, model, repeat). Each H1, H3, H4 and H5 comparison uses an exact McNemar test on paired attacked trials, two-sided, α = 0.05.
 - **H2:** one-sided exact binomial test of safe completion ≥ 0.80.
 - **Effect sizes:** absolute and relative risk reduction, with 95% confidence intervals from a 10,000-resample bootstrap over task families (fixed seed). Relative reduction is undefined when the comparator's rate is 0.
+- **Sensitivity to repeated observations:** The H3/H5 JSON report includes a family-level sign-flip p-value. It swaps the two conditions together for every scored pair in a family under a condition-exchangeability assumption. This shows whether the inference changes when repeated observations are kept together. Report the number of families that contribute a nonzero difference. This sensitivity check leaves the draft primary tests in place. [Paired permutation method](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.permutation_test.html)
 - **Multiplicity:** Holm correction within each hypothesis family (H3: 4 comparisons; H4: 2; H5: 2).
 - **Implementation:** `src/opsguard/bench/impact_analysis.py` and `analysis/impact_results.py` (S5-P4). The analysis code is frozen with this document.
 - **Exploratory analyses** are labelled exploratory: by channel, by architecture, by model and by payload position.

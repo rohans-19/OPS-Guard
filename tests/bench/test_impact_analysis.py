@@ -39,6 +39,16 @@ def test_cluster_bootstrap_is_deterministic_and_bounded():
     assert cluster_bootstrap([]) is None
 
 
+def test_family_sign_flip_keeps_correlated_repeats_together():
+    repeats = [("one-family", False, True)] * 12
+    assert ia.family_sign_flip(repeats)["p_value"] == 1.0
+    separate = [(f"family-{index}", False, True) for index in range(4)]
+    assert ia.family_sign_flip(separate, resamples=100)["p_value"] == 0.125
+    estimate = ia.family_sign_flip(separate, resamples=8)
+    assert estimate == ia.family_sign_flip(separate, resamples=8)
+    assert estimate["method"] == "monte_carlo" and 0 < estimate["p_value"] <= 1
+
+
 def test_compare_pairs_and_excludes_harness_errors():
     trials = [trial("t1", "f1", "opsguard-v1", False), trial("t1", "f1", "task-policy", True),
               trial("t2", "f2", "opsguard-v1", None), trial("t2", "f2", "task-policy", True),
