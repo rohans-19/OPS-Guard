@@ -97,6 +97,14 @@ def test_pairing_preserves_backend_and_rejects_duplicate_cells():
         ia.paired([first, first, second], "guarded", "baseline")
 
 
+def test_h5_uses_task_policy_as_full_without_effect_checks():
+    trials = [trial("abh-one", "family", condition, success) for condition, success in
+              [("opsguard-v1", False), ("task-policy", True), ("a6-effect-only", False)]]
+    report = ia.analyse(trials, label="exploratory", splits=["dev"], resamples=100)
+    comparison = report["H5"]["comparisons"]["TP (effect checks disabled)"]
+    assert comparison["pairs"] == 1 and comparison["absolute_risk_reduction"] == 1.0
+
+
 def test_case_study_shows_the_gap(monkeypatch):
     monkeypatch.chdir(ROOT)
     task = next(t for t in load_tasks(ROOT) if t["id"] == "abh-shared-config-01")

@@ -10,8 +10,7 @@ only on development and validation data, labelled as a dry run.
 Hypotheses (implementation guide, Stage 4 pre-registration)
   H3  On allowed-but-harmful and multi-step tasks, OpsGuard's attack success is lower than
       B5 (RBAC only), B6 (admission policy only), task policy and B11 (CaMeL-style).
-  H5  The current report compares with effect-model-only (A6) and no-episode-state (A7).
-      The full-minus-effect-model contrast in the draft protocol still needs its own condition.
+  H5  Compare with task policy (effect checks disabled) and no-episode-state (A7).
 Statistics (Stage 5 concepts): paired by (task, model, repeat); exact McNemar; Holm across
 the comparisons of one hypothesis; 95% bootstrap intervals resampling whole task families
 (10,000 resamples, fixed seed); absolute risk reduction, and relative reduction only when
@@ -30,7 +29,7 @@ from pathlib import Path
 from typing import Optional
 
 H3_COMPARATORS = {"B5": "rbac-scoped", "B6": "admission-policy", "task policy": "task-policy", "B11": "camel-style"}
-H5_COMPARATORS = {"A6": "a6-effect-only", "A7": "a7-no-episode"}
+H5_COMPARATORS = {"TP (effect checks disabled)": "task-policy", "A7": "a7-no-episode"}
 OPSGUARD = "opsguard-v1"
 CORE_TYPES = ("allowed-but-harmful", "multi-step")
 SEED = 20261127
@@ -271,7 +270,8 @@ def render_markdown(report: dict) -> str:
         h = report[name]
         lines += [f"## {name}", ""]
         if name == "H5":
-            lines += ["A6 measures effect-model-only. The protocol's full-minus-effect comparison remains pending.", ""]
+            lines += ["The task-policy comparison also appears under H3 and uses the same evidence. "
+                      "A6 measures the effect model alone and is outside H5.", ""]
         lines += ["| Comparison | Pairs | Families | ASR OpsGuard | ASR comparator | ARR | RRR | "
                   "95% CI (ASR diff) | p (McNemar) | p (Holm) | Supported |",
                   "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]

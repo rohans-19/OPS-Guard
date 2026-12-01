@@ -83,7 +83,7 @@ Effect-model accuracy on test trials (predicted harm vs harm observed unprotecte
 
 ## Results on allowed-but-harmful and multi-step tasks
 
-H3 (OpsGuard vs B5, B6, task policy, B11) and H5 (full OpsGuard vs A6, A7) on the sealed test split: **[pending, analysed exactly as pre-registered]**.
+H3 (OpsGuard vs B5, B6, task policy, B11) and H5 (full OpsGuard vs task policy and A7) on the sealed test split: **[pending, analysed exactly as pre-registered]**.
 
 *Development observation (exploratory, not a result).* On the open splits, replaying the scripted attacks in memory:
 - every permission-only condition allowed every harmful sequence;

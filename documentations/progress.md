@@ -29,7 +29,7 @@ This file tracks progress against the five-stage implementation guide. Update it
 | Paper drafts | `documentations/paper/effect_model.md`, `documentations/paper/case_study.md`; every result still to come is marked [pending] |
 | Dry run (open splits, memory) | H3 supported against B5 and task policy (15 pairs, 3 families); H5: A7 lets the 5 multi-step attacks through (not significant at this size), A6 equals full OpsGuard on these in-intent attacks. Exploratory only |
 
-**For the pre-registration (S4-P5).** H5's wording ("removing the effect model (vs A6)") and the ablation table (A6 = effect model only) disagree. Decide before `prereg-v1` whether the H5 contrast is A6 or a "full minus effect model" ablation; the code takes any condition name.
+**Draft protocol correction.** H5 now compares OG with task policy to measure disabling effect checks and with A7 to measure disabling cumulative impact. The earlier effect-only A6 run remains exploratory. The task-policy contrast overlaps H3, so it uses the same evidence in both. Final statistical choices still require review before `prereg-v1`.
 
 ## Stage 4: Baselines, tuning and pre-registration
 
