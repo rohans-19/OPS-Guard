@@ -16,4 +16,14 @@ Case records identify the operation, task family, split, fault or starting condi
 
 Keep templates and related variants in one family split. Record authorship, review and fixture validation. Before the release, verify that previously exposed test families have been retired or explicitly labelled as previously observed. The [pre-registration integrity record](PREREGISTRATION.md#9-test-split-integrity-record) documents the earlier selector exposure. The published manifest should include family membership, split hashes, source and image digests, and the commit used for scoring.
 
+## Audit split membership
+
+The metadata catalogue is a JSON object with an `entries` array. Each record contains `case_id`, `family_id` and `split` (`dev`, `val` or `test`). Maintain a separate JSON ledger with an `exposed_family_ids` array covering families identified from prior runs, demonstrations and tuning. Keep the catalogue and ledger with the study records.
+
+```powershell
+python -m opsguard.bench.split_audit split-catalogue.json --exposure-ledger exposure-ledger.json
+```
+
+The audit rejects duplicate cases, families assigned across splits, and held-out families named in the prior-exposure ledger. It prints case counts, family counts and the exact-file SHA-256 digests for both inputs. On subsequent review, supply the recorded catalogue digest using `--expected-sha256`. The check needs metadata only and does not open any task content. Human review still determines whether all prior exposures and related task families are represented. Record the sealed task bundle's own digest separately.
+
 This benchmark supports conclusions about its declared operation, evidence and topology coverage. Describe limitations from simulated controllers, missing dependency information, observer sampling, supported model features and observer failures alongside results. Keep credentials, private logs and non-synthetic data out of the dataset and released traces.
