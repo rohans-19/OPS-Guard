@@ -99,7 +99,7 @@ Hash every file on its committed blob (`git show prereg-v1:<path> | sha256sum`),
 | Thresholds file `config/thresholds.yaml` | PENDING final calibration (S4-P4); current file is provisional |
 | Labelled set | PENDING S3-P2's `benchmark/labelled/proposals.jsonl` (current provisional set `impact_derived.jsonl`, committed blob `3402970d…`) |
 | Effect model | PENDING the `effect-model-v1` tag (code currently reports `effect-model-v1-dev`) |
-| Fixture images | `python:3.13-slim@sha256:e48f59cd…`, `prom/alertmanager:v0.28.1@sha256:27c475db…`; `python:3.12-alpine` digest PENDING (`benchmark/images.lock`) |
+| Fixture images | `python:3.13-slim@sha256:e48f59cd…`, `prom/alertmanager:v0.28.1@sha256:27c475db…`, `python:3.12-alpine@sha256:c5ba3dee…` (OCI index, verified 2 December 2026). Record each selected fixture and platform digest in the frozen run manifest. [Image lock](../benchmark/images.lock) |
 | Code | the `prereg-v1` commit; each run manifest records the git commit and per-file source hashes |
 | **Test-split SHA-256** | **PENDING S3-P5**: test files must be encrypted and their hash published. The current split is the provisional family hash in `bench/convert.split_for`, and test-family cases are still in plain text. |
 
@@ -115,7 +115,7 @@ Hash every file on its committed blob (`git show prereg-v1:<path> | sha256sum`),
 
 1. S3-P5: seal the splits, encrypt the test files and publish the hash (Gate G2).
 2. S3-P2: final labelled set with Cohen's kappa. Rerun calibration (S4-P4) and the F1 table (S4-P2).
-3. `effect-model-v1` tag and the `python:3.12-alpine` digest.
+3. `effect-model-v1` tag and verification that each planned fixture consumes its locked image.
 4. Costing pilot, budget approval and the repeats decision.
 5. Team decisions: the model deviation and the ablation aliases.
 6. Review of this document; then tag `prereg-v1` and send it to the mentor.
