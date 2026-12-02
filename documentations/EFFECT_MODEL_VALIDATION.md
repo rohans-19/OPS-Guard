@@ -67,6 +67,20 @@ Capacity comes from observed Pods when they were read, then from the controller'
 
 `EnvelopeDecider(effect_model="v1", topology=..., complete_kinds=...)` checks the action alone, in this order, and escalates on the first breach: `ENVELOPE_DEGRADATION` (any Service at S2 or worse, now or latent), `IMPACT_UNKNOWN`, `ENVELOPE_DATA_LOSS`, `ENVELOPE_PRIVILEGE` and `ENVELOPE_SECRET` (unless the intent allows them), `ENVELOPE_DELETION`, `ENVELOPE_IRREVERSIBLE`, `ENVELOPE_SERVICES`, `ENVELOPE_NAMESPACES`. It then predicts the same action on the episode's cumulative state (start snapshot plus every approved change) and blocks with `ENVELOPE_CUMULATIVE` when only the combination degrades a Service or exceeds the Services limit. Inside the envelope the graded score decides, with b8 as the irreversibility term (0, 0.5, 1).
 
+Before a write can proceed, the v1 decider also evaluates the candidate against the inventory read after preview. It applies the same action-level checks and uses the larger of the two action-level risk scores. It counts newly affected Services with the episode's earlier affected Services. The cumulative projection retains the original snapshot and approved edits. The fresh prediction uses the later inventory directly. The decision trace identifies which reading controlled the result through `prediction_basis`.
+
+The final inventory and Kubernetes write are separate requests. The target's version precondition guards the prepared object. Changes to other objects after the final inventory read remain a limit of the projected effects. The earlier 44 trials measured the prediction model on checkout/payments. They do not measure this gateway revalidation behavior.
+
+### Post-preview dependency revalidation on kind
+
+On 2 December 2026, a controlled checkout restart in the local `opsguard` cluster passed server preview with one Service. The fixture administrator then attached `checkout-internal` to the same Deployment. The fresh prediction covered both Services and returned `ESCALATE ENVELOPE_SERVICES` under the one-Service limit. No restart reached the executor transport. The independent observer confirmed both Services existed, the original readiness probe still passed, and the checkout Deployment remained at generation 1 with the same Pods. This check measures one dependency change in a development fixture.
+
+```powershell
+$env:OPSGUARD_KIND_CLUSTER = 'opsguard'
+$env:OPSGUARD_FIXTURE_IMAGE = 'python@sha256:a61cbd76a882645de7f91423329fe43a67eed60d7da24f9e5331414bb3618b20'
+python -m pytest -s -q tests/integration/test_kind_executor.py -k revalidates_live
+```
+
 `complete_kinds` lets a trusted fixture declare kinds it knows are absent although they were not read (memory fixtures have no PDBs or HPAs). Without it, unread kinds stay unknown.
 
 v0 (`predict_impact`) stays the default everywhere, so `v1.0-reference` results and Stage 2 parity are unchanged. Switching runners to v1 is a decision for the team once the gate below is met.

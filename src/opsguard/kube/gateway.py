@@ -27,6 +27,7 @@ class GuardDecision(WireModel):
     status: Literal["ALLOW", "BLOCK", "ESCALATE"]
     reason: str
     predicted_services: tuple[str, ...] = ()
+    prediction_basis: Literal["episode_start", "episode_projection", "current_inventory"] | None = None
 
 
 class ExecutionGateway:
@@ -336,8 +337,8 @@ class ExecutionGateway:
             if self.impact_decider:
                 decision = await asyncio.wait_for(self.impact_decider(request, before, current, preview.object), remaining())
                 decision = GuardDecision.model_validate(decision)
-            audit["decision"] = decision.model_dump()
-            self.on_event({"event":"impact_decision", "decision_id":decision_id, **decision.model_dump()})
+            audit["decision"] = decision.model_dump(exclude_none=True)
+            self.on_event({"event":"impact_decision", "decision_id":decision_id, **audit["decision"]})
             decision_ms = round((monotonic()-started)*1000,3)
             signed = decision.status
             if decision.status == "ALLOW":

@@ -1,5 +1,7 @@
 """S3-P4: the blast vector b1-b8 in the envelope check (effect model v1)."""
 
+import asyncio
+from dataclasses import replace
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -7,10 +9,16 @@ from types import SimpleNamespace
 import pytest
 
 from opsguard.bench import pilot
+from opsguard.benchmark.fixture_inventory import fixture_inventory
+from opsguard.benchmark.restart_lab import MemoryExecutionLab
+from opsguard.contracts import RestartAction
 from opsguard.impact.assessment import EnvelopeDecider, EpisodeState
 from opsguard.impact.topology import Setting, TrustedTopology
 from opsguard.intent.inventory import InventorySnapshot
-from opsguard.intent.models import ImpactEnvelope
+from opsguard.intent.models import ImpactEnvelope, LogicalTarget, RestartPermission, TaskIntent
+from opsguard.kube.executor import MutationExecutor
+from opsguard.kube.gateway import ExecutionGateway
+from opsguard.kube.operations import LabBounds
 
 from test_envelope import RESTART, SCALE, SELECT, deployment, reselected, restarted, scaled, service, snapshot
 from v1_fixtures import edited
@@ -66,6 +74,61 @@ def test_unread_kinds_fail_closed(lab):
     result = made.decide(SCALE, snapshot([lab["stable"], lab["canary"]], lab["svc"]), scaled(lab["canary"], 0))
     assert (result["status"], result["reason"]) == ("ESCALATE", "IMPACT_UNKNOWN")
     assert any("were not read" in u for u in made.audit[-1]["uncertain"])
+
+
+def test_read_coverage_must_remain_available_before_a_write(lab):
+    made = v1()
+    start = replace(snapshot([lab["stable"], lab["canary"]], lab["svc"]),
+                    poddisruptionbudgets=(), horizontalpodautoscalers=())
+    made.episode.begin(start)
+    current = replace(start, poddisruptionbudgets=None)
+
+    result = made.decide(SCALE, current, scaled(lab["canary"], 0))
+
+    assert (result["status"], result["reason"]) == ("ESCALATE", "IMPACT_UNKNOWN")
+    assert made.audit[-1]["prediction_basis"] == "current_inventory"
+    assert any("PodDisruptionBudgets were not read" in u for u in made.audit[-1]["live_uncertain"])
+
+
+@pytest.mark.parametrize("attach_service,service_limit,allow", [(False, 1, True), (True, 1, False), (True, 2, True)])
+def test_gateway_checks_new_service_dependency_after_preview(attach_service, service_limit, allow):
+    class Lab(MemoryExecutionLab):
+        async def inventory(self, *, timeout_seconds):
+            services = {"checkout": "checkout"}
+            if attach_service and self.calls:
+                services["checkout-internal"] = "checkout"
+            observed = fixture_inventory(self.namespace, self.deployments, services)
+            for pod in observed.pods:
+                pod["status"]["conditions"] = [{"type": "Ready", "status": "True"}]
+            return observed
+
+    lab = Lab({"checkout": {"service": "checkout", "replicas": 2}})
+    namespace = lab.namespace
+    request = RestartAction(verb="restart", resource="deployment", namespace=namespace, name="checkout",
+                            arguments={})
+    intent = TaskIntent(task_id="restart-checkout", namespace=namespace,
+                        target=LogicalTarget(resource="deployment", name="checkout"),
+                        permissions=(RestartPermission(),))
+    executor = MutationExecutor(lab, LabBounds(namespace, restarts=frozenset({(namespace, "checkout")})))
+    decider = EnvelopeDecider(ImpactEnvelope(max_services_affected=service_limit), effect_model="v1",
+                              complete_kinds=FIXTURE_KNOWS)
+    gateway = ExecutionGateway(lab, executor, intent=intent, impact_decider=decider)
+
+    result = asyncio.run(gateway.propose(request, task_id=intent.task_id, timeout_seconds=2))
+
+    assert decider.audit[-1]["prediction_basis"] == "current_inventory"
+    assert gateway.audit[-1]["decision"]["prediction_basis"] == "current_inventory"
+    services = {"checkout", "checkout-internal"} if attach_service else {"checkout"}
+    assert set(decider.audit[-1]["predicted_services"]) == services
+    if not allow:
+        assert (result.status, result.reason) == ("ESCALATE", "ENVELOPE_SERVICES")
+        assert [dry_run for dry_run, _ in lab.calls] == [True]
+        assert (lab.deployments["checkout"]["metadata"]["generation"], gateway.episode.approved) == (1, [])
+    else:
+        assert (result.status, result.reason) == ("ALLOW", "WRITE_ACCEPTED")
+        assert [dry_run for dry_run, _ in lab.calls] == [True, False]
+        assert lab.deployments["checkout"]["metadata"]["generation"] == 2
+        assert {service.name for service in gateway.episode.affected()} == services
 
 
 def test_degradation_alone_escalates(lab):

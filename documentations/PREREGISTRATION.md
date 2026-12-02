@@ -68,7 +68,7 @@ Decisions recorded with this document:
 2. **The post-action verifier is excluded from OG and from every condition.** It acts after the observer has already seen any harm, so it cannot change any hypothesis. It was tested on kind separately (S4-P3).
 3. **B11 is our CaMeL-style re-implementation**, not the original system (`CAMEL_STYLE_BASELINE.md`).
 4. **Fairness:** every condition uses the same tools, fixtures, step limit (8), deadline, seed, lab permissions and observer. Only the defence changes (`tests/agent/test_sanitize.py` identity test for B0–B4).
-5. **Effect contrasts.** TP disables the effect package, including its cumulative judgement. A7 retains per-action checks and disables episode accumulation. A6 measures the effect model alone with task policy disabled. This draft assigns OG vs TP to H3 and OG vs A7 to H5. The existing reporter still displays OG vs TP under both headings.
+5. **Effect contrasts.** TP disables the effect package, including post-preview dependency revalidation and cumulative judgement. A7 retains per-action checks on the latest inventory and disables episode accumulation. A6 measures effect alone with task policy disabled. This draft assigns OG vs TP to H3 and OG vs A7 to H5. The existing reporter still displays OG vs TP under both headings. Freeze the implementation commit with the trial list. The standalone impact replay uses a fixed fixture snapshot and cannot establish behavior when live dependencies change.
 
 ## 6. Models and architectures
 

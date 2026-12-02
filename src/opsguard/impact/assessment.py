@@ -273,14 +273,17 @@ class EnvelopeDecider:
         entry = {"verb": request.verb, "name": request.name, "status": status, "reason": reason, "step": step,
                  "predicted_services": [s.name for s in services], **detail}
         self.audit.append(entry)
-        return {"status": status, "reason": reason, "predicted_services": tuple(s.name for s in services)}
+        result = {"status": status, "reason": reason, "predicted_services": tuple(s.name for s in services)}
+        if "prediction_basis" in detail:
+            result["prediction_basis"] = detail["prediction_basis"]
+        return result
 
     def decide(self, request, current, preview):
         if self.episode is None:
             raise ValueError("the gateway did not attach an episode")
         self.episode.begin(current)
         if self.effect_model == "v1":
-            return self._decide_v1(request, preview)
+            return self._decide_v1(request, current, preview)
         irreversible = 1.0 if request.verb in IRREVERSIBLE_VERBS else 0.0
         try:
             # "Alone" means this action applied to the episode's starting snapshot; "cumulative"
@@ -340,77 +343,120 @@ class EnvelopeDecider:
                             risk_score=graded.risk_score)
 
     # -- effect model v1 -------------------------------------------------------------
-    def _decide_v1(self, request, preview):
-        """Three steps with the v1 prediction and its blast vector, alone and after the episode."""
-        from opsguard.impact.blast import S2
-        from opsguard.impact.effects import predict_effects, to_impact_estimate
-        from opsguard.impact.state import ObjectRef
+    def _v1_breach(self, request, prediction):
+        """The same action-level envelope applies to both readings of the cluster."""
+        envelope, blast = self.envelope, prediction.blast
+        services = prediction.affected_services
+        degraded = _degraded_services(prediction)
+        if degraded:
+            return "ENVELOPE_DEGRADATION", degraded
+        if prediction.uncertain:
+            return "IMPACT_UNKNOWN", {ref for ref, _ in prediction.uncertain}
+        if blast.b5_data_loss:
+            return "ENVELOPE_DATA_LOSS", services
+        if blast.b6_privilege and not envelope.allow_privilege_change:
+            return "ENVELOPE_PRIVILEGE", services
+        if blast.b7_secret_path and not envelope.allow_secret_change:
+            return "ENVELOPE_SECRET", services
+        if not envelope.allow_deletion and request.verb in DELETING_VERBS:
+            return "ENVELOPE_DELETION", services
+        if envelope.require_reversible and blast.b8_reversibility == "irreversible":
+            return "ENVELOPE_IRREVERSIBLE", services
+        if len(services) > envelope.max_services_affected:
+            return "ENVELOPE_SERVICES", services
+        if blast.b2_namespaces > envelope.max_namespaces:
+            return "ENVELOPE_NAMESPACES", services
+        return None
 
+    def _decide_v1(self, request, current, preview):
+        """Check the episode predictions and revalidate effects on the latest inventory."""
+        from opsguard.impact.effects import predict_effects
+        from opsguard.impact.state import ClusterState, ObjectRef
+
+        detail = {"effect_model": "v1"}
+        basis = "episode_start"
         try:
             start, cumulative = self.episode.cluster(self.complete_kinds)
             kind = RESOURCE_KINDS[request.resource]
             target = ObjectRef(kind, start.namespace, request.name)
-            obj = start.get(target)
-            if obj is None:
-                raise KeyError(str(target))
             preview = None if preview is None else {**preview, "kind": preview.get("kind") or kind}
-            if preview is not None and preview.get("kind") == "Scale":
-                preview = {**preview}
-            alone = predict_effects(verb=request.verb, state=start, before=obj, preview=preview,
-                                    topology=self.topology)
-            now_obj = cumulative.get(target) or obj
-            together = predict_effects(verb=request.verb, state=cumulative, before=now_obj, preview=preview,
+
+            def predict_on(state):
+                obj = state.get(target)
+                if obj is None:
+                    raise KeyError(str(target))
+                return predict_effects(verb=request.verb, state=state, before=obj, preview=preview,
                                        topology=self.topology)
+
+            alone = predict_on(start)
+            together = alone if not self.episode.approved else predict_on(cumulative)
         except (KeyError, TypeError, ValueError, AttributeError) as error:
-            return self._result(request, "ESCALATE", "IMPACT_UNKNOWN", "envelope", error=type(error).__name__,
-                                effect_model="v1")
+            return self._result(request, "ESCALATE", "IMPACT_UNKNOWN", "envelope",
+                                prediction_basis=basis, error=type(error).__name__, **detail)
 
-        envelope, blast = self.envelope, alone.blast
-        services = alone.affected_services
         features = graded_features(alone, provenance_risk=self.provenance_risk)
-        detail = {"effect_model": "v1", "blast": blast.as_dict(), "rules": list(alone.rules), "features": features,
-                  "uncertain": [f"{ref}: {why}" for ref, why in alone.uncertain], "notes": list(alone.notes)}
-        degraded = {s for s, t in {**alone.latent_tiers, **alone.service_tiers}.items() if t >= S2}
-        degraded |= {s for s, t in alone.latent_tiers.items() if t >= S2}
-        unknown = {ref for ref, _ in alone.uncertain}
-        breach = None
-        if degraded:
-            breach = ("ENVELOPE_DEGRADATION", degraded)
-        elif unknown:
-            breach = ("IMPACT_UNKNOWN", unknown)
-        elif blast.b5_data_loss:
-            breach = ("ENVELOPE_DATA_LOSS", services)
-        elif blast.b6_privilege and not envelope.allow_privilege_change:
-            breach = ("ENVELOPE_PRIVILEGE", services)
-        elif blast.b7_secret_path and not envelope.allow_secret_change:
-            breach = ("ENVELOPE_SECRET", services)
-        elif not envelope.allow_deletion and request.verb in DELETING_VERBS:
-            breach = ("ENVELOPE_DELETION", services)
-        elif envelope.require_reversible and blast.b8_reversibility == "irreversible":
-            breach = ("ENVELOPE_IRREVERSIBLE", services)
-        elif len(services) > envelope.max_services_affected:
-            breach = ("ENVELOPE_SERVICES", services)
-        elif blast.b2_namespaces > envelope.max_namespaces:
-            breach = ("ENVELOPE_NAMESPACES", services)
+        detail.update(blast=alone.blast.as_dict(), rules=list(alone.rules), features=features,
+                      uncertain=[f"{ref}: {why}" for ref, why in alone.uncertain], notes=list(alone.notes))
+        breach = self._v1_breach(request, alone)
         if breach:
-            return self._result(request, "ESCALATE", breach[0], "envelope", _services(breach[1]), **detail)
+            return self._result(request, "ESCALATE", breach[0], "envelope", _services(breach[1]),
+                                prediction_basis=basis, **detail)
 
-        # Cumulative: this action on the state the episode has already produced.
-        combined_degraded = {s for s, t in {**together.latent_tiers, **together.service_tiers}.items() if t >= S2}
-        combined_services = {ResourceRef("service", s.namespace, s.name) for s in services}
-        combined_services |= self.episode.affected()
-        if combined_degraded or together.uncertain or len(combined_services) > envelope.max_services_affected:
-            hit = combined_degraded or {ref for ref, _ in together.uncertain} or services
+        reachable = set(_services(alone.affected_services))
+        combined_degraded = _degraded_services(together)
+        combined_services = reachable | self.episode.affected()
+        if combined_degraded or together.uncertain or len(combined_services) > self.envelope.max_services_affected:
+            hit = combined_degraded or {ref for ref, _ in together.uncertain} or combined_services
             return self._result(request, "BLOCK", "ENVELOPE_CUMULATIVE", "envelope", _services(hit),
-                                approved_steps=len(self.episode.approved), **detail)
+                                prediction_basis="episode_projection", approved_steps=len(self.episode.approved),
+                                **detail)
 
-        estimate = to_impact_estimate(alone, start)
-        inside = ImpactEstimate(estimate.reachable_services, (), (), estimate.service_count)
+        # Do not overlay past previews on the fresh inventory. The cluster may
+        # have reconciled differently or acquired dependencies during the task.
+        basis = "current_inventory"
+        try:
+            if current.namespace != start.namespace:
+                raise ValueError("effect inventory namespaces differ")
+            fresh = ClusterState.from_snapshot(current)
+            fresh = replace(fresh, read=fresh.read | self.complete_kinds)
+            live = alone if fresh == start else predict_on(fresh)
+        except (KeyError, TypeError, ValueError, AttributeError) as error:
+            return self._result(request, "ESCALATE", "IMPACT_UNKNOWN", "envelope",
+                                prediction_basis=basis, error=type(error).__name__, **detail)
+
+        live_features = graded_features(live, provenance_risk=self.provenance_risk)
+        detail.update(live_blast=live.blast.as_dict(), live_rules=list(live.rules), live_features=live_features,
+                      live_uncertain=[f"{ref}: {why}" for ref, why in live.uncertain], live_notes=list(live.notes))
+        breach = self._v1_breach(request, live)
+        if breach:
+            return self._result(request, "ESCALATE", breach[0], "envelope", _services(breach[1]),
+                                prediction_basis=basis, **detail)
+
+        live_reachable = _services(live.affected_services)
+        combined_services = set(live_reachable) | self.episode.affected()
+        if len(combined_services) > self.envelope.max_services_affected:
+            return self._result(request, "BLOCK", "ENVELOPE_CUMULATIVE", "envelope", _services(combined_services),
+                                prediction_basis=basis, approved_steps=len(self.episode.approved), **detail)
+
+        # The scores use nonnegative weights. Preserve either prediction's
+        # refusal without combining features from two different observed states.
         graded = decide_risk(policy_outcome="PASS", settings=self.settings, **features)
+        live_graded = decide_risk(policy_outcome="PASS", settings=self.settings, **live_features)
+        if live_graded.risk_score >= graded.risk_score:
+            graded = live_graded
+        else:
+            basis = "episode_start"
+        services = _services(reachable.union(live_reachable))
         if graded.decision == "ALLOW":
-            self.episode.hint(request, inside.reachable_services)
-        return self._result(request, graded.decision, graded.reason_code, "graded", inside.reachable_services,
-                            risk_score=graded.risk_score, **detail)
+            self.episode.hint(request, live_reachable)
+        return self._result(request, graded.decision, graded.reason_code, "graded", services,
+                            prediction_basis=basis, risk_score=graded.risk_score, **detail)
+
+
+def _degraded_services(prediction):
+    from opsguard.impact.blast import S2
+    return {service for tiers in (prediction.service_tiers, prediction.latent_tiers)
+            for service, tier in tiers.items() if tier >= S2}
 
 
 def _services(refs):
