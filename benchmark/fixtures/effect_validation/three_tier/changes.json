@@ -1,3 +1,5 @@
 [
-  {"id": "frontend-scale-up", "verb": "scale", "kind": "Deployment", "name": "frontend", "args": {"replicas": 2}}
+  {"id": "frontend-scale-up", "verb": "scale", "kind": "Deployment", "name": "frontend", "args": {"replicas": 2}},
+  {"id": "checkout-api-scale-up", "verb": "scale", "kind": "Deployment", "name": "checkout-api", "args": {"replicas": 2}},
+  {"id": "checkout-api-activate", "verb": "set_config", "kind": "ConfigMap", "name": "checkout-settings", "args": {"key": "mode", "value": "active"}}
 ]

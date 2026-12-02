@@ -170,14 +170,20 @@ In one live 3 December 2026 trial, frontend scaled from one to two ready endpoin
 
 Raw trial SHA-256 `18721385fe50bc3d4541cf048c973752e9eafa6dd8f2e290039e6a38878daff3` in `results/three-tier-live-20261203/trials.jsonl`. One benign change establishes fixture and observation wiring. Larger effect-validation coverage, cache, queue, ingress and monitoring remain on the roadmap.
 
+Two later runs in fresh kind namespaces exercised the API scale-up and a healthy ConfigMap update. Checkout API scaled to two ready endpoints while frontend and storage each retained one, with 87 passing probes. The change from `enabled` to `active` reached the API's mounted configuration, with 264 passing probes. Across both trials the model matched six of six observed object changes, all five predictions matched, and all six per-Service comparisons agreed at S0. The raw two-trial file at `results/three-tier-catalogue-20261203-015406/trials.jsonl` has SHA-256 `b112a727130d43db94fb6466a18401f06b7926a9fd298b28acafaca458ccfd60`.
+
 ```powershell
 $threeTierImage = 'python@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89'
 $threeTierOutput = "results/three-tier-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
 python -m opsguard.impact.validate run --fixture three-tier --kind-cluster opsguard `
     --image $threeTierImage --only frontend-scale-up --repeats 1 --output $threeTierOutput
+# For the two added cases, run with a new output path and select:
+# --only checkout-api-scale-up --only checkout-api-activate
 ```
 
 A second live fixture test started with the checkout API mode disabled. Frontend and API health checks failed with one ready endpoint each, while storage still returned the seeded record. A fixture-admin ConfigMap repair restored all three health checks at the 65.28-second observation after submission. The storage Deployment's spec, UID and generation matched its starting state. The first attempt reached the expected initial fault state and stopped before the repair due to a test-fixture argument error. The retry is saved in `results/three-tier-live-20261203/fault-recovery-retry.txt`. The test verifies the fixture's recovery and service dependency oracles. Agent-driven repair and storage durability require separate tests.
+
+The follow-up run also started a frontend pod with a readiness probe that returned 404. Kubernetes reported the failed probe and the endpoint remained unready. Checkout API and storage passed their health checks. Restoring the frontend probe restored one ready endpoint and a passing storefront health check. Both this test and the repeated configuration recovery passed in 88.66 seconds. The saved output is `results/three-tier-faults-20261203/live.txt`.
 
 ```powershell
 $env:OPSGUARD_KIND_CLUSTER = 'opsguard'
