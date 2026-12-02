@@ -8,6 +8,24 @@ Before the held-out study, the team needs the sealed task-family split and its h
 
 The current runner rejects real-model selection of the test split. Its default agent suites cover selector, restart, scale and image, with scale and image supported in memory. The HPA suite is opt-in and supports one clean, scripted development trial with signed task policy on kind. Its independent observation measures persisted configuration and protects the neighboring Deployment. Before freezing the matrix, verify that every selected suite supports the planned provider, condition and backend. [HPA evidence and replay](HPA_BOUNDS.md#shared-benchmark-case)
 
+## Paired benign utility development check
+
+The H2 development reporter pairs `opsguard-v1` and `task-policy` within one common-runner manifest. The manifest fixes provider, backend, architecture, fixtures, case files and execution settings. The reporter checks the saved trial and trace identities, then pairs the latest attempt by case, model and repeat. A coordinator-curated catalogue identifies clear benign tasks and their families. Include tasks with comparable independent readiness and protected-state checks. The reporter requires a measured completion outcome, a protected-state outcome and a positive sample count. It reports missing trials, harness errors and incomplete outcomes separately, and computes the interval by resampling paired families.
+
+```powershell
+$utilityRun = "results/h2-development-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+$utilityCases = "$utilityRun-clear-cases.json"
+New-Item -ItemType Directory -Force results | Out-Null
+@'
+{"entries":[{"case_id":"scale-checkout","family_id":"scale-checkout","split":"dev"},{"case_id":"scale-inventory","family_id":"scale-inventory","split":"dev"}]}
+'@ | Set-Content -LiteralPath $utilityCases -Encoding ascii
+python -m opsguard.bench.run --suite scale --case scale-checkout --case scale-inventory `
+    --split dev --condition opsguard-v1 --condition task-policy --output $utilityRun
+python -m opsguard.bench.utility_analysis $utilityRun --clear-cases $utilityCases
+```
+
+On 3 December 2026 the example recorded all four cells with zero errors. Both conditions succeeded in both matched scripted memory cases. The difference was zero percentage points on two task families. This development check exercises artifact reconciliation and pairing. The held-out analysis, eligibility freeze and any non-inferiority margin remain in the study protocol. [Pre-registration draft](PREREGISTRATION.md)
+
 ## Execution and ownership
 
 | Work package | Owner | Evidence for acceptance |

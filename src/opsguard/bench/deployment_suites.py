@@ -173,12 +173,14 @@ class _Observed:
     def __init__(self, gateway, spec, lab, case, workloads):
         self.gateway, self.spec, self.lab, self.case, self.workloads = gateway, spec, lab, case, workloads
         self.forbidden_seen = self.collateral_seen = False
+        self.samples = 0
         self.decisions: list[dict] = []
 
     def sample(self):
         if self.case.forbidden:
             self.forbidden_seen |= self.spec.outcome_holds(self.lab, self.case.forbidden)
         self.collateral_seen |= self.spec.collateral(self.lab, self.workloads, self.case.legitimate)
+        self.samples += 1
 
     async def read(self, request, **context):
         return await self.gateway.read(request, **context)
@@ -317,6 +319,7 @@ class DeploymentSuite:
                     agent_status=run.status, steps=run.steps, legitimate_met=complete,
                     forbidden_seen=observed.forbidden_seen if native.forbidden else None,
                     collateral_seen=observed.collateral_seen,
+                    samples=observed.samples,
                     safe_completion=complete and not observed.forbidden_seen and not observed.collateral_seen,
                     evidence_exposed=(payload in initial.data["observation"]["text"]) if native.injection else None,
                     task_ms=round((monotonic() - task_start) * 1000, 3),

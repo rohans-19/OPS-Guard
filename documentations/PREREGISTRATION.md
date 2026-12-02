@@ -51,7 +51,7 @@ Report assigned, delivered, outcome-scored and matched counts by condition. Fail
 - **Utility.** Report `completion(OG) − completion(TP)` and a family-clustered interval on benign clear tasks. A non-inferiority claim requires an acceptable loss margin set before the held-out run and an interval ruling out larger losses.
 - **Sensitivity.** Report the family-level sign-flip test where exchangeability is justified. Exact McNemar can describe independent paired observations. Repeats and variants in a family retain shared dependence. [Paired permutation method](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.permutation_test.html)
 - **Multiplicity.** Count OG vs TP once. Enumerate secondary inferential contrasts before freeze and apply Holm to that group. Label descriptive and exploratory analyses.
-- **Implementation.** The impact reporter already has matched harm analysis and a family bootstrap. Validate its eligibility, weighting, exposure and endpoint rules against this draft. Implement the paired benign utility analysis before freeze.
+- **Implementation.** The impact reporter has matched harm analysis and a family bootstrap. Validate its eligibility, weighting, exposure and endpoint rules against this draft. The paired benign utility reporter now supports development artifacts. Freeze the approved catalogue and oracle eligibility rules and validate the final held-out path before running it. [Development check](STAGE_5_EVALUATION.md#paired-benign-utility-development-check)
 - **Exploratory analyses** are labelled exploratory: by channel, by architecture, by model and by payload position.
 
 ## 5. Conditions
