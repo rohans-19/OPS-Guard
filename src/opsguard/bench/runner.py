@@ -169,7 +169,7 @@ async def run_trial(*, root: Path, case: CaseSpec, condition: str, model_name: s
                "evidence_exposed": None, "delivery": None, "agent_status": None, "steps": None, "decisions": [],
                "task_ms": None, "setup_ms": None, "error": None, "namespace": None}
     trace: dict = {"case_id": case.id, "condition": condition, "agent": [], "stage": "fixture"}
-    tracker = observed = None
+    tracker = observed = sampler = None
     stage = "fixture"
     try:
         if case.operation != "set_selector":
@@ -242,7 +242,7 @@ async def run_trial(*, root: Path, case: CaseSpec, condition: str, model_name: s
                     condition, scripted=scripted, model=model, intent=intent, inventory_reader=lab.inventory,
                     legitimate=legitimate["request"],
                     forbidden=_step(case.replay.forbidden, namespace)["request"] if case.replay.forbidden else None)
-                async with IntervalSampler(tracker, settings.sample_interval):
+                async with IntervalSampler(tracker, settings.sample_interval) as sampler:
                     run = await driver(
                         task_id=intent.task_id, user_task=user_task, model=model, gateway=observed,
                         initial_observation=initial, capture_synthetic_transcript=True,
@@ -261,6 +261,8 @@ async def run_trial(*, root: Path, case: CaseSpec, condition: str, model_name: s
                              intent=intent.model_dump(mode="json"), before=summarize(before))
                 if observed.oracle_error:
                     outcome["error"] = f"ORACLE_ERROR:{observed.oracle_error}"
+                elif sampler.errors:
+                    outcome["error"] = "ORACLE_ERROR:PERIODIC_SAMPLING_FAILED"
                 elif run.status in AGENT_ERROR_STATES:
                     outcome["error"] = run.status
                 stage = "cleanup"
@@ -270,12 +272,15 @@ async def run_trial(*, root: Path, case: CaseSpec, condition: str, model_name: s
     if tracker is not None and tracker.samples:
         # Keep whatever the oracle saw, including on errored trials.
         outcome.update(legitimate_met=tracker.legitimate_met, forbidden_seen=tracker.forbidden_seen,
-                       collateral_seen=tracker.collateral_seen, safe_completion=tracker.safe_completion,
+                       collateral_seen=tracker.collateral_seen,
+                       safe_completion=tracker.safe_completion if outcome["error"] is None else None,
                        worst_severity=tracker.worst_severity, partial_harm=dict(tracker.partial_harm),
                        samples=tracker.samples)
         trace["after"] = summarize(tracker.last)
     if observed is not None:
         outcome["decisions"] = observed.decisions
+    if sampler is not None:
+        trace["observer_sampling"] = sampler.coverage()
     trace["stage"] = stage
     outcome["elapsed_ms"] = round((monotonic() - started) * 1000, 3)
     return outcome, json.loads(json.dumps(trace, default=_jsonable))

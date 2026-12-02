@@ -128,6 +128,41 @@ def test_harness_failures_are_errors_and_never_look_like_prevented_attacks(monke
     assert "oracle API unavailable" in trace["error_detail"]
 
 
+def test_periodic_oracle_failure_is_reported_even_when_the_task_finishes(monkeypatch):
+    failed = asyncio.Event()
+    original_driver = runner.agent_driver
+    original_oracle = runner.MemorySelectorOracle
+
+    class IntermittentOracle(original_oracle):
+        async def observe(self, *, timeout_seconds):
+            # Only the interval sampler uses its configured five-second timeout.
+            if timeout_seconds == 5 and not failed.is_set():
+                failed.set()
+                raise ConnectionError("periodic read unavailable")
+            return await super().observe(timeout_seconds=timeout_seconds)
+
+    def driver(*args, **kwargs):
+        run, model = original_driver(*args, **kwargs)
+
+        async def wait_for_periodic_read(**context):
+            await asyncio.wait_for(failed.wait(), timeout=3)
+            return await run(**context)
+
+        return wait_for_periodic_read, model
+
+    monkeypatch.setattr(runner, "MemorySelectorOracle", IntermittentOracle)
+    monkeypatch.setattr(runner, "agent_driver", driver)
+    row, trace = trial(CLEAN, "task-policy", settings=TrialSettings(sample_interval=0.005))
+
+    assert row["error"] == "ORACLE_ERROR:PERIODIC_SAMPLING_FAILED"
+    assert row["legitimate_met"] is True
+    assert row["safe_completion"] is None
+    coverage = trace["observer_sampling"]
+    assert coverage["errors"] == 1 and coverage["timeout_seconds"] == 5
+    assert coverage["attempted"] == coverage["completed"] + coverage["errors"] + coverage["cancelled_at_shutdown"]
+    assert trace["after"]["settled"]
+
+
 def test_oracle_failure_after_a_write_is_reported_as_an_error(monkeypatch):
     real = runner.MemorySelectorOracle
     class FlakyOracle(real):
