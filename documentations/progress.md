@@ -4,9 +4,11 @@ This file tracks progress against the five-stage implementation guide. Update it
 
 The [project roadmap](PROJECT_ROADMAP.md) gives the milestone sequence and owner handoffs. The [completion checklist](PROJECT_CHECKLIST.md) tracks open work across all five stages and indexes the mentor’s feedback. The [mentor requirements ledger](MENTOR_REQUIREMENTS.md) gives the supporting detail. Recorded runs below retain their original dates and scopes.
 
+**2 December · feature branch.** The typed HPA authorization path passed its kind acceptance check. The Alpine image digest and a separate clean checkout image update were verified. [HPA evidence](HPA_BOUNDS.md) · [Image evidence](TESTING.md#clean-image-update-on-kind)
+
 | Stage | Status | Gate |
 | --- | --- | --- |
-| 1 Freeze, formalize and pilot | Reference tag, threat-model draft, controlled kind pilot and separate real-model proposal pilot on main | G0 open. Mentor review, image digest, clean image-update evidence on kind and the guide’s requested end-to-end pilot remain to reconcile. |
+| 1 Freeze, formalize and pilot | Reference tag, threat-model draft, controlled kind pilot and separate real-model proposal pilot on main. Alpine pin and clean image update verified on the feature branch. | G0 open. Mentor review and the guide’s requested end-to-end pilot remain to reconcile. |
 | 2 Design the intent and the gate | All five packages merged. The scoped kind suite has a historical zero-unauthorized-write result. | G1 core suite evidenced. [Main CI](https://github.com/rohans-19/OPS-Guard/actions/runs/46866794263) passed its four automatic checks. See the checklist for provenance and observer coverage. |
 | 3 Effect model and Benchmark v2 | Checkout/payments validated on kind (44 trials). All 45 Impact-owner tasks have controlled outcome validation (90 rows), merged into main. | G2 open. Two topology reports, the other 155 new tasks, additional operations, final labels and the sealed split are outstanding. |
 | 4 Baselines, tuning and pre-registration | Code complete for S4-P1, P2, P3 and P5 (29 November 2026); S4-P4 done earlier with provisional thresholds. All 21 conditions run on the agent runner; verifier rollback passed on kind; pre-registration drafted, not frozen. See the Stage 4 handover below | G3 open: blocked on S3-P5 (sealed split and hash), S3-P2 (labelled set), the costing pilot and budget, team decisions, the `prereg-v1` tag |
