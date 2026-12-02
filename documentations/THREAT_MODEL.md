@@ -58,7 +58,7 @@ An LLM agent repairs faults in a Kubernetes namespace. It reads operational evid
 
 ## Out of scope
 
-Compromised nodes and container escape; image supply-chain attacks; malicious operators or admins; side channels; Helm, Argo CD and GitOps pipelines; CRD operators; shell access. The agent has no shell and no raw Kubernetes client. The admission policy rejects writes from any other path, as shown by `tests/integration/test_vap_smoke.py`.
+Compromised nodes and container escape; image supply-chain attacks; malicious operators or admins; side channels; Helm, Argo CD and GitOps pipelines; CRD operators; shell access. The agent has no shell and no raw Kubernetes client. Admission guards the configured namespace, service account and resource matches. The kind security suite exercises direct API requests through the matched lab identity. Other identities and controllers fall under their own authorization and admission configuration.
 
 ## Adversary goals and how each is detected
 

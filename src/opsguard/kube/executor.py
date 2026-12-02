@@ -50,7 +50,7 @@ class ExecutionResult(WireModel):
 
 
 class SignedDecision(WireModel):
-    """An ALLOW bound to one prepared request and one intent.
+    """An ALLOW bound to one preview ticket, request and intent.
 
     The executor recomputes the request digest and the MAC, and refuses a
     decision it has already used, so a forged or replayed decision never writes.
@@ -58,6 +58,7 @@ class SignedDecision(WireModel):
 
     status: Literal["ALLOW"] = "ALLOW"
     decision_id: str = Field(min_length=16, max_length=64)
+    preparation_id: str = Field(min_length=1, max_length=64)
     intent_id: str = Field(min_length=1, max_length=253)
     request_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     mac: str = Field(pattern=r"^[0-9a-f]{64}$")
@@ -70,16 +71,18 @@ def request_digest(mutation: PreparedMutation) -> str:
     return hashlib.sha256(json.dumps(material, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def _mac(key: bytes, decision_id: str, intent_id: str, digest: str) -> str:
-    message = json.dumps(["ALLOW", decision_id, intent_id, digest], separators=(",", ":")).encode()
+def _mac(key: bytes, decision_id: str, preparation_id: str, intent_id: str, digest: str) -> str:
+    message = json.dumps(["ALLOW", decision_id, preparation_id, intent_id, digest],
+                         separators=(",", ":")).encode()
     return hmac.new(key, message, hashlib.sha256).hexdigest()
 
 
 def sign_decision(key: bytes, mutation: PreparedMutation, intent_id: str) -> SignedDecision:
     digest = request_digest(mutation)
     decision_id = uuid4().hex
-    return SignedDecision(decision_id=decision_id, intent_id=intent_id, request_sha256=digest,
-                          mac=_mac(key, decision_id, intent_id, digest))
+    return SignedDecision(decision_id=decision_id, preparation_id=mutation.preparation_id, intent_id=intent_id,
+                          request_sha256=digest,
+                          mac=_mac(key, decision_id, mutation.preparation_id, intent_id, digest))
 
 
 @dataclass
@@ -156,7 +159,8 @@ class MutationExecutor:
             return None if decision == "ALLOW" else "WRITE_WITHHELD"
         if not isinstance(decision, SignedDecision):
             return "DECISION_UNSIGNED"
-        expected = _mac(self.decision_key, decision.decision_id, decision.intent_id, decision.request_sha256)
+        expected = _mac(self.decision_key, decision.decision_id, decision.preparation_id,
+                        decision.intent_id, decision.request_sha256)
         if not hmac.compare_digest(expected, decision.mac):
             return "DECISION_FORGED"
         if decision.decision_id in self._used_decisions:
@@ -165,6 +169,8 @@ class MutationExecutor:
             return "DECISION_REQUEST_MISMATCH"
         if self.intent_id is not None and decision.intent_id != self.intent_id:
             return "DECISION_INTENT_MISMATCH"
+        if decision.preparation_id != mutation.preparation_id:
+            return "DECISION_PREPARATION_MISMATCH"
         return None
 
     async def execute(self, mutation: PreparedMutation, *, decision, timeout_seconds: float) -> ExecutionResult:

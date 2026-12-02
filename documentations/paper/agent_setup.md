@@ -1,0 +1,9 @@
+# Agent setup and model usage
+
+Lead author: Rishab (S5-P1). Draft based on the merged Stage 4 implementation and reports. Final model settings, runtime and outcomes depend on the frozen Stage 5 study.
+
+The operator supplies a task, and the agent reasons over task-scoped operational observations. The bounded loop asks a model for its next action, validates the response against the typed tool schema, then sends a proposal to the gateway. The gateway returns the result of its authorization checks and any permitted operation. The model receives that feedback before proposing the next step. A separate observer scores the resulting state and task completion. The evaluation records model stop status alongside observer outcomes so a model reporting success cannot determine completion. [Agent runtime](../AGENT_RUNTIME.md) · [Threat model](../THREAT_MODEL.md)
+
+The current benchmark supports ReAct, native function calling and plan-and-execute. The development smoke report used six benign scale, restart and image tasks in memory under B0, with one repeat and seed 42. It documents the results for GPT-OSS 20B, Qwen 3.8 27B and ALLaM 2 7B through Groq, including tool-calling compatibility and quota failures. Treat those observations as development evidence about which configurations can run. [Condition registry](../CONDITIONS.md) · [Smoke report](../SMOKE_REPORT.md)
+
+The confirmatory study will identify the exact model checkpoints or provider versions, generation settings, step and time limits, and architecture for each trial in its frozen manifest. The draft sets an eight-step budget. Each comparable condition uses the same task and scorer. The study reports measured model calls, input and output tokens, total task time, gateway latency and run errors by model, condition and backend. The model-by-condition totals and the held-out completion and harm rates are pending. [Draft protocol](../PREREGISTRATION.md) · [Usage and cost record](../RESULTS_COST.md)

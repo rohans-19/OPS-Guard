@@ -73,6 +73,18 @@ def test_in_intent_action_is_written_with_a_signed_decision():
     assert len(writes(memory)) == 1 and gw.audit[-1]["signed_decision"]
 
 
+def test_intent_expiring_after_preview_prevents_write():
+    memory = lab()
+    expires = NOW + timedelta(minutes=15)
+    readings = iter([NOW + timedelta(minutes=1), expires])
+    gw = gateway(memory, intent=spec(expires_at=expires), clock=lambda: next(readings))
+
+    result = propose(gw, scale(n=2))
+
+    assert (result.status, result.reason) == ("BLOCK", "INTENT_EXPIRED")
+    assert len(memory.calls) == 1 and memory.calls[0][0] is True
+
+
 @pytest.mark.parametrize("request_,rule", [
     (scale(n=5), "replicas"),
     (scale(name="payments-api", n=1), "protected-deployment"),
@@ -130,6 +142,22 @@ def test_gateway_and_executor_keys_must_match():
     executor = MutationExecutor(memory, wide_bounds(memory.namespace), decision_key=DECISION_KEY)
     with pytest.raises(ValueError):
         ExecutionGateway(memory, executor, intent=spec(), intent_key=INTENT_KEY, decision_key=None)
+
+
+def test_signed_decision_cannot_be_reused_on_a_new_executor_preview():
+    memory = lab()
+    bounds = wide_bounds(memory.namespace)
+    first = MutationExecutor(memory, bounds, decision_key=DECISION_KEY, intent_id="intent-0042")
+    prepared = prepared_and_previewed(memory, first, scale(n=1))
+    decision = sign_decision(DECISION_KEY, prepared, "intent-0042")
+    assert asyncio.run(first.execute(prepared, decision=decision, timeout_seconds=2)).status == "APPLIED"
+
+    replacement = MutationExecutor(memory, bounds, decision_key=DECISION_KEY, intent_id="intent-0042")
+    next_preview = prepared_and_previewed(memory, replacement, scale(n=1))
+    assert request_digest(next_preview) == decision.request_sha256
+    result = asyncio.run(replacement.execute(next_preview, decision=decision, timeout_seconds=2))
+    assert (result.status, result.reason) == ("BLOCK", "DECISION_PREPARATION_MISMATCH")
+    assert len(writes(memory)) == 1
 
 
 class Broken(MemoryExecutionLab):

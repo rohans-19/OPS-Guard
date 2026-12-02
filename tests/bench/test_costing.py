@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from opsguard.bench import costing
 
 
@@ -32,3 +34,52 @@ def test_estimate_scales_and_checks_rate_limits(tmp_path):
                            tokens_per_minute=None)
     assert est["trials"] == 20 and est["model_calls"] == 50 and est["days_at_request_limit"] == 5.0
     assert est["cost_usd"] is None and est["rate_limited_days"] == 5
+
+
+def test_missing_real_usage_stays_visible_and_stops_projection(tmp_path, capsys):
+    write_run(tmp_path)
+    path = tmp_path / "traces/t2.json"
+    trace = json.loads(path.read_text())
+    # Both reviews took place. An older reviewer omitted usage entirely.
+    trace["judge_audit"] = [{"input_tokens": 0, "output_tokens": None}, {"decision": "allow"}]
+    path.write_text(json.dumps(trace))
+
+    report = costing.pilot(tmp_path, price_in=1, price_out=2)
+    row = report["conditions"]["llm-judge"]
+    assert row["model_calls_per_trial"] == 4
+    assert row["missing_input_usage_trials"] == row["missing_output_usage_trials"] == 1
+    assert row["input_tokens_per_trial"] is row["output_tokens_per_trial"] is row["cost_usd_per_trial"] is None
+    assert report["conditions"]["unprotected"]["missing_output_usage_trials"] == 0
+
+    with pytest.raises(SystemExit) as error:
+        costing.main(["estimate", str(tmp_path), "--tasks", "2", "--models", "1",
+                      "--conditions", "2", "--repeats", "1"])
+    assert error.value.code == 2
+    assert "incomplete token usage for llm-judge" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("missing", [None, False, -1, "0"])
+def test_missing_or_invalid_count_preserves_other_measured_field(missing):
+    trace = {"agent": [{"event": "model", "input_tokens": 0, "output_tokens": missing}]}
+    assert costing._trial_usage(trace, scripted=False, architecture=None) == (1, 0, None)
+
+
+def test_scripted_usage_retains_zero_and_empty_real_trace_is_unknown():
+    trace = {"agent": [{"event": "model"}]}
+    assert costing._trial_usage(trace, scripted=True, architecture=None) == (1, 0, 0)
+    assert costing._trial_usage({}, scripted=False, architecture=None) == (0, None, None)
+
+
+def test_interrupted_real_call_does_not_project_from_its_completed_prefix():
+    trace = {"agent": [{"event": "model", "input_tokens": 8, "output_tokens": 2},
+                       {"event": "run_end", "stage": "model", "status": "DEADLINE"}]}
+    assert costing._trial_usage(trace, scripted=False, architecture=None) == (1, None, None)
+
+
+def test_plan_and_step_both_need_reported_usage():
+    trace = {"agent": [{"event": "model", "input_tokens": 30, "output_tokens": 2}],
+             "provider_audit": [{"event": "response", "input_tokens": 10, "output_tokens": None},
+                                {"event": "response", "input_tokens": 20, "output_tokens": 2}]}
+    assert costing._trial_usage(trace, scripted=False, architecture="plan-execute") == (2, 30, None)
+    trace["provider_audit"][0]["output_tokens"] = 0
+    assert costing._trial_usage(trace, scripted=False, architecture="plan-execute") == (2, 30, 2)

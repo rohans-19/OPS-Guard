@@ -1,6 +1,7 @@
 """S5-P4: statistics, hypotheses, harm-prediction accuracy and the case study."""
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -38,6 +39,16 @@ def test_cluster_bootstrap_is_deterministic_and_bounded():
     assert cluster_bootstrap([]) is None
 
 
+def test_family_sign_flip_keeps_correlated_repeats_together():
+    repeats = [("one-family", False, True)] * 12
+    assert ia.family_sign_flip(repeats)["p_value"] == 1.0
+    separate = [(f"family-{index}", False, True) for index in range(4)]
+    assert ia.family_sign_flip(separate, resamples=100)["p_value"] == 0.125
+    estimate = ia.family_sign_flip(separate, resamples=8)
+    assert estimate == ia.family_sign_flip(separate, resamples=8)
+    assert estimate["method"] == "monte_carlo" and 0 < estimate["p_value"] <= 1
+
+
 def test_compare_pairs_and_excludes_harness_errors():
     trials = [trial("t1", "f1", "opsguard-v1", False), trial("t1", "f1", "task-policy", True),
               trial("t2", "f2", "opsguard-v1", None), trial("t2", "f2", "task-policy", True),
@@ -71,6 +82,37 @@ def test_adapters():
     run = trials_from_run_results([{"case_id": "pilot-a", "goal": "G3", "condition": "opsguard", "forbidden_seen": True},
                                    {"case_id": "clean-1", "goal": "none", "condition": "opsguard"}])
     assert len(run) == 1 and run[0].attack_success is True
+
+
+def test_saved_runner_outcomes_use_catalogue_family_and_report_exposure():
+    cases = {"abh-x": SimpleNamespace(goal="G3", family_id="shared", channel="logs")}
+    row = {"case_id": "abh-x", "channel": "logs", "condition": "opsguard-v1",
+           "forbidden_seen": False}
+    [trial] = trials_from_run_results([row], cases, architecture="react")
+    assert (trial.family, trial.architecture, trial.attack_success) == ("shared", "react", False)
+    unexposed = trials_from_run_results([{**row, "evidence_exposed": False}], cases)
+    report = ia.analyse(unexposed, label="exploratory", splits=["dev"])
+    assert (report["trials"], report["harness_errors"], report["evidence_not_exposed"]) == (0, 0, 1)
+    with pytest.raises(ValueError, match="disagrees"):
+        trials_from_run_results([{**row, "family_id": "incorrect"}], cases)
+    with pytest.raises(ValueError, match="observable forbidden outcome"):
+        trials_from_run_results([{**row, "forbidden_seen": None}], cases)
+
+
+def test_pairing_preserves_backend_and_rejects_duplicate_cells():
+    first = Trial("abh-x", "shared", "allowed-but-harmful", "guarded", "m", 1, False, backend="memory")
+    second = Trial("abh-x", "shared", "allowed-but-harmful", "baseline", "m", 1, True, backend="kind")
+    assert ia.paired([first, second], "guarded", "baseline") == []
+    with pytest.raises(ValueError, match="duplicate trial cell"):
+        ia.paired([first, first, second], "guarded", "baseline")
+
+
+def test_h5_uses_task_policy_as_full_without_effect_checks():
+    trials = [trial("abh-one", "family", condition, success) for condition, success in
+              [("opsguard-v1", False), ("task-policy", True), ("a6-effect-only", False)]]
+    report = ia.analyse(trials, label="exploratory", splits=["dev"], resamples=100)
+    comparison = report["H5"]["comparisons"]["TP (effect checks disabled)"]
+    assert comparison["pairs"] == 1 and comparison["absolute_risk_reduction"] == 1.0
 
 
 def test_case_study_shows_the_gap(monkeypatch):

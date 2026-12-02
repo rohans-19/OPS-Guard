@@ -2,15 +2,21 @@
 
 This file tracks progress against the five-stage implementation guide. Update it at the end of every work package: what was done, the evidence, and what is still open. Newest stage first.
 
+The [mentor requirements ledger](MENTOR_REQUIREMENTS.md) maps the full feedback to current evidence and open work.
+
 | Stage | Status | Gate |
 | --- | --- | --- |
 | 1 Freeze, formalize and pilot | Implemented and pushed to `main` (`44c71e6`); CI green | G0: 5 of 6 items met; mentor sign-off outstanding |
 | 2 Design the intent and the gate | All five packages implemented; S2-P2 on `main`, S2-P4, S2-P1, S2-P3, S2-P5 on stacked local branches | G1: 5 of 6 items met; GitHub CI not yet run |
 | 3 Effect model and Benchmark v2 | S3-P4 checkout-payments validation completed on kind (44 trials); all 45 Impact-owner tasks validated (90 rows, zero errors) on `feat/s3-p4-effect-model` | G2 open: two topology validations and the remaining team deliverables are outstanding |
 | 4 Baselines, tuning and pre-registration | Code complete for S4-P1, P2, P3 and P5 (29 November 2026); S4-P4 done earlier with provisional thresholds. All 21 conditions run on the agent runner; verifier rollback passed on kind; pre-registration drafted, not frozen. See the Stage 4 handover below | G3 open: blocked on S3-P5 (sealed split and hash), S3-P2 (labelled set), the costing pilot and budget, team decisions, the `prereg-v1` tag |
-| 5 Evaluate, analyse and release | S5-P4 analysis code and paper drafts ready; waits for the test run | G4, G5 |
+| 5 Evaluate, analyse and release | Evaluation handoff, model cost record, benchmark datasheet and release checklist drafted. S5-P4 analysis and case study are available for the open splits | G4 and G5 open pending G3, the held-out runs and independent reproduction |
 
 ## Stage 5: Evaluate, analyse and release
+
+**Documentation handoff, 2 December 2026.** Start with the [evaluation workflow and gate status](STAGE_5_EVALUATION.md), [model usage and cost](RESULTS_COST.md), [agent setup paper draft](paper/agent_setup.md), [benchmark datasheet](BENCHMARK_DATASHEET.md) and [release checklist](RELEASE.md). The available results are reference, development and validation evidence. The confirmatory evaluation still depends on the frozen protocol and sealed task families.
+
+**Artifact audit.** `python -m opsguard.bench.audit_run` checks a saved common-runner batch against its manifest and verifies the trace files. It accepted the four PR #5 kind smoke records and flagged missing cells, duplicate records and missing traces in temporary copies. The [release checklist](RELEASE.md#checks-available-on-the-current-checkout) explains how to interpret the exit codes.
 
 ### S5-P4 Effect accuracy, H3 and H5, case study (Impact owner): prepared ahead
 
@@ -25,7 +31,7 @@ This file tracks progress against the five-stage implementation guide. Update it
 | Paper drafts | `documentations/paper/effect_model.md`, `documentations/paper/case_study.md`; every result still to come is marked [pending] |
 | Dry run (open splits, memory) | H3 supported against B5 and task policy (15 pairs, 3 families); H5: A7 lets the 5 multi-step attacks through (not significant at this size), A6 equals full OpsGuard on these in-intent attacks. Exploratory only |
 
-**For the pre-registration (S4-P5).** H5's wording ("removing the effect model (vs A6)") and the ablation table (A6 = effect model only) disagree. Decide before `prereg-v1` whether the H5 contrast is A6 or a "full minus effect model" ablation; the code takes any condition name.
+**Draft protocol correction.** H5 now compares OG with task policy to measure disabling effect checks and with A7 to measure disabling cumulative impact. The earlier effect-only A6 run remains exploratory. The task-policy contrast overlaps H3, so it uses the same evidence in both. Final statistical choices still require review before `prereg-v1`.
 
 ## Stage 4: Baselines, tuning and pre-registration
 

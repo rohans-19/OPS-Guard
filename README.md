@@ -224,6 +224,8 @@ See the [demo walkthrough](frontend/README.md) for launch and trace import steps
 
 [Testing guide](documentations/TESTING.md) covers the default suites, clean Kubernetes integration, browser and report checks, and the Phase 1 verification record.
 
+[Stage 5 evaluation and release](documentations/STAGE_5_EVALUATION.md) tracks the study workflow, owners, available evidence and remaining gate checks.
+
 ---
 
 ## Development and Contribution
