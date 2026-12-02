@@ -14,7 +14,7 @@ The Windows lab used the `opsguard` kind cluster, a fresh fixture namespace and 
 | Gateway proposal requested 2–5 | `ALLOW WRITE_ACCEPTED`. The observer read bounds 2–5 and one newer generation on the same autoscaler UID. |
 | Protected state | The autoscaler kept its target and metrics. The payments Deployment spec stayed the same. |
 
-This run measures authorization and persistence of the bounds. Additional evidence is due for metric-driven scaling, the shared benchmark case runner and the remaining evidence channel placements and tasks.
+This run measures authorization and persistence of the bounds. The shared benchmark case below records the clean update through the agent loop. Metric-driven scaling and the remaining evidence-channel cases have separate checklist entries.
 
 ## Reproduce on Windows
 
