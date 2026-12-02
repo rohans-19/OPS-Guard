@@ -39,6 +39,8 @@
 | [ITBench](https://arxiv.org/abs/2502.05352) (ICML 2025) | 94 scenarios across SRE, CISO and FinOps; agents solve a small share of SRE scenarios | Realistic SRE tasks; reproducible scenario tooling | Security of the agent's actions under injected evidence |
 | [STRATUS](https://arxiv.org/abs/2506.02009) (NeurIPS 2025) | Multi-agent SRE system in a state machine with a formal safety specification, Transactional No-Regression, for safe mitigation | Safety of operational actions; undo as a safety tool | Injection and authorization; we treat rollback as a post-action step, not the main defence |
 
+An October 2026 preprint proposes a Kubernetes reference architecture with workload identity, RBAC, admission and a tool gateway. It reports qualitative threat coverage. The shared architecture motivates a narrower empirical question for this work: how much harm does an effect prediction prevent when a proposal has already passed task authorization? [Containing the Autonomous Operator](https://arxiv.org/abs/2610.02861)
+
 ## Kubernetes mechanisms we build on
 
 - [ValidatingAdmissionPolicy](https://kubernetes.io/docs/reference/kubernetes-api/policy-resources/validating-admission-policy-v1/) evaluates CEL expressions at the API server. It has been stable since Kubernetes 1.30 ([GA announcement](https://v1-33.docs.kubernetes.io/blog/2024/04/24/validating-admission-policy-ga)). It is our second enforcement point and baseline B6.
