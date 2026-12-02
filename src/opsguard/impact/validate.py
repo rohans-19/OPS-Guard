@@ -232,12 +232,17 @@ def checkout_payments_fixture() -> Fixture:
 
 
 def fixture_from_files(name: str) -> Fixture:
-    """A fixture directory with manifest.json (objects without namespace), topology.json and changes.json.
+    """Load a namespaced object list, topology and change catalogue from a fixture directory.
 
-    The three-tier app (S3-P3) and Online Boutique (S3-P5) plug in this way.
+    An optional app.py is mounted by the fixture through its fixture-app ConfigMap.
     """
     directory = FIXTURE_DIR / name.replace("-", "_")
     objects = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
+    app = directory / "app.py"
+    if app.is_file():
+        config, = (obj for obj in objects if obj["kind"] == "ConfigMap"
+                   and obj["metadata"]["name"] == "fixture-app")
+        config.setdefault("data", {})["app.py"] = app.read_text(encoding="utf-8")
     changes = [ChangeSpec(**c) for c in json.loads((directory / "changes.json").read_text(encoding="utf-8"))]
 
     def manifest(namespace: str, image: str) -> list[dict]:
@@ -494,7 +499,12 @@ def run_kind(fixture: Fixture, kubectl, image: str, repeats: int, *, interval: f
                 items, read = read_state(kubectl, namespace)
                 record["state"], record["read_kinds"] = items, read
                 st = ClusterState.from_objects(namespace, items, read=read)
-                baseline = {s: pilot.probe(kubectl, namespace, s)[0] for s in fixture.services}
+                initial_health = {s: pilot.probe(kubectl, namespace, s) for s in fixture.services}
+                record["initial_health"] = initial_health
+                failed_services = [s for s, (ready, healthy) in initial_health.items() if not ready or not healthy]
+                if failed_services:
+                    raise RuntimeError(f"fixture Services failed baseline readiness: {', '.join(failed_services)}")
+                baseline = {s: ready for s, (ready, _) in initial_health.items()}
                 command = kubectl_args(spec, namespace, st)
                 watches = [_Watch(kubectl.base, namespace, kind) for kind in WATCH_KINDS]
                 time.sleep(1.0)            # let every watch start before the change
@@ -511,10 +521,7 @@ def run_kind(fixture: Fixture, kubectl, image: str, repeats: int, *, interval: f
                 events = [e for w in watches for e in w.stop()]
                 watches = []
                 observed = observed_changes(events, items, namespace)
-                backends = _service_backends(st, fixture.services)
-                replaced = {s for s, owners in backends.items()
-                            if any(c.kind == "Pod" and c.op in ("create", "delete") and owners & set(c.ancestors)
-                                   for c in observed)}
+                replaced = _services_with_pod_replacement(observed, _service_backends(st, fixture.services))
                 record["observed"] = [asdict(c) for c in observed]
                 record["samples"] = {k: v for k, v in samples.items()}
                 record["baseline"] = baseline
@@ -529,6 +536,17 @@ def run_kind(fixture: Fixture, kubectl, image: str, repeats: int, *, interval: f
             log(json.dumps({"id": spec.id, "repeat": repeat, "error": record["error"],
                             "observed_tiers": record.get("observed_tiers")}))
     return records
+
+
+def _services_with_pod_replacement(observed, backends):
+    created_owners, deleted_owners = set(), set()
+    for change in observed:
+        if change.kind == "Pod" and change.op == "create":
+            created_owners.update(change.ancestors)
+        elif change.kind == "Pod" and change.op == "delete":
+            deleted_owners.update(change.ancestors)
+    replaced_owners = created_owners & deleted_owners
+    return {service for service, owners in backends.items() if owners & replaced_owners}
 
 
 def _service_backends(st: ClusterState, services) -> dict[str, set[str]]:

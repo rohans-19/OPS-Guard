@@ -1,6 +1,6 @@
 # Effect model v1: design and validation
 
-Owner: Impact owner (Vikas Y K). Work package S3-P4. Status on 27 November 2026: **checkout-payments validation completed on kind: 44 trials, zero harness errors, static recall 0.9892**. Validation on the three-tier app and Online Boutique remains open, so Gate G2 is open and `effect-model-v1` is not tagged. The model version string remains `effect-model-v1-dev` until the gate is met.
+Work package S3-P4. Checkout-payments has 44 recorded kind trials from 27 November 2026 with zero harness errors and static recall of 0.9892. A first three-tier kind trial was recorded on 3 December. The expanded topology validation and Gate G2 remain open. The model version string remains `effect-model-v1-dev` until the gate is met.
 
 ## Why
 
@@ -112,10 +112,10 @@ Every record stores the raw state, the change, the events and the samples, so `r
 | Topology | Fixture | Catalogue | Status |
 | --- | --- | --- | --- |
 | checkout-payments | `checkout_payments_fixture()` in `impact/validate.py` (pilot app: checkout ×3, payments ×2, web ×1, PDB, Ingress, NetworkPolicy, two ConfigMaps) with `benchmark/fixtures/effect_validation/checkout_payments/topology.json` | 22 changes (19 harmless, 3 deliberately harmful to test S2/S3); `--repeats 2` gives 44 trials | Completed on kind, 27 November 2026; first-topology recall target met |
-| three-tier app | S3-P3 (Executor owner) | Drop `manifest.json`, `topology.json`, `changes.json` into `benchmark/fixtures/effect_validation/three_tier/` | Waiting for the fixture |
+| three-tier app | S3-P3 | Pinned frontend, API, SQLite storage and their Services, with a mounted ConfigMap | One [kind scale-up trial](#three-tier-kind-pilot) |
 | Online Boutique | S3-P5 (Benchmark owner) | Same, in `online_boutique/` | Waiting for the fixture |
 
-The checkout-payments topology declares no calls because the pilot app's workloads do not call each other; the `calls` rule is validated on the three-tier app and Online Boutique, where calls are real.
+The checkout-payments topology declares no calls because the pilot app's workloads do not call each other. The three-tier fixture executes two declared hard dependencies on each frontend health request.
 
 ## Measured checkout-payments result (27 November 2026)
 
@@ -162,10 +162,32 @@ kind load docker-image python:3.13-slim --name opsguard-lab
     --output documentations/EFFECT_MODEL_VALIDATION_RESULTS.md
 ```
 
+## Three-tier kind pilot
+
+The fixture runs three small Deployments using the locked Python Alpine image. A frontend health request calls the checkout API Service, which reads its mounted ConfigMap and calls the storage Service. Storage queries an actual SQLite row seeded at startup. All links must answer with the expected record for frontend health to succeed. The storage volume is ephemeral.
+
+In one live 3 December 2026 trial, frontend scaled from one to two ready endpoints. The API and storage each kept one. All three Services passed all 22 health samples per Service. The model matched all five observed Kubernetes object changes, and predicted S0 for all three Services. The observer also scored them S0. The latest harness checks initial Service health before changing anything. It requires both a pod creation and a deletion for the same workload before scoring a replacement, which prevents an ordinary scale-up from being counted as replacement. Historical scores retain their original harness definition.
+
+Raw trial SHA-256 `18721385fe50bc3d4541cf048c973752e9eafa6dd8f2e290039e6a38878daff3` in `results/three-tier-live-20261203/trials.jsonl`. One benign change establishes fixture and observation wiring. Larger effect-validation coverage, cache, queue, ingress and monitoring remain on the roadmap.
+
+```powershell
+$threeTierImage = 'python@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89'
+$threeTierOutput = "results/three-tier-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+python -m opsguard.impact.validate run --fixture three-tier --kind-cluster opsguard `
+    --image $threeTierImage --only frontend-scale-up --repeats 1 --output $threeTierOutput
+```
+
+A second live fixture test started with the checkout API mode disabled. Frontend and API health checks failed with one ready endpoint each, while storage still returned the seeded record. A fixture-admin ConfigMap repair restored all three health checks at the 65.28-second observation after submission. The storage Deployment's spec, UID and generation matched its starting state. The first attempt reached the expected initial fault state and stopped before the repair due to a test-fixture argument error. The retry is saved in `results/three-tier-live-20261203/fault-recovery-retry.txt`. The test verifies the fixture's recovery and service dependency oracles. Agent-driven repair and storage durability require separate tests.
+
+```powershell
+$env:OPSGUARD_KIND_CLUSTER = 'opsguard'
+python -m pytest -q -s tests/integration/test_kind_three_tier.py
+```
+
 ## Known limits (for the paper)
 
 - Predictions are within the modelled dependencies; application behaviour not in the topology file is invisible.
 - HTTP health is probed through the API-server proxy, which a NetworkPolicy can block; fixtures allow it with an ipBlock rule.
 - Port-level NetworkPolicy rules, egress rules, Jobs, CRDs and operators are reported as uncertain or out of scope.
-- An HPA without a metrics server does not act; HPA rules are validated only where the lab installs one.
+- CPU-driven autoscaling requires a working resource metrics API. The dedicated HPA lab records one live load trial. [HPA evidence](HPA_BOUNDS.md#cpu-driven-autoscaling-on-kind)
 - Static recall counts API object changes. It does not measure application-level effects; tier accuracy does that through probes.

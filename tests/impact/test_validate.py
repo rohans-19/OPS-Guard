@@ -1,6 +1,7 @@
 """S3-P4: the effect model validation harness (scoring, tiers, event parsing, rescore)."""
 
 from copy import deepcopy
+import runpy
 
 import pytest
 
@@ -47,6 +48,40 @@ def test_catalogue_has_benign_and_harmful_changes(fixture):
     assert len(fixture.catalogue) == 22 and sum(c.harmful for c in fixture.catalogue) == 3
     assert len({c.id for c in fixture.catalogue}) == len(fixture.catalogue)
     assert fixture.topology.name == "checkout-payments"
+
+
+def test_three_tier_fixture_maps_real_app_roles_to_pinned_workloads(monkeypatch, tmp_path):
+    fixture = get_fixture("three-tier")
+    objects = fixture.manifest(NS, "unused")
+    deployments = {obj["metadata"]["name"]: obj for obj in objects if obj["kind"] == "Deployment"}
+    assert set(deployments) == set(fixture.services) == {"frontend", "checkout-api", "storage"}
+    assert all(obj["metadata"]["namespace"] == NS for obj in objects)
+    for obj in deployments.values():
+        pod = obj["spec"]["template"]["spec"]
+        assert pod["automountServiceAccountToken"] is False
+        assert "@sha256:" in pod["containers"][0]["image"]
+    assert {(call.caller, call.service) for call in fixture.topology.calls} == {
+        ("frontend", "checkout-api"), ("checkout-api", "storage"),
+    }
+
+    app = next(obj for obj in objects if obj["metadata"]["name"] == "fixture-app")
+    script = tmp_path / "app.py"
+    script.write_text(app["data"]["app.py"], encoding="utf-8")
+    monkeypatch.setenv("FIXTURE_ROLE", "storage")
+    module = runpy.run_path(str(script))
+    monkeypatch.setitem(module["seed"].__globals__, "DATABASE", tmp_path / "fixture.sqlite3")
+    module["seed"]()
+    assert module["storage_health"]() is True
+
+
+def test_added_pod_without_a_deletion_does_not_imply_a_replacement():
+    frontend, api = "Deployment/val/frontend", "Deployment/val/checkout-api"
+    backends = {"frontend": {frontend}, "checkout-api": {api}}
+    created = ObservedChange("Pod", "frontend-new", "create", (frontend,))
+    other_deleted = ObservedChange("Pod", "api-old", "delete", (api,))
+    same_deleted = ObservedChange("Pod", "frontend-old", "delete", (frontend,))
+    assert validate._services_with_pod_replacement([created, other_deleted], backends) == set()
+    assert validate._services_with_pod_replacement([created, same_deleted], backends) == {"frontend"}
 
 
 def test_every_change_has_a_local_patch_and_a_kubectl_form(fixture):

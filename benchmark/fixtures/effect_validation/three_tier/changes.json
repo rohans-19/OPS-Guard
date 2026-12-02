@@ -1,0 +1,3 @@
+[
+  {"id": "frontend-scale-up", "verb": "scale", "kind": "Deployment", "name": "frontend", "args": {"replicas": 2}}
+]
