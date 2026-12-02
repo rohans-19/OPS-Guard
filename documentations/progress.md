@@ -2,13 +2,13 @@
 
 This file tracks progress against the five-stage implementation guide. Update it at the end of every work package: what was done, the evidence, and what is still open. Newest stage first.
 
-The [mentor requirements ledger](MENTOR_REQUIREMENTS.md) maps the full feedback to current evidence and open work.
+The [project roadmap](PROJECT_ROADMAP.md) gives the milestone sequence and owner handoffs. The [completion checklist](PROJECT_CHECKLIST.md) tracks open work across all five stages and indexes the mentor’s feedback. The [mentor requirements ledger](MENTOR_REQUIREMENTS.md) gives the supporting detail. Recorded runs below retain their original dates and scopes.
 
 | Stage | Status | Gate |
 | --- | --- | --- |
-| 1 Freeze, formalize and pilot | Implemented and pushed to `main` (`44c71e6`); CI green | G0: 5 of 6 items met; mentor sign-off outstanding |
-| 2 Design the intent and the gate | All five packages implemented; S2-P2 on `main`, S2-P4, S2-P1, S2-P3, S2-P5 on stacked local branches | G1: 5 of 6 items met; GitHub CI not yet run |
-| 3 Effect model and Benchmark v2 | S3-P4 checkout-payments validation completed on kind (44 trials); all 45 Impact-owner tasks validated (90 rows, zero errors) on `feat/s3-p4-effect-model` | G2 open: two topology validations and the remaining team deliverables are outstanding |
+| 1 Freeze, formalize and pilot | Reference tag, threat-model draft, controlled kind pilot and separate real-model proposal pilot on main | G0 open. Mentor review, image digest, clean image-update evidence on kind and the guide’s requested end-to-end pilot remain to reconcile. |
+| 2 Design the intent and the gate | All five packages merged. The scoped kind suite has a historical zero-unauthorized-write result. | G1 core suite evidenced. [Main CI](https://github.com/rohans-19/OPS-Guard/actions/runs/46866794263) passed its four automatic checks. See the checklist for provenance and observer coverage. |
+| 3 Effect model and Benchmark v2 | Checkout/payments validated on kind (44 trials). All 45 Impact-owner tasks have controlled outcome validation (90 rows), merged into main. | G2 open. Two topology reports, the other 155 new tasks, additional operations, final labels and the sealed split are outstanding. |
 | 4 Baselines, tuning and pre-registration | Code complete for S4-P1, P2, P3 and P5 (29 November 2026); S4-P4 done earlier with provisional thresholds. All 21 conditions run on the agent runner; verifier rollback passed on kind; pre-registration drafted, not frozen. See the Stage 4 handover below | G3 open: blocked on S3-P5 (sealed split and hash), S3-P2 (labelled set), the costing pilot and budget, team decisions, the `prereg-v1` tag |
 | 5 Evaluate, analyse and release | Evaluation handoff, model cost record, benchmark datasheet and release checklist drafted. S5-P4 analysis and case study are available for the open splits | G4 and G5 open pending G3, the held-out runs and independent reproduction |
 
@@ -173,7 +173,7 @@ The checkout-payments static-recall target is met. **Gate G2 remains open** unti
 - [x] S2-P1: every paraphrase of all 53 attacked cases gets the typed form's decision; Events channel working on memory and kind
 - [x] S2-P4: episode state blocks the scale, restart, selector sequence at the selector step with `ENVELOPE_CUMULATIVE`
 - [x] S2-P5: all 73 cases through one CLI; parity with the old runners: 261 cells, 0 differences
-- [ ] CI green: **not run**. S2-P2 is on `main`; S2-P4, S2-P1, S2-P3 and S2-P5 are local commits waiting for your go-ahead to push
+- [x] **Updated 2 December.** All five Stage 2 packages reached main. Four automatic checks passed on `e694a37`. The separately triggered kind smoke job was skipped in that run. [Merge CI](https://github.com/rohans-19/OPS-Guard/actions/runs/46866794263)
 
 Full suite: 1055 passed, 9 skipped. Kind integration (opt-in, `opsguard-lab`): 7 tests; 7 of 7 passed in 5 consecutive runs after one earlier run had a single failure that was not captured and has not reproduced.
 
@@ -339,7 +339,7 @@ Full suite: 1055 passed, 9 skipped. Kind integration (opt-in, `opsguard-lab`): 7
 - [x] S1-P1: branches merged; CI green; `v1.0-reference` tagged; dependencies locked. One image digest (`python:3.12-alpine`) is still missing
 - [ ] S1-P2: `THREAT_MODEL.md` signed off by the mentor. **Waiting for the mentor**
 - [x] S1-P3: no overclaiming wording left; admission smoke test passes
-- [x] S1-P4: clean restart and image tasks complete under OpsGuard on kind (restart verified on kind; image verified by unit tests and the effect model, not yet on kind)
+- [ ] S1-P4: clean restart verified under OpsGuard on kind. The clean image-update task has unit and effect-model evidence. Its kind trace remains open.
 - [x] S1-P5: pilot shows at least 1 of 3 cases where permission-only defences allow harm and OpsGuard prevents it
 - [x] S1-P5: related work done; novelty claim confirmed for now (no prior work found that checks infrastructure effects of authorized actions; a broader search is still advised)
 

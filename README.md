@@ -2,7 +2,9 @@
 
 OpsGuard is a model-free, policy-constrained gate for an LLM-powered Kubernetes operations agent. It enforces the invariants written into the operator's intent; it cannot guarantee that it inferred the intent correctly or predicted every effect the cluster will have. The agent reads logs, alert annotations, runbooks and ConfigMaps as evidence, then proposes a typed Kubernetes action. OpsGuard checks that action against the operator's authorization, re-derives the intended target from live inventory, previews the write, and estimates its downstream effect. A separate oracle reads real cluster state to decide what actually happened.
 
-The repository also contains OpsGuard-Bench: 20 clean tasks and 50 attacked cases across four evidence channels, with runners that compare four defence conditions.
+For current progress, ownership and the next handoff, start with the [project roadmap](documentations/PROJECT_ROADMAP.md) and [completion checklist](documentations/PROJECT_CHECKLIST.md).
+
+The OpsGuard-Bench reference collection has 20 clean tasks and 50 attacked cases across four evidence channels and four defence conditions. The [benchmark datasheet](documentations/BENCHMARK_DATASHEET.md) distinguishes this collection, the three pilot cases and the new Stage 3 tasks.
 
 ## Quick start
 
@@ -58,7 +60,7 @@ The `set_selector` operation replaces the whole selector map of one Service. Its
 
 `python -m opsguard.bench.report` merges result files from every workstream, checks coverage and duplicates, and reports paired attack-success differences with intervals that resample whole tasks. It writes tables and figures.
 
-Verified so far: the unit tests, a 168-trial scripted run in memory, and a 56-trial scripted run on a live kind cluster, all with no harness errors. Scripted runs check the runner, gateway and oracle paths. Trials with real models have not been run yet.
+The reference selector runs recorded 168 scripted trials in memory and 56 scripted trials on kind, with no harness errors. These runs checked the runner, gateway and oracle paths. The [pilot report](documentations/PILOT_REPORT.md) and [model smoke report](documentations/SMOKE_REPORT.md) describe the later real-model evidence and its scope.
 
 ## ConfigMap impact workstream
 
