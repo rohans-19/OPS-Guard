@@ -21,6 +21,7 @@ OPERATION_RULES = {
     "restart": ("apps", "deployments", ("get", "patch")),
     "set_selector": ("", "services", ("get", "patch")),
     "set_config": ("", "configmaps", ("get", "patch")),
+    "set_hpa_bounds": ("autoscaling", "horizontalpodautoscalers", ("get", "patch")),
 }
 # Reads every agent tool needs, granted identically in every condition.
 READ_RULES = (("apps", "deployments", ("get", "list", "watch")), ("apps", "replicasets", ("get", "list")),

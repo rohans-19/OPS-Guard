@@ -97,6 +97,10 @@ class KubernetesInventory:
                 items = [{"metadata": {k: v for k, v in (item.get("metadata") or {}).items()
                                        if k in ("name", "namespace", "uid", "labels", "ownerReferences")}}
                          for item in items]
+            if field == "horizontalpodautoscalers":
+                # Typed list entries can omit TypeMeta. The API path fixes the type.
+                items = [{"apiVersion": "autoscaling/v2", "kind": "HorizontalPodAutoscaler", **item}
+                         for item in items]
             collected[field] = tuple(items)
         return InventorySnapshot(namespace=self.namespace, **collected)
 

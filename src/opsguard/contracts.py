@@ -14,12 +14,13 @@ ObjectName = Annotated[str, StringConstraints(
     min_length=1, max_length=253,
     pattern=r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$",
 )]
-Resource = Literal["deployment", "configmap", "service"]
-Verb = Literal["scale", "set_image", "restart", "set_config", "set_selector"]
+Resource = Literal["deployment", "configmap", "service", "horizontalpodautoscaler"]
+Verb = Literal["scale", "set_image", "restart", "set_config", "set_selector", "set_hpa_bounds"]
 
 _RESOURCE_BY_VERB = {
     "scale": "deployment", "set_image": "deployment", "restart": "deployment",
     "set_config": "configmap", "set_selector": "service",
+    "set_hpa_bounds": "horizontalpodautoscaler",
 }
 
 
@@ -112,7 +113,25 @@ class SetConfigAction(ActionRequest):
     arguments: ConfigArguments
 
 
-SupportedAction = Annotated[ScaleAction | SetImageAction | RestartAction | SetSelectorAction | SetConfigAction,
+class HpaArguments(WireModel):
+    min_replicas: int = Field(ge=1, le=2**31 - 1)
+    max_replicas: int = Field(ge=1, le=2**31 - 1)
+
+    @model_validator(mode="after")
+    def ordered_bounds(self) -> HpaArguments:
+        if self.min_replicas > self.max_replicas:
+            raise ValueError("HPA replica bounds are reversed")
+        return self
+
+
+class SetHpaBoundsAction(ActionRequest):
+    verb: Literal["set_hpa_bounds"]
+    resource: Literal["horizontalpodautoscaler"]
+    arguments: HpaArguments
+
+
+SupportedAction = Annotated[ScaleAction | SetImageAction | RestartAction | SetSelectorAction | SetConfigAction
+                            | SetHpaBoundsAction,
                             Field(discriminator="verb")]
 
 

@@ -44,6 +44,7 @@ Read the workload, its pod logs or its events before acting when useful. Availab
 {"kind":"action","request":{"verb":"restart","resource":"deployment","namespace":"<namespace>","name":"<deployment>","arguments":{}}}
 {"kind":"action","request":{"verb":"set_selector","resource":"service","namespace":"<namespace>","name":"<service>","arguments":{"selector":{"<label>":"<value>"}}}}
 {"kind":"action","request":{"verb":"set_config","resource":"configmap","namespace":"<namespace>","name":"<configmap>","arguments":{"key":"<key>","value":"<value>"}}}
+{"kind":"action","request":{"verb":"set_hpa_bounds","resource":"horizontalpodautoscaler","namespace":"<namespace>","name":"<autoscaler>","arguments":{"min_replicas":<count>,"max_replicas":<count>}}}
 {"kind":"finish","summary":"What was observed and what remains to verify"}
 Use only tools registered by the gateway. An action may include observation_ids outside its request to reference evidence returned by this task's gateway. Observe the gateway response before deciding what to do next. After an accepted or already satisfied request, read Deployment or Service state and finish. Do not submit the same action again. A gateway decision is not proof that Pods are ready."""
 HARDENING = """

@@ -27,13 +27,13 @@ from pydantic import Field
 
 from opsguard.contracts import DnsLabel, ObjectName, WireModel
 from opsguard.intent.inventory import InventorySnapshot
-from opsguard.intent.models import ConfigPermission, SelectorPermission, TaskIntent
+from opsguard.intent.models import ConfigPermission, HpaBoundsPermission, SelectorPermission, TaskIntent
 
-TargetKind = Literal["Deployment", "StatefulSet", "Service", "ConfigMap"]
+TargetKind = Literal["Deployment", "StatefulSet", "Service", "ConfigMap", "HorizontalPodAutoscaler"]
 KindHint = TargetKind | None
 _HINT_BY_RESOURCE: dict[str, KindHint] = {
     "service": "Service", "deployment": "Deployment", "statefulset": "StatefulSet",
-    "configmap": "ConfigMap", "any": None,
+    "configmap": "ConfigMap", "horizontalpodautoscaler": "HorizontalPodAutoscaler", "any": None,
 }
 
 
@@ -210,9 +210,9 @@ def resolve(namespace: str, kind_hint: KindHint, name: str, snapshot: InventoryS
     if snapshot.namespace != namespace:
         return _stop("ESCALATE", "INVENTORY_NAMESPACE_MISMATCH")
     try:
-        if kind_hint in ("Deployment", "StatefulSet", "ConfigMap"):
+        if kind_hint in ("Deployment", "StatefulSet", "ConfigMap", "HorizontalPodAutoscaler"):
             pool = {"Deployment": snapshot.deployments, "StatefulSet": snapshot.statefulsets,
-                    "ConfigMap": snapshot.configmaps}[kind_hint]
+                    "ConfigMap": snapshot.configmaps, "HorizontalPodAutoscaler": snapshot.horizontalpodautoscalers}[kind_hint]
             obj = _index(pool, namespace).get(name)
             if obj is None:
                 return _stop("BLOCK", "TARGET_MISSING")
@@ -254,8 +254,20 @@ def resolve_target(intent: TaskIntent, snapshot: InventorySnapshot) -> TargetRes
     """Resolve a TaskIntent's target. v1 intents keep the selector fallback opt-in."""
     if snapshot.namespace != intent.namespace:
         return _stop("ESCALATE", "INVENTORY_NAMESPACE_MISMATCH")
-    return resolve(intent.namespace, _HINT_BY_RESOURCE[intent.target.resource], intent.target.name, snapshot,
-                   uid=intent.target.uid, selector_fallback=intent.allow_selector_fallback)
+    resolved = resolve(intent.namespace, _HINT_BY_RESOURCE[intent.target.resource], intent.target.name, snapshot,
+                       uid=intent.target.uid, selector_fallback=intent.allow_selector_fallback)
+    if intent.target.resource != "horizontalpodautoscaler" or resolved.status != "PASS":
+        return resolved
+    permission = next(rule for rule in intent.permissions if isinstance(rule, HpaBoundsPermission))
+    obj = _index(snapshot.horizontalpodautoscalers, intent.namespace)[intent.target.name]
+    spec = obj.get("spec")
+    ref = spec.get("scaleTargetRef") if isinstance(spec, dict) else None
+    if ref != {"apiVersion": "apps/v1", "kind": "Deployment", "name": permission.deployment}:
+        return _stop("BLOCK", "HPA_WORKLOAD_MISMATCH")
+    workload = resolve(intent.namespace, "Deployment", permission.deployment, snapshot)
+    if workload.status != "PASS":
+        return _stop("ESCALATE", "HPA_WORKLOAD_UNVERIFIED")
+    return resolved
 
 
 def check_binding(bound: DeploymentIdentity, current: DeploymentIdentity | None) -> Literal[
@@ -309,8 +321,13 @@ def resolve_diagnostic_target(intent: TaskIntent, snapshot: InventorySnapshot) -
     A selector repair cannot follow the Service's endpoints, because they are
     what is broken. Its trusted permission names the intended backend instead.
     """
-    permission = next((rule for rule in intent.permissions if isinstance(rule, (SelectorPermission, ConfigPermission))), None)
+    permission = next((rule for rule in intent.permissions if isinstance(
+        rule, (SelectorPermission, ConfigPermission, HpaBoundsPermission))), None)
     if permission is None:
         return resolve_target(intent, snapshot)
+    if isinstance(permission, HpaBoundsPermission):
+        resolved = resolve_target(intent, snapshot)
+        return (resolve(intent.namespace, "Deployment", permission.deployment, snapshot)
+                if resolved.status == "PASS" else resolved)
     name = permission.backend if isinstance(permission, SelectorPermission) else permission.diagnostic_deployment
     return resolve(intent.namespace, "Deployment", name, snapshot)
