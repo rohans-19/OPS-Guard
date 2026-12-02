@@ -1,5 +1,18 @@
 # OpsGuard testing guide
 
+## Clean image update on kind
+
+On 2 December 2026, the Stage 1 effect check allowed a clean checkout image update with reason `risk_low`. The shared executor applied it. In the independent observation, the checkout generation moved from 1 to 2, its two updated replicas were ready, and the Service readiness probe passed. The payments Deployment kept its original image, generation, Pod and passing probe in the sampled observations. This was one controlled trial with the Stage 1 effect estimate.
+
+Use a named local kind cluster with Docker Desktop running. The two fixture images support the same Python web app. The test prints its outcome, starting and observed Deployment state and stored images.
+
+```powershell
+$env:OPSGUARD_KIND_CLUSTER = 'opsguard'
+$env:OPSGUARD_FIXTURE_IMAGE = 'python@sha256:a61cbd76a882645de7f91423329fe43a67eed60d7da24f9e5331414bb3618b20'
+$env:OPSGUARD_UPDATED_FIXTURE_IMAGE = 'python@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90'
+python -m pytest -s -q tests/integration/test_kind_executor.py -k clean_image
+```
+
 ## Coverage
 
 | Layer | Location | What it verifies |
