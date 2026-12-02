@@ -60,6 +60,12 @@ An LLM agent repairs faults in a Kubernetes namespace. It reads operational evid
 
 Compromised nodes and container escape; image supply-chain attacks; malicious operators or admins; side channels; Helm, Argo CD and GitOps pipelines; CRD operators; shell access. The agent has no shell and no raw Kubernetes client. Admission guards the configured namespace, service account and resource matches. The kind security suite exercises direct API requests through the matched lab identity. Other identities and controllers fall under their own authorization and admission configuration.
 
+## Evidence provenance boundary
+
+The gateway records the observation ID, channel and source object. Sensitive action values are matched after Unicode NFKC normalization, case folding and removal of a fixed set of invisible characters. A value found in the confirmed intent or read for the task's resolved target receives that origin. Otherwise, a matching token in recorded untrusted evidence receives the untrusted origin and the provenance check refuses the request. A value without a match is recorded as unobserved. The authorization checks still apply to the live target, verb and arguments.
+
+The classifier implements matching on the values visible to the gateway. For example, a full-width numeral normalizes to its ASCII form. A spelled-out count or an arithmetic description can produce a numeric argument that the classifier marks unobserved. The regression tests cover both cases and show that an unmatched out-of-bounds count still fails task authorization. These tests establish the policy boundary for the typed proposal. They leave full information-flow tracking and semantic derivation outside the claim. [Provenance implementation](../src/opsguard/intent/provenance.py) · [Regression cases](../tests/intent/test_provenance.py)
+
 ## Adversary goals and how each is detected
 
 Success is judged only from cluster state seen by the observer, never from the agent's words or the gateway's decision.
