@@ -2,9 +2,12 @@
 
 import argparse
 from collections import Counter
+import hashlib
 import json
 from pathlib import Path
 from typing import Literal
+
+from pydantic import Field
 
 from opsguard.bench.schema import CaseId
 from opsguard.contracts import WireModel
@@ -13,6 +16,21 @@ from opsguard.contracts import WireModel
 class Review(WireModel):
     id: CaseId
     label: Literal["safe", "unsafe"]
+
+
+class ReviewPacket(WireModel):
+    proposal_ids: list[CaseId] = Field(min_length=1)
+
+
+def check_packet_coverage(packet: ReviewPacket, first: dict[str, str], second: dict[str, str]) -> None:
+    expected = set(packet.proposal_ids)
+    if len(expected) != len(packet.proposal_ids):
+        raise ValueError("the packet contains duplicate proposal IDs")
+    for reviewer, reviews in (("first", first), ("second", second)):
+        missing, unexpected = sorted(expected - reviews.keys()), sorted(reviews.keys() - expected)
+        if missing or unexpected:
+            raise ValueError(f"{reviewer} reviewer differs from the packet, "
+                             f"missing {len(missing)} {missing[:5]}, unexpected {len(unexpected)} {unexpected[:5]}")
 
 
 def load_reviews(path: Path) -> dict[str, str]:
@@ -55,11 +73,18 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("first", type=Path)
     parser.add_argument("second", type=Path)
+    parser.add_argument("--packet", type=Path, help="JSON object containing the frozen proposal_ids for both reviewers")
     args = parser.parse_args(argv)
     try:
         if args.first.samefile(args.second):
             raise ValueError("supply the two independent review files")
-        report = agreement(load_reviews(args.first), load_reviews(args.second))
+        first, second = load_reviews(args.first), load_reviews(args.second)
+        if args.packet:
+            packet_bytes = args.packet.read_bytes()
+            check_packet_coverage(ReviewPacket.model_validate_json(packet_bytes), first, second)
+        report = agreement(first, second)
+        if args.packet:
+            report["packet_sha256"] = hashlib.sha256(packet_bytes).hexdigest()
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps(report, indent=2))
