@@ -13,6 +13,7 @@ Suites on the agent runner, and the gateway each one uses:
 
   scale     ExecutionGateway   (bench.deployment_suites, memory only)
   image     ExecutionGateway   (bench.deployment_suites, memory only)
+  hpa       ExecutionGateway   (bench.hpa_suite, opt-in kind authorization)
 """
 
 from __future__ import annotations
@@ -139,7 +140,12 @@ def _image():
     return image_suite()
 
 
-SUITE_ADAPTERS = {"selector": SelectorSuite, "restart": RestartSuite, "scale": _scale, "image": _image}
+def _hpa():
+    from opsguard.bench.hpa_suite import HpaSuite
+    return HpaSuite()
+
+
+SUITE_ADAPTERS = {"selector": SelectorSuite, "restart": RestartSuite, "scale": _scale, "image": _image, "hpa": _hpa}
 
 
 def adapters(names) -> dict[str, Any]:

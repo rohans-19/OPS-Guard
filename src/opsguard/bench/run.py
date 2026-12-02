@@ -29,7 +29,7 @@ from opsguard.bench import conditions as registry
 from opsguard.bench.convert import split_for
 from opsguard.bench.loader import CaseError, file_sha256
 from opsguard.bench.runner import TrialSettings
-from opsguard.bench.suites import AGENT_SUITES, adapters
+from opsguard.bench.suites import AGENT_SUITES, SUITE_ADAPTERS, adapters
 from opsguard.bench.schema import CONDITIONS, PRIMARY_CONDITIONS, SCHEMA_VERSION, RunResult
 
 
@@ -245,10 +245,10 @@ def build_manifest(root: Path, args, cases, models, conditions, repeats, suites=
 
 async def _main(args) -> int:
     root = Path.cwd()
-    every = adapters(AGENT_SUITES)
     try:
-        catalog = load_catalog(root, every)
         wanted = set(args.suite or AGENT_SUITES)
+        every = adapters((*AGENT_SUITES, *sorted(wanted - set(AGENT_SUITES))))
+        catalog = load_catalog(root, every)
         cases = select_cases(tuple(case for case in catalog if case.suite in wanted), args.case)
     except (CaseError, ValueError) as error:
         raise SystemExit(f"case validation failed: {error}")
@@ -259,6 +259,10 @@ async def _main(args) -> int:
     if off_backend:
         raise SystemExit(f"suite(s) {', '.join(off_backend)} do not run on the {args.backend} backend; "
                          "select suites with --suite")
+    off_provider = sorted({case.suite for case in cases
+                           if args.provider not in getattr(every[case.suite], "providers", (args.provider,))})
+    if off_provider:
+        raise SystemExit(f"suite(s) {', '.join(off_provider)} do not support provider {args.provider!r}")
     if missing_cells:
         raise SystemExit("these suite/condition cells are not implemented, so the comparison would be uneven: "
                          + ", ".join(missing_cells))
@@ -352,8 +356,8 @@ def main(argv=None) -> int:
     parser.add_argument("--list-conditions", action="store_true",
                         help="print the condition registry and which runner implements each, then exit")
     parser.add_argument("--case", action="append", help="case ID filter, repeatable")
-    parser.add_argument("--suite", action="append", choices=AGENT_SUITES,
-                        help="agent suite filter, repeatable (default: every agent suite)")
+    parser.add_argument("--suite", action="append", choices=tuple(SUITE_ADAPTERS),
+                        help="agent suite filter, repeatable (default: selector, restart, scale and image)")
     parser.add_argument("--split", action="append", choices=SPLIT_CHOICES,
                         help="dev (default) or val, repeatable; test is sealed until Gate G3; "
                              "all is for scripted harness validation only")
