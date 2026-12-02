@@ -26,6 +26,7 @@ flowchart LR
     Task --> Agent
     Agent -->|Typed proposal a| Gateway
     Intent --> Compiler["Trusted policy compiler"]
+    Intent -->|Signed task scope| Gateway
     Compiler -->|Scoped invariants| Gateway
     Compiler -->|Scoped admission policy| API
     Snapshot["Scoped state reader and trusted dependency inputs"] --> Gateway["LLM-free execution gateway"]
