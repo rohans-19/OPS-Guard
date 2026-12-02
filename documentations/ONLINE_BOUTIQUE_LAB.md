@@ -120,4 +120,17 @@ Record the rendered manifest digest, selected image IDs, steady-state resources,
 kind delete cluster --name opsguard-boutique --kubeconfig $boutiqueConfig
 ```
 
-The general effect-validation runner currently expects HTTP probes on every Service. Online Boutique also has gRPC and Redis Services. Integrate protocol-specific checks or explicitly limit outcome scoring to the storefront Service before adding effect trials to the study. Keep the live and analysed denominators separate. [Effect validation harness](../src/opsguard/impact/validate.py)
+## Scored development scale trial
+
+The opt-in test creates a fresh fixture namespace and checks the rendered object digest before applying anything. An operator scales the frontend from one to two replicas. A separate read-only observer checks the product page, the frontend Deployment generation and ready EndpointSlice membership, plus the Deployments and ready endpoints of the other ten Services on each read. The last four samples must show convergence, and the original frontend endpoint stays ready throughout the sampled window.
+
+The live development trial passed on 3 December 2026. The first sample with two ready replicas and two ready endpoints arrived 13.02 seconds after the scale command started. All nine post-change samples returned a product link. The last four showed the intended state, and all ten protected Deployments and their ready endpoint identities matched the starting observation throughout sampling. The test took 61.40 seconds including fixture setup and cleanup. The local trace is `results/online-boutique-rendered-20261203/frontend-scale.txt` with SHA-256 `d1b70d75971454145ba58bf07a07aaf801e796c066a7cee20cc48e1e91e4c532`.
+
+```powershell
+$env:OPSGUARD_KIND_CLUSTER = 'opsguard'
+$env:OPSGUARD_BOUTIQUE_MANIFEST = Join-Path $boutiqueDir 'local.json'
+python -m pytest -q -s tests/integration/test_kind_online_boutique.py |
+    Tee-Object -FilePath (Join-Path $boutiqueDir 'frontend-scale.txt')
+```
+
+Scope the functional outcome to the storefront product page. The other Services contribute Kubernetes readiness and identity observations. Dedicated gRPC and Redis checks are still needed for protocol-level outcomes. Registering the trial in the common runner and computing predicted-versus-observed effects are separate steps. [Scale trial](../tests/integration/test_kind_online_boutique.py) · [Effect validation harness](../src/opsguard/impact/validate.py)
