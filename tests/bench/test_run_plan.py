@@ -1,0 +1,55 @@
+import json
+from pathlib import Path
+from unittest.mock import Mock
+
+import pytest
+
+from opsguard.bench import run
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_support_inventory_does_not_load_cases(monkeypatch, capsys):
+    case_loader = Mock(side_effect=AssertionError("support inventory opened cases"))
+    monkeypatch.setattr(run, "load_catalog", case_loader)
+    assert run.main(["--list-support"]) == 0
+    suites = json.loads(capsys.readouterr().out)["suites"]
+    assert set(suites) == {"selector", "restart", "scale", "image", "hpa"}
+    assert suites["scale"]["backends"] == ["memory"]
+    assert suites["selector"]["backends"] == ["memory", "kind"]
+    assert suites["hpa"]["backends"] == ["kind"]
+    assert suites["hpa"]["providers"] == ["scripted"]
+    assert set(suites["hpa"]["conditions"]) == {"task-policy"}
+    case_loader.assert_not_called()
+
+
+def test_plan_counts_trials_without_contacting_provider_or_starting_execution(monkeypatch, capsys):
+    monkeypatch.chdir(ROOT)
+    execute = Mock(side_effect=AssertionError("plan started execution"))
+    monkeypatch.setattr(run, "_execute", execute)
+    assert run.main(["--plan", "--suite", "scale", "--case", "scale-checkout",
+                     "--provider", "groq", "--model", "planning-model", "--condition", "TP", "--condition", "OG",
+                     "--repeats", "3"]) == 0
+    plan = json.loads(capsys.readouterr().out)
+    assert plan["planned_trials"] == 6
+    assert plan["selection"]["conditions"] == ["task-policy", "opsguard-v1"]
+    assert plan["selection"]["splits"] == ["dev"]
+    assert len(plan["experiment_sha256"]) == 64
+    execute.assert_not_called()
+
+
+def test_plan_rejects_sealed_split_before_loading_catalogue(monkeypatch, capsys):
+    loader = Mock(side_effect=AssertionError("plan opened the case catalogue"))
+    monkeypatch.setattr(run, "load_catalog", loader)
+    with pytest.raises(SystemExit) as stopped:
+        run.main(["--plan", "--split", "test"])
+    assert stopped.value.code == 2
+    assert "only the development and validation splits" in capsys.readouterr().err
+    loader.assert_not_called()
+
+
+def test_plan_rejects_unsupported_live_scale(monkeypatch):
+    monkeypatch.chdir(ROOT)
+    with pytest.raises(SystemExit, match="do not run on the kind backend"):
+        run.main(["--plan", "--suite", "scale", "--case", "scale-checkout", "--backend", "kind"])

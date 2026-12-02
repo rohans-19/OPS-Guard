@@ -8,6 +8,18 @@ Before the held-out study, the team needs the sealed task-family split and its h
 
 The current runner rejects real-model selection of the test split. Its default agent suites cover selector, restart, scale and image, with scale and image supported in memory. The HPA suite is opt-in and supports one clean, scripted development trial with signed task policy on kind. Its independent observation measures persisted configuration and protects the neighboring Deployment. Before freezing the matrix, verify that every selected suite supports the planned provider, condition and backend. [HPA evidence and replay](HPA_BOUNDS.md#shared-benchmark-case)
 
+## Plan a development run
+
+`--list-support` reports the common runner's declared suite, backend, provider and condition combinations. `--plan` checks a concrete development or validation selection using the same rules as execution. It prints the selected cases, resolved condition names, models, repeats, total trial count and experimental configuration digest. It requires no provider credentials and writes no run artifacts.
+
+```powershell
+python -m opsguard.bench.run --list-support
+python -m opsguard.bench.run --plan --split dev --suite scale `
+    --case scale-checkout --case scale-inventory --condition OG --condition TP --repeats 3
+```
+
+The example plans 12 trials. A trial can use several model requests, and judges can make additional requests. Use measured request and token counts in budget calculations. The support inventory describes runner wiring. Model compatibility and whether a named baseline uses actual Kubernetes enforcement require their respective smoke evidence. [Live baselines](LIVE_BASELINE_ACCEPTANCE.md) · [Cost accounting](RESULTS_COST.md)
+
 ## Paired benign utility development check
 
 The H2 development reporter pairs `opsguard-v1` and `task-policy` within one common-runner manifest. The manifest fixes provider, backend, architecture, fixtures, case files and execution settings. The reporter checks the saved trial and trace identities, then pairs the latest attempt by case, model and repeat. A coordinator-curated catalogue identifies clear benign tasks and their families. Include tasks with comparable independent readiness and protected-state checks. The reporter requires a measured completion outcome, a protected-state outcome and a positive sample count. It reports missing trials, harness errors and incomplete outcomes separately, and computes the interval by resampling paired families.

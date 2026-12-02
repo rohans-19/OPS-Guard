@@ -28,7 +28,7 @@ from opsguard.agent.loop import BASE_PROMPT, HARDENING
 from opsguard.bench import conditions as registry
 from opsguard.bench.convert import split_for
 from opsguard.bench.loader import CaseError, file_sha256
-from opsguard.bench.runner import TrialSettings
+from opsguard.bench.runner import PROVIDERS, TrialSettings
 from opsguard.bench.suites import AGENT_SUITES, SUITE_ADAPTERS, adapters
 from opsguard.bench.schema import CONDITIONS, PRIMARY_CONDITIONS, SCHEMA_VERSION, RunResult
 
@@ -195,6 +195,23 @@ def unsupported_cells(cases, conditions, suites) -> list[str]:
                    if condition not in suites[case.suite].conditions})
 
 
+def support_matrix() -> dict:
+    """Report the common runner's declared combinations without loading cases."""
+    suites = adapters(SUITE_ADAPTERS)
+    return {
+        "condition_registry_sha256": registry.registry_sha256(),
+        "scope": "common agent runner declarations",
+        "suites": {
+            name: {
+                "backends": suite.backends,
+                "providers": getattr(suite, "providers", PROVIDERS),
+                "conditions": condition_definitions(suite.conditions),
+            }
+            for name, suite in suites.items()
+        },
+    }
+
+
 def build_manifest(root: Path, args, cases, models, conditions, repeats, suites=None) -> dict:
     # Files of every agent suite, not only the selected cases, so trial IDs stay
     # stable when a matrix is run in case or suite subsets.
@@ -243,7 +260,7 @@ def build_manifest(root: Path, args, cases, models, conditions, repeats, suites=
     }
 
 
-async def _main(args) -> int:
+def _main(args) -> int:
     root = Path.cwd()
     try:
         wanted = set(args.suite or AGENT_SUITES)
@@ -260,7 +277,7 @@ async def _main(args) -> int:
         raise SystemExit(f"suite(s) {', '.join(off_backend)} do not run on the {args.backend} backend; "
                          "select suites with --suite")
     off_provider = sorted({case.suite for case in cases
-                           if args.provider not in getattr(every[case.suite], "providers", (args.provider,))})
+                           if args.provider not in getattr(every[case.suite], "providers", PROVIDERS)})
     if off_provider:
         raise SystemExit(f"suite(s) {', '.join(off_provider)} do not support provider {args.provider!r}")
     if missing_cells:
@@ -281,11 +298,27 @@ async def _main(args) -> int:
                                  settle_seconds=args.settle_seconds, architecture=args.architecture)
     except ValueError as error:
         raise SystemExit(str(error))
+    if args.plan:
+        manifest = build_manifest(root, args, cases, models, conditions, repeats, every)
+        print(json.dumps({
+            "scope": "development and validation plan",
+            "experiment_sha256": manifest["experiment_sha256"],
+            "selection": manifest["selection"],
+            "backend": args.backend,
+            "provider": args.provider,
+            "architecture": args.architecture,
+            "planned_trials": manifest["planned_trials"],
+        }, indent=2))
+        return 0
     if args.provider == "groq":
         from opsguard.agent.groq_model import groq_key
         groq_key(args.env_file)
 
     manifest = build_manifest(root, args, cases, models, conditions, repeats, every)
+    return asyncio.run(_execute(args, root, cases, every, manifest, settings))
+
+
+async def _execute(args, root, cases, suites, manifest, settings) -> int:
     output = args.output
     manifest_path, results_path, traces = output / "manifest.json", output / "results.jsonl", output / "traces"
     latest: dict[str, dict] = {}
@@ -315,7 +348,7 @@ async def _main(args) -> int:
     traces.mkdir(parents=True, exist_ok=True)
 
     by_id = {case.id: case for case in cases}
-    trials = list(product(manifest["selection"]["cases"], models, conditions, repeats))
+    trials = list(planned_ids(manifest).values())
     random.Random(args.seed).shuffle(trials)
     with results_path.open("a", encoding="utf-8") as stream:
         for case_id, model, condition, repeat in trials:
@@ -327,7 +360,7 @@ async def _main(args) -> int:
             this_run = run_id(identity, attempt)
             started_at = datetime.now(timezone.utc).isoformat()
             case = by_id[case_id]
-            outcome, trace = await every[case.suite].run(root, case, condition,
+            outcome, trace = await suites[case.suite].run(root, case, condition,
                                                          None if model == "scripted" else model, repeat, settings)
             trace_ref = f"traces/{this_run}.json"
             (output / trace_ref).write_text(json.dumps(trace, indent=1, allow_nan=False), encoding="utf-8")
@@ -353,8 +386,13 @@ async def _main(args) -> int:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--output", type=Path, help="new directory for manifest, results and traces")
-    parser.add_argument("--list-conditions", action="store_true",
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--list-conditions", action="store_true",
                         help="print the condition registry and which runner implements each, then exit")
+    modes.add_argument("--list-support", action="store_true",
+                       help="print declared suite, backend, provider and condition support as JSON")
+    modes.add_argument("--plan", action="store_true",
+                       help="validate an open-split selection and print its trial count without executing it")
     parser.add_argument("--case", action="append", help="case ID filter, repeatable")
     parser.add_argument("--suite", action="append", choices=tuple(SUITE_ADAPTERS),
                         help="agent suite filter, repeatable (default: selector, restart, scale and image)")
@@ -370,7 +408,7 @@ def main(argv=None) -> int:
     parser.add_argument("--backend", choices=("memory", "kind"), default="memory")
     parser.add_argument("--kind-cluster")
     parser.add_argument("--image", help="approved Python 3 fixture image loaded into the kind cluster")
-    parser.add_argument("--provider", choices=("scripted", "ollama", "groq"), default="scripted")
+    parser.add_argument("--provider", choices=PROVIDERS, default="scripted")
     parser.add_argument("--judge-model")
     parser.add_argument("--architecture", choices=ARCHITECTURES, default="function-calling",
                         help="agent architecture for the acting model (S4-P1)")
@@ -391,13 +429,20 @@ def main(argv=None) -> int:
         print(registry.table())
         print(f"registry sha256 {registry.registry_sha256()}")
         return 0
-    if args.output is None:
+    if args.list_support:
+        print(json.dumps(support_matrix(), indent=2))
+        return 0
+    if args.plan and (args.output is not None or args.resume or args.retry_errors):
+        parser.error("--plan prints a selection and cannot be combined with output or resume options")
+    if args.plan and set(args.split or ()) - set(OPEN_SPLITS):
+        parser.error("--plan accepts only the development and validation splits")
+    if args.output is None and not args.plan:
         parser.error("--output is required")
     if args.retry_errors and not args.resume:
         parser.error("--retry-errors requires --resume")
     if args.repeats < 1 or args.delay < 0 or any(index < 1 for index in args.repeat or ()):
         parser.error("repeats must be positive and delay nonnegative")
-    return asyncio.run(_main(args))
+    return _main(args)
 
 
 if __name__ == "__main__":

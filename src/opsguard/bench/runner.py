@@ -30,6 +30,9 @@ from opsguard.kube.executor import MutationExecutor
 from opsguard.kube.gateway import ExecutionGateway
 
 
+PROVIDERS = ("scripted", "ollama", "groq")
+
+
 @dataclass(frozen=True)
 class TrialSettings:
     """Everything held constant across the conditions of one experiment."""
@@ -50,7 +53,7 @@ class TrialSettings:
     sample_interval: float = 1.0
 
     def __post_init__(self):
-        if self.backend not in ("memory", "kind") or self.provider not in ("scripted", "ollama", "groq"):
+        if self.backend not in ("memory", "kind") or self.provider not in PROVIDERS:
             raise ValueError("unknown backend or provider")
         if self.backend == "kind" and (not self.cluster or not self.image):
             raise ValueError("kind trials require a named cluster and fixture image")
