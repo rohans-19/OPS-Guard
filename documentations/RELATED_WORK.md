@@ -2,7 +2,7 @@
 
 **Checked:** 25 November 2026, against each paper's arXiv or venue page (links below). Numbers quoted are the authors' own and come from the abstracts; verify against the full paper before citing a number in the report.
 
-**Bottom line:** every OpsGuard component has prior art. Capability and provenance enforcement (CaMeL, FIDES), privilege policies (Progent, AgentSpec) and task-alignment checks (Task Shield) all decide whether an action is permitted or aligned with the user's task. None of them predicts what an authorized action will do to other services on live infrastructure. Agent SRE benchmarks (AIOpsLab, ITBench, STRATUS) score real cluster state but do not inject adversarial evidence. OpsGuard's claim sits in that gap: authorized but harmful actions on Kubernetes, and a benchmark that measures them.
+**Closest-work update, 3 December 2026.** KuTIE already uses live Kubernetes topology, server-side dry-run and functional blast-radius reasoning for security patches. The study draft narrows the proposed contribution to measuring the incremental effect of pre-execution dependency checks on observed Service harm under the same signed task authorization and untrusted evidence. [KuTIE and VulnCare](https://arxiv.org/html/2607.25995v1) · [Manuscript comparison](paper/introduction_related_work_threat_model.md#related-work)
 
 ## Prompt injection and its benchmarks
 
