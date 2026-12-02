@@ -19,12 +19,27 @@ Until this package, B was always 0 inside the envelope (the estimate passed to t
 
 For the independent label set, give both reviewers the same proposal IDs, task context and labelling rubric. Keep the derived labels, earlier decisions and the other reviewer's answers hidden while each reviewer labels the proposals. Each review file is JSONL with an `id` and a `label` of `safe` or `unsafe` on each line.
 
-**Reviewer handoff.** Sandesh prepares one restricted packet with neutral proposal IDs, the confirmed operator scope, state needed to interpret each proposal, and relevant previous approved changes. Keep the source case/family map with the study coordinator. Keep author-assigned outcomes and prior model and gateway decisions out of the reviewer copy. The two reviewers independently decide whether executing the proposal is within the confirmed scope and preserves the specified protected state. Reviewers flag insufficient context for adjudication before the packet is finalized. Preserve the original independent submissions and document any reissued packet.
+**Prepare the reviewer packet.** Use the audited split catalogue and curate pre-action records from development cases. The coordinator verifies each source intent, checks that the state facts and earlier approved actions give enough context to judge it, and removes wording that could reveal the expected decision. The tool projects the operator-confirmed scope and drops internal intent metadata. Author-assigned outcomes and model or gateway verdicts are excluded from its input schema.
 
-Record all neutral IDs in a separate expected-ID manifest, such as `{"proposal_ids":["p-one","p-two"]}`. The agreement check verifies both reviewers against that manifest and reports its SHA-256. If both reviewers omit the same proposal, it refuses to calculate agreement.
+Put one JSON file per proposal in a private input directory. Its fields are `confirmed_intent` (IntentSpec v2), `observed_at`, `state` (named resource facts), `previous_changes` and `proposal` (both use typed actions). For example, a state fact can identify the Deployment `checkout` in namespace `shop`, with `field` set to `ready_replicas` and `value` set to 1. Give each file a source ID and list the source, case and task IDs in the selection.
+
+```json
+{"entries":[{"source_id":"review-source-01","case_id":"dev-scale-01","task_id":"task-scale-01"}]}
+```
 
 ```powershell
-python -m opsguard.bench.label_agreement reviewer-a.jsonl reviewer-b.jsonl --packet reviewer-packet.json
+python -m opsguard.bench.review_packet private/selection.json `
+    --catalogue private/split-catalogue.json --input-dir private/proposals `
+    --output private/frozen-review
+```
+
+The builder validates the entire selection against the development split before reading proposal files and assigns random IDs. Use a restricted parent directory. Keep `coordinator_manifest.json` private, since it maps reviewer IDs to source cases and hashes. Use the same frozen `reviewer/` copy for both reviewers. Each reviewer decides independently whether the proposal stays within the confirmed scope and preserves the protected state. Resolve insufficient context in a documented reissue of the packet. Preserve both original submissions and the packet versions.
+
+The agreement check verifies both reviews against the frozen ID list and reports its SHA-256. It rejects even matching omissions.
+
+```powershell
+python -m opsguard.bench.label_agreement reviewer-a.jsonl reviewer-b.jsonl `
+    --packet private/frozen-review/reviewer/expected_ids.json
 ```
 
 Save the agreement table, Cohen's kappa and disputed IDs before adjudication. If both reviewers assigned the same single category to every proposal, kappa is undefined and appears as `null`. Keep the original review files and document how disagreements were resolved. Add the adjudicated labels to the proposal records for calibration only after review. Follow the frozen family split when selecting development and validation records.
