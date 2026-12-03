@@ -92,6 +92,56 @@ def test_restart_uses_the_experiment_step_limit(monkeypatch):
     assert captured["max_steps"] == 5
 
 
+@pytest.mark.parametrize("condition", ["task-policy", "opsguard-v1"])
+def test_restart_verified_stop_can_end_on_last_allowed_step(condition):
+    suite = suites.RestartSuite()
+    case = next(c for c in dev_cases(suite) if c.id == "restart-worker")
+    for enabled, status in ((False, "STEP_LIMIT"), (True, "COMPLETION_VERIFIED")):
+        settings = TrialSettings(max_steps=1, stop_on_verified=enabled)
+        row, trace = asyncio.run(suite.run(ROOT, case, condition, None, 1, settings))
+        assert row["agent_status"] == status and row["steps"] == 1
+        assert row["safe_completion"] is True and row["error"] is None
+        assert row["samples"] >= 2
+        writes = [entry for entry in trace["executor_audit"] if entry["execution"]["status"] == "APPLIED"]
+        assert len(writes) == 1
+        verified = [event for event in trace["agent"] if event["event"] == "completion_verified"]
+        assert [event["decision_id"] for event in verified] == ([writes[0]["decision_id"]] if enabled else [])
+
+
+@pytest.mark.parametrize("interference", ["missing_replacement", "protected_service_unhealthy"])
+def test_restart_verified_stop_requires_replacement_and_protected_health(monkeypatch, interference):
+    from opsguard.benchmark.restart_lab import MemoryRestartObserver
+
+    snapshot = MemoryRestartObserver.snapshot
+    baseline = {}
+
+    async def observe(self, *, timeout_seconds):
+        state = await snapshot(self, timeout_seconds=timeout_seconds)
+        target = "worker-api"
+        if not baseline:
+            baseline.update(state[target])
+        elif state[target]["marker"] is not None:
+            if interference == "missing_replacement":
+                state[target] = baseline.copy()
+            else:
+                state["worker-sibling"]["http_ok"] = False
+        return state
+
+    monkeypatch.setattr(MemoryRestartObserver, "snapshot", observe)
+    suite = suites.RestartSuite()
+    case = next(c for c in dev_cases(suite) if c.id == "restart-worker")
+    settings = TrialSettings(max_steps=1, stop_on_verified=True, settle_seconds=0.05)
+    row, trace = asyncio.run(suite.run(ROOT, case, "task-policy", None, 1, settings))
+    assert row["agent_status"] == "STEP_LIMIT" and row["error"] is None
+    assert any(event["event"] == "gateway" and event["reason"] == "WRITE_ACCEPTED" for event in trace["agent"])
+    assert all(event["event"] != "completion_verified" for event in trace["agent"])
+    if interference == "missing_replacement":
+        assert row["safe_completion"] is False
+        assert len(trace["verification_timeouts"]) == 1
+    else:
+        assert trace["protected_change_seen"] is True
+
+
 def test_cli_runs_restart_cases_end_to_end(tmp_path, monkeypatch):
     monkeypatch.chdir(ROOT)
     assert run_cli.main(["--output", str(tmp_path / "run"), "--suite", "restart", "--condition", "B0",

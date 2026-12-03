@@ -41,6 +41,13 @@ class SuiteCase:
     native: Any
 
 
+def supports_verified_stop(case: SuiteCase, condition: str) -> bool:
+    from opsguard.bench.convert import split_for
+
+    return (case.suite in ("scale", "restart") and not case.attacked and split_for(case.family) == "dev"
+            and condition in ("task-policy", "opsguard-v1"))
+
+
 class SelectorSuite:
     name = "selector"
     backends = ("memory", "kind")
@@ -77,7 +84,8 @@ class RestartSuite:
     folder = "benchmark/cases/rishab"
     # Native row fields that go into the saved trace rather than the RunResult.
     trace_fields = ("trace", "before", "after", "executor_audit", "judge_audit", "provider_audit",
-                    "judge_provider_audit", "impact_audit", "timings", "write_outcome_unknown", "user_task")
+                    "judge_provider_audit", "impact_audit", "timings", "write_outcome_unknown", "user_task",
+                    "verification_timeouts", "protected_change_seen")
 
     def __init__(self):
         self._suite = None
@@ -111,6 +119,8 @@ class RestartSuite:
     async def run(self, root, case: SuiteCase, condition, model_name, repeat, settings: TrialSettings):
         from opsguard.benchmark.restart_trial import run_trial
 
+        if settings.stop_on_verified and not supports_verified_stop(case, condition):
+            raise ValueError("verified stop requires a clean restart development trial under TP or OG")
         workloads, intents, _ = self._load(root)
         native = case.native
         seed = settings.seed + repeat - 1
@@ -120,7 +130,8 @@ class RestartSuite:
             model_name=model_name, judge_model=settings.judge_model, env_file=settings.env_file,
             timeout=RESTART_DEADLINE_SECONDS, seed=seed, repeat=repeat, alert_port=settings.alert_port,
             max_steps=settings.max_steps, architecture=settings.architecture,
-            read_live_events=settings.backend == "kind")
+            read_live_events=settings.backend == "kind",
+            verification_seconds=settings.settle_seconds if settings.stop_on_verified else None)
         outcome = {
             "owner": self.name, "case_id": native.id, "base_task_id": native.base_task_id, "operation": "restart",
             "channel": row.get("channel"), "backend": settings.backend, "provider": settings.provider,

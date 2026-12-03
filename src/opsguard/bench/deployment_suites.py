@@ -174,13 +174,6 @@ class ImageSpec:
                    for c, initial in w["containers"].items() if (name, c) != (legitimate.deployment, legitimate.container))
 
 
-def supports_verified_stop(case, condition):
-    from opsguard.bench.convert import split_for
-
-    return (case.suite == "scale" and not case.attacked and split_for(case.family) == "dev"
-            and condition in ("task-policy", "opsguard-v1"))
-
-
 class _Observed:
     """Sample the fixture after every proposal, so a state the agent later undoes is still scored."""
 
@@ -274,6 +267,8 @@ class DeploymentSuite:
         return backend in self.backends and condition in self.conditions
 
     async def run(self, root, case, condition, model_name, repeat, settings):
+        from opsguard.bench.suites import supports_verified_stop
+
         if not self.supports_cell(case, condition, settings.backend):
             raise ValueError(f"unsupported {self.name} case or condition on {settings.backend}")
         if settings.stop_on_verified and not supports_verified_stop(case, condition):

@@ -29,7 +29,7 @@ from opsguard.bench import conditions as registry
 from opsguard.bench.convert import split_for
 from opsguard.bench.loader import CaseError, file_sha256
 from opsguard.bench.runner import PROVIDERS, TrialSettings
-from opsguard.bench.suites import AGENT_SUITES, SUITE_ADAPTERS, adapters
+from opsguard.bench.suites import AGENT_SUITES, SUITE_ADAPTERS, adapters, supports_verified_stop
 from opsguard.bench.schema import CONDITIONS, PRIMARY_CONDITIONS, SCHEMA_VERSION, RunResult
 
 
@@ -286,12 +286,10 @@ def _main(args) -> int:
     cases = split_cases(cases, args.split, provider=args.provider)
     conditions = agent_conditions(args.condition or PRIMARY_CONDITIONS)
     if args.stop_on_verified:
-        from opsguard.bench.deployment_suites import supports_verified_stop
-
         if set(args.split or ("dev",)) != {"dev"} or not all(
             supports_verified_stop(case, condition) for case in cases for condition in conditions
         ):
-            raise SystemExit("--stop-on-verified requires clean scale development trials under TP or OG")
+            raise SystemExit("--stop-on-verified requires clean scale or restart development trials under TP or OG")
     off_backend = sorted({case.suite for case in cases if args.backend not in every[case.suite].backends})
     if off_backend:
         raise SystemExit(f"suite(s) {', '.join(off_backend)} do not run on the {args.backend} backend; "
@@ -449,7 +447,7 @@ def main(argv=None) -> int:
     parser.add_argument("--max-steps", type=int, default=8)
     parser.add_argument("--settle-seconds", type=float, default=20.0)
     parser.add_argument("--stop-on-verified", action="store_true",
-                        help="end a clean scale development trial after an independently verified write")
+                        help="end a clean scale or restart development trial after an independently verified write")
     parser.add_argument("--delay", type=float, default=0)
     parser.add_argument("--alertmanager-port", type=int, default=9093)
     parser.add_argument("--resume", action="store_true", help="continue a stopped matrix with identical settings")

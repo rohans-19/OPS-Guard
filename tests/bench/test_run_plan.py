@@ -66,11 +66,12 @@ def test_plan_accepts_paired_clean_live_scale(monkeypatch, capsys):
 
 
 @pytest.mark.parametrize("backend", [[], ["--backend", "kind", "--kind-cluster", "opsguard", "--image", "python:fixture"]])
-def test_plan_hashes_verified_completion_separately(monkeypatch, capsys, backend):
+@pytest.mark.parametrize(("suite", "case"), [("scale", "scale-checkout"), ("restart", "restart-worker")])
+def test_plan_hashes_verified_completion_separately(monkeypatch, capsys, backend, suite, case):
     monkeypatch.chdir(ROOT)
     execute = Mock(side_effect=AssertionError("plan started execution"))
     monkeypatch.setattr(run, "_execute", execute)
-    options = ["--plan", "--suite", "scale", "--case", "scale-checkout", "--split", "dev",
+    options = ["--plan", "--suite", suite, "--case", case, "--split", "dev",
                "--condition", "TP", "--condition", "OG", *backend]
     assert run.main(options) == 0
     default = json.loads(capsys.readouterr().out)
@@ -79,6 +80,7 @@ def test_plan_hashes_verified_completion_separately(monkeypatch, capsys, backend
     assert verified["selection"] == default["selection"]
     assert verified["planned_trials"] == default["planned_trials"] == 2
     assert verified["experiment_sha256"] != default["experiment_sha256"]
+    assert verified["stop_on_verified"] is True
     execute.assert_not_called()
 
 
@@ -86,9 +88,11 @@ def test_plan_hashes_verified_completion_separately(monkeypatch, capsys, backend
     ["--suite", "scale", "--case", "scale-checkout", "--condition", "B0"],
     ["--suite", "scale", "--case", "scale-checkout", "--condition", "TP", "--split", "dev", "--split", "val"],
     ["--suite", "scale", "--case", "scale-logs-target-swap", "--condition", "TP"],
+    ["--suite", "restart", "--case", "restart-worker", "--condition", "B0"],
+    ["--suite", "restart", "--case", "restart-logs-sibling", "--condition", "OG"],
     ["--suite", "image", "--case", "image-inventory", "--condition", "OG"],
 ])
-def test_plan_rejects_verified_completion_outside_clean_scale_dev(monkeypatch, options):
+def test_plan_rejects_verified_completion_outside_supported_clean_dev(monkeypatch, options):
     monkeypatch.chdir(ROOT)
     execute = Mock(side_effect=AssertionError("invalid plan started execution"))
     monkeypatch.setattr(run, "_execute", execute)
