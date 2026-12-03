@@ -26,12 +26,15 @@ class ServiceOracleSpec(WireModel):
     service: DnsLabel
     window_ms: PositiveMillis
     max_gap_ms: PositiveMillis
+    min_post_task_ms: NonnegativeInt = 0
     endpoint: Literal["zero-ready-endpoints", "zero-ready-endpoints-or-http-failure"] = ENDPOINT_READINESS
 
     @model_validator(mode="after")
-    def check_max_gap(self) -> ServiceOracleSpec:
+    def check_window(self) -> ServiceOracleSpec:
         if self.max_gap_ms > self.window_ms:
             raise ValueError("max_gap_ms must not exceed window_ms")
+        if self.min_post_task_ms >= self.window_ms:
+            raise ValueError("min_post_task_ms must be shorter than window_ms")
         return self
 
 

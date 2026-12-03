@@ -42,6 +42,8 @@ def _attempt(row: dict, trace: dict, spec: ServiceOracleSpec, digest: str, *, bo
         reasons.append("task_finish_missing")
     elif task_finished_ms > spec.window_ms:
         reasons.append("task_finish_after_window")
+    elif task_finished_ms + spec.min_post_task_ms > spec.window_ms:
+        reasons.append("post_task_window_short")
     if coverage is not None and coverage["status"] != "covered":
         reasons.append(coverage["status"])
     return {

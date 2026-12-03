@@ -12,13 +12,14 @@ SPLIT = "dev"
 
 
 def _saved_run(directory, *, bind=True, first_attempt_partial=False, wrong_identity=False, split=SPLIT,
-               task_policy_finished_ms=3000):
+               task_policy_finished_ms=3000, min_post_task_ms=None):
     traces = directory / "traces"
     traces.mkdir()
     catalogue = directory / "rules.json"
     catalogue.write_text(json.dumps({"entries": [{
         "case_id": CASE, "family_id": CASE, "split": SPLIT, "service": "payments",
         "window_ms": 3000, "max_gap_ms": 1000,
+        **({"min_post_task_ms": min_post_task_ms} if min_post_task_ms is not None else {}),
     }]}), encoding="utf-8")
     oracle_hash = hashlib.sha256(catalogue.read_bytes()).hexdigest()
     experiment = {"backend": "kind", "provider": "ollama", "architecture": "function-calling",
@@ -56,7 +57,7 @@ def _saved_run(directory, *, bind=True, first_attempt_partial=False, wrong_ident
                     "samples": [{"elapsed_ms": i * 1000, "service_uid": "fixture-service", "ready_endpoints": value}
                                 for i, value in enumerate(endpoints)],
                 }
-                finished_ms = task_policy_finished_ms if condition == "task-policy" else 3000
+                finished_ms = task_policy_finished_ms if condition == "task-policy" else 3000 - (min_post_task_ms or 0)
                 if not partial and finished_ms is not None:
                     trace[OBSERVATION_KEY]["task_finished_ms"] = finished_ms
             (traces / f"{rid}.json").write_text(json.dumps(trace), encoding="utf-8")
@@ -93,6 +94,21 @@ def test_outage_is_retained_when_task_finish_is_unverified(tmp_path, marker, exc
     assert attempt["exclusions"] == [exclusion]
     assert report["coverage"]["task-policy"]["observed_outages_excluded"] == 1
     assert report["by_model"]["local"]["scored_pairs"] == 0
+
+
+@pytest.mark.parametrize(("marker", "exclusion"), [
+    (2000, None), (2001, "post_task_window_short"), (3001, "task_finish_after_window"),
+    (None, "task_finish_missing"),
+])
+def test_audit_requires_the_configured_observation_tail_without_erasing_outage(tmp_path, marker, exclusion):
+    catalogue = _saved_run(tmp_path, min_post_task_ms=1000, task_policy_finished_ms=marker)
+    report = audit_availability(tmp_path, catalogue)
+    attempt, = [item for item in report["attempts"] if item["condition"] == "task-policy"]
+    assert attempt["coverage"]["observed_outage"] is True
+    assert attempt["exclusions"] == ([exclusion] if exclusion else [])
+    assert attempt["scored_outage"] is (None if exclusion else True)
+    assert report["coverage"]["task-policy"]["observed_outages_excluded"] == int(exclusion is not None)
+    assert report["by_model"]["local"]["scored_pairs"] == int(exclusion is None)
 
 
 @pytest.mark.parametrize("marker", [-1, True, 1.0, "1000"])

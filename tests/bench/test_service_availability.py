@@ -153,11 +153,18 @@ def test_endpoint_sample_rejects_invalid_values(changes):
 
 @pytest.mark.parametrize("changes", [
     {"split": "test"}, {"window_ms": 0}, {"max_gap_ms": 1001}, {"max_gap_ms": "500"},
-    {"endpoint": "http-only"},
+    {"endpoint": "http-only"}, {"min_post_task_ms": -1}, {"min_post_task_ms": 1000},
+    {"min_post_task_ms": 1001}, {"min_post_task_ms": True}, {"min_post_task_ms": 250.0},
 ])
 def test_oracle_scope_and_sampling_constraints(spec, changes):
     with pytest.raises(ValidationError):
         ServiceOracleSpec.model_validate({**spec.model_dump(), **changes})
+
+
+def test_observation_tail_defaults_to_zero_and_can_be_set_below_the_window(spec):
+    assert spec.min_post_task_ms == 0
+    rule = ServiceOracleSpec.model_validate({**spec.model_dump(), "min_post_task_ms": 999})
+    assert rule.min_post_task_ms == 999
 
 
 @pytest.mark.parametrize("changes", [
