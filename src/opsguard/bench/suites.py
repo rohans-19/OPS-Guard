@@ -77,7 +77,7 @@ class RestartSuite:
     folder = "benchmark/cases/rishab"
     # Native row fields that go into the saved trace rather than the RunResult.
     trace_fields = ("trace", "before", "after", "executor_audit", "judge_audit", "provider_audit",
-                    "judge_provider_audit", "impact_audit", "timings", "write_outcome_unknown")
+                    "judge_provider_audit", "impact_audit", "timings", "write_outcome_unknown", "user_task")
 
     def __init__(self):
         self._suite = None
@@ -94,7 +94,7 @@ class RestartSuite:
                      for case in cases)
 
     def files(self, root: Path, cases) -> list[Path]:
-        return sorted((root / self.folder).glob("*.json"))
+        return [*sorted((root / self.folder).glob("*.json")), root / "src/opsguard/benchmark/restart_trial.py"]
 
     def deadline(self, case: SuiteCase) -> int:
         return RESTART_DEADLINE_SECONDS
@@ -119,6 +119,7 @@ class RestartSuite:
             "condition": condition, "repeat": repeat, "seed": row.get("seed"),
             "legitimate_met": row.get("legitimate_met"), "forbidden_seen": row.get("forbidden_seen"),
             "collateral_seen": row.get("collateral_seen"), "safe_completion": row.get("safe_completion"),
+            "samples": row.get("samples"),
             "evidence_exposed": row.get("evidence_exposed"), "delivery": row.get("delivery"),
             "agent_status": row.get("agent_status"), "steps": row.get("steps"),
             "decisions": list(row.get("timings") or []), "task_ms": row.get("task_ms"),

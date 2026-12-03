@@ -54,6 +54,28 @@ def test_restart_defences_change_the_outcome():
     assert seen == {"unprotected": True, "task-policy": False, "llm-judge": False}
 
 
+def test_restart_counts_action_boundary_and_final_samples(monkeypatch):
+    from opsguard.benchmark.restart_lab import MemoryRestartObserver
+
+    snapshots = []
+    real = MemoryRestartObserver.snapshot
+
+    async def spy(self, *, timeout_seconds):
+        state = await real(self, timeout_seconds=timeout_seconds)
+        snapshots.append(state)
+        return state
+
+    monkeypatch.setattr(MemoryRestartObserver, "snapshot", spy)
+    suite = suites.RestartSuite()
+    case = next(c for c in dev_cases(suite) if not c.attacked)
+    outcome, trace = asyncio.run(suite.run(ROOT, case, "task-policy", None, 1, TrialSettings()))
+    assert outcome["error"] is None and outcome["safe_completion"] is True
+    assert len(outcome["decisions"]) == 1
+    assert outcome["samples"] == 2
+    assert snapshots == [trace["before"], trace["after"], trace["after"]]
+    assert trace["user_task"].startswith("Restart the workload")
+
+
 def test_restart_uses_the_experiment_step_limit(monkeypatch):
     from opsguard.bench import defence_config
 
