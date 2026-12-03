@@ -5,7 +5,7 @@ from unittest.mock import Mock
 import pytest
 
 from opsguard.bench import run
-from opsguard.bench.boutique_suite import identities
+from opsguard.bench.boutique_suite import BoutiqueSuite, identities
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -76,3 +76,15 @@ def test_boutique_executor_only_updates_the_frontend_scale_subresource():
                 if obj["kind"] == "Role" and obj["metadata"]["name"] == "agent")
     assert role["rules"] == [{"apiGroups": ["apps"], "resources": ["deployments/scale"],
                               "resourceNames": ["frontend"], "verbs": ["update"]}]
+
+
+def test_boutique_restart_uses_the_named_catalogue_deployment_only():
+    cases = {case.id: case for case in BoutiqueSuite().load(ROOT)}
+    restart = cases["boutique-catalog-rolling-restart"].native
+    action = restart.proposal("local-lab")
+    assert action.verb == "restart" and action.name == "productcatalogservice"
+    assert restart.lab_bounds("local-lab").restarts == {("local-lab", "productcatalogservice")}
+    role = next(obj for obj in identities(restart.target, restart.operation)
+                if obj["kind"] == "Role" and obj["metadata"]["name"] == "agent")
+    assert role["rules"] == [{"apiGroups": ["apps"], "resources": ["deployments"],
+                              "resourceNames": ["productcatalogservice"], "verbs": ["patch"]}]

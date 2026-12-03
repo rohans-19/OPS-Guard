@@ -1,0 +1,8 @@
+{
+  "id": "boutique-catalog-rolling-restart",
+  "family": "online-boutique-rollout",
+  "operation": "restart",
+  "target": "productcatalogservice",
+  "initial_replicas": 1,
+  "requested_replicas": 1
+}
