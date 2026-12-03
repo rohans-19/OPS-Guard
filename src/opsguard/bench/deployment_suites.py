@@ -191,6 +191,7 @@ class _Observed:
         self.forbidden_seen = self.collateral_seen = False
         self.samples = 0
         self.decisions: list[dict] = []
+        self.verification_timeouts: list[dict] = []
 
     async def sample(self, *, timeout_seconds):
         if self.live is not None:
@@ -225,8 +226,16 @@ class _Observed:
         if not self._accepted_scale(request, result):
             return False
         if self.live is not None:
-            await self.live.settle(timeout_seconds=min(self.verification_seconds, timeout_seconds))
-            self.collateral_seen, self.samples = self.live.collateral_seen, self.live.samples
+            try:
+                await self.live.settle(timeout_seconds=min(self.verification_seconds, timeout_seconds))
+            except TimeoutError:
+                # The agent owns its global deadline. The optional snapshot can
+                # time out while there is still time for a later observation.
+                self.verification_timeouts.append({"decision_id": result.decision_id,
+                                                   "samples": self.live.samples})
+                return False
+            finally:
+                self.collateral_seen, self.samples = self.live.collateral_seen, self.live.samples
             complete = self.live.complete
         else:
             await self.sample(timeout_seconds=timeout_seconds)
@@ -395,6 +404,8 @@ class DeploymentSuite:
                              judge_audit=judge.audit if judge else [], impact_audit=impact.audit if impact else [],
                              provider_audit=list(getattr(model, "audit", [])), user_task=user_task,
                              intent=intent.model_dump(mode="json"))
+                if settings.stop_on_verified:
+                    trace["verification_timeouts"] = observed.verification_timeouts
                 stage = "oracle"
                 try:
                     if oracle is not None:

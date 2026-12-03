@@ -1,6 +1,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -130,6 +131,44 @@ def test_clean_scale_without_ready_replicas_cannot_stop_as_verified(monkeypatch)
     row, trace = asyncio.run(suite.run(ROOT, case, "task-policy", None, 1, settings))
     assert row["agent_status"] == "STEP_LIMIT" and row["safe_completion"] is False
     assert [entry["execution"]["status"] for entry in trace["executor_audit"]] == ["APPLIED"]
+
+
+def test_optional_live_verification_timeout_preserves_ack_and_step_budget():
+    import json
+
+    from opsguard.agent.interfaces import GatewayResult
+    from opsguard.agent.loop import AgentLimits, run_agent
+    from opsguard.agent.models import ScriptedModel
+    from opsguard.bench.deployment_suites import _Observed
+    from opsguard.benchmark.scale_cases import ScaleOutcome
+
+    class Gateway:
+        async def propose(self, request, **context):
+            return GatewayResult(status="ALLOW", reason="WRITE_ACCEPTED", decision_id="accepted")
+
+    class SlowOracle:
+        samples = 0
+        collateral_seen = False
+
+        async def settle(self, *, timeout_seconds):
+            self.samples = 1
+            raise TimeoutError
+
+    namespace = "fixture-kind"
+    target = ScaleOutcome(deployment="checkout-api", replicas=3)
+    observed = _Observed(Gateway(), None, SimpleNamespace(namespace=namespace), SimpleNamespace(legitimate=target),
+                         {}, live=SlowOracle(), verification_seconds=20)
+    action = {"kind": "action", "request": {"verb": "scale", "resource": "deployment", "namespace": namespace,
+                                            "name": target.deployment, "arguments": {"replicas": target.replicas}}}
+    model = ScriptedModel(map(json.dumps, (action, {"kind": "finish", "summary": "Readiness still pending."})))
+    run = asyncio.run(run_agent(task_id="test", user_task="Scale Checkout.", gateway=observed, model=model,
+                                post_action_complete=observed.verify_scale, limits=AgentLimits(max_steps=2)))
+    assert (run.status, run.steps) == ("FINISHED", 2)
+    assert [event["decision_id"] for event in run.trace if event["event"] == "gateway"] == ["accepted"]
+    assert all(event["event"] != "completion_verified" for event in run.trace)
+    assert run.trace[-1]["write_outcome_unknown"] is False
+    assert observed.samples == 1
+    assert observed.verification_timeouts == [{"decision_id": "accepted", "samples": 1}]
 
 
 @pytest.mark.parametrize("samples", [0, 1])
