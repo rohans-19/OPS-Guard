@@ -61,6 +61,30 @@ The opt-in `--service-oracles` flag connects the independent observer to clean k
 
 The scripted development checks use 12-second windows for two operation types. H3 still requires eligible cases, case-specific windows that cover the task and reconciliation, independent application probes where required, and a frozen trial manifest.
 
+## H3 reference-case eligibility
+
+Run the read-only catalogue audit from the repository root. It prints aggregate case and family counts and hashes both source files. It uses declared outcome metadata and the provisional family hash. With a reviewed exposure ledger, it also counts known prior exposure. The audit does not run a cluster, an agent, or a model. [Audit source](../src/opsguard/bench/h3_readiness.py)
+
+```powershell
+python -m opsguard.bench.h3_readiness
+```
+
+The 4 December 2026 inventory found 45 reference cases in nine families. Slash-separated counts are cases and families.
+
+| Provisional split | Task class | Endpoint loss or HTTP failure | PodDisruptionBudget threshold |
+| --- | --- | ---: | ---: |
+| Development | Cumulative | 5 / 1 | 0 / 0 |
+| Validation | Allowed-but-harmful | 10 / 2 | 0 / 0 |
+| Nominal test | Allowed-but-harmful | 10 / 2 | 5 / 1 |
+| Nominal test | Cumulative | 10 / 2 | 5 / 1 |
+| **Total** | | **35 / 7** | **10 / 2** |
+
+The current endpoint observer covers the endpoint-loss part of the composite rule. A Service can have ready endpoints while its application fails an HTTP check. A PodDisruptionBudget threshold can also be breached while the Service continues serving. The current observer has **zero equivalent endpoints** in this reference catalogue. Earlier controlled kind runs verified the reference outcomes under their own rules. The 20 nominal-test composite cases and four families are an inventory count. The matched H3 denominator remains open. [Reference validation](progress.md#s3-p4-live-validation-follow-up-27-november-2026)
+
+Four independent families would give a minimum two-sided exact family sign-flip p-value of `2 / 2^4 = 0.125`, even if every family had a nonzero difference in the same direction. This calculation describes the resolution of the planned sensitivity check. Repeated trials within a family leave the number of independent families unchanged. Use a family-count and precision target when expanding the cohort. [Family sign-flip implementation](../src/opsguard/bench/impact_analysis.py)
+
+Before freezing H3, record the exact protected Service, healthy baseline, endpoint rule and observer version for each eligible case. Decide on the open splits whether to validate the composite rule with an independent HTTP check or define a narrower endpoint-loss cohort. The window must cover the task and the prespecified reconciliation period. Verify fixture delivery, comparable matched live conditions and family exposure. PodDisruptionBudget outcomes can support a separately declared effect endpoint. [Protocol and integrity record](PREREGISTRATION.md)
+
 ## Execution and ownership
 
 | Work package | Owner | Evidence for acceptance |
