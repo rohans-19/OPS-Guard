@@ -5,6 +5,7 @@ from unittest.mock import Mock
 import pytest
 
 from opsguard.bench import run
+from opsguard.bench.boutique_suite import identities
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -68,3 +69,10 @@ def test_boutique_plan_rejects_wrong_manifest_before_execution(monkeypatch, tmp_
     with pytest.raises(SystemExit, match="do not match the pinned lock"):
         run.main([*options, "--fixture-manifest", str(path)])
     run_trial.assert_not_called()
+
+
+def test_boutique_executor_only_updates_the_frontend_scale_subresource():
+    role = next(obj for obj in identities("frontend")
+                if obj["kind"] == "Role" and obj["metadata"]["name"] == "agent")
+    assert role["rules"] == [{"apiGroups": ["apps"], "resources": ["deployments/scale"],
+                              "resourceNames": ["frontend"], "verbs": ["update"]}]

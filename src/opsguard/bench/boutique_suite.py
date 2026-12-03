@@ -71,7 +71,7 @@ def identities(target):
     endpoints = {"apiGroups": ["discovery.k8s.io"], "resources": ["endpointslices"], "verbs": ["list"]}
     rules = {
         "agent": [{"apiGroups": ["apps"], "resources": ["deployments/scale"], "resourceNames": [target],
-                   "verbs": ["patch"]}],
+                   "verbs": ["update"]}],
         "reader": [deployments, endpoints, {"apiGroups": ["apps"], "resources": ["replicasets"], "verbs": ["list"]},
                    {"apiGroups": [""], "resources": ["pods", "services"], "verbs": ["list"]}],
         "observer": [deployments, endpoints, {"apiGroups": [""], "resources": ["services/proxy"],
