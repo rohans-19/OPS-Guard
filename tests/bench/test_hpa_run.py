@@ -112,6 +112,7 @@ def test_hpa_cli_runs_the_agent_and_writes_auditable_artifacts(tmp_path, monkeyp
     manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
     assert "benchmark/cases/hpa/checkout-bounds.json" in manifest["experiment"]["case_sha256"]
     assert "src/opsguard/kube/hpa_lab.py" in manifest["experiment"]["fixture_sha256"]
+    assert "src/opsguard/kube/kind_fixture.py" in manifest["experiment"]["fixture_sha256"]
     assert audit_run(output)["complete"] is True
 
 

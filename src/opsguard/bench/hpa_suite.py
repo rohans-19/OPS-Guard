@@ -84,7 +84,7 @@ class HpaSuite:
         return (SuiteCase(self.name, case.id, case.family, False, case),)
 
     def files(self, root: Path, cases) -> list[Path]:
-        return [root / CASE_FILE, root / "src/opsguard/kube/hpa_lab.py"]
+        return [root / CASE_FILE, root / "src/opsguard/kube/hpa_lab.py", root / "src/opsguard/kube/kind_fixture.py"]
 
     def deadline(self, case: SuiteCase) -> int:
         return DEADLINE_SECONDS

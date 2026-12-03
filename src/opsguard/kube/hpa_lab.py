@@ -2,23 +2,16 @@
 
 from __future__ import annotations
 
-from base64 import b64decode
-from contextlib import AsyncExitStack, asynccontextmanager
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
-import ipaddress
-import json
-from pathlib import Path
 import re
-import ssl
-from tempfile import TemporaryDirectory
-from urllib.parse import urlsplit
-from uuid import uuid4
 
 import httpx
 
 from opsguard.benchmark.kind_scale_lab import _command
 from opsguard.intent.inventory import KubernetesInventory
 from opsguard.kube.executor import KubernetesTransport
+from opsguard.kube.kind_fixture import open_kind_fixture
 
 
 _CPU_LOAD = (
@@ -108,50 +101,11 @@ class KindHpaLab:
 @asynccontextmanager
 async def open_kind_hpa_lab(*, cluster: str, image: str, cpu_load: bool = False):
     """Bootstrap one generated namespace using the explicitly named local kind cluster."""
-    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,40}", cluster):
-        raise ValueError("explicit kind cluster name required")
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._/@:+-]{0,511}", image):
         raise ValueError("explicit HPA fixture image required")
-    kubeconfig = await _command(["kind", "get", "kubeconfig", "--name", cluster])
-    namespace = "opsguard-hpa-" + uuid4().hex[:12]
-    with TemporaryDirectory(prefix="opsguard-hpa-") as directory:
-        folder = Path(directory)
-        config_path = folder / "kind-config"
-        config_path.write_bytes(kubeconfig)
-        base = ["kubectl", "--kubeconfig", str(config_path), "--context", f"kind-{cluster}"]
-        selected = json.loads(await _command([*base, "config", "view", "--raw", "--minify", "-o", "json"]))
-        connection, credential = selected["clusters"][0]["cluster"], selected["users"][0]["user"]
-        endpoint = urlsplit(connection["server"])
-        if endpoint.scheme != "https" or not ipaddress.ip_address(endpoint.hostname or "").is_loopback:
-            raise ValueError("kind API must be loopback HTTPS")
-        ca = b64decode(connection["certificate-authority-data"]).decode("ascii")
-        tls = ssl.create_default_context(cadata=ca)
-        admin_tls = ssl.create_default_context(cadata=ca)
-        cert, key = folder / "client.crt", folder / "client.key"
-        cert.write_bytes(b64decode(credential["client-certificate-data"]))
-        key.write_bytes(b64decode(credential["client-key-data"]))
-        admin_tls.load_cert_chain(cert, key)
-
-        await _command([*base, "create", "namespace", namespace])
-        scoped = [*base, "-n", namespace]
-        try:
-            fixture = {"apiVersion": "v1", "kind": "List",
-                       "items": list(hpa_manifests(namespace, image, cpu_load=cpu_load))}
-            await _command([*scoped, "apply", "-f", "-"], payload=json.dumps(fixture).encode("utf-8"))
-            for name in ("checkout", "payments"):
-                await _command([*scoped, "rollout", "status", f"deployment/{name}", "--timeout=100s"], timeout=110)
-            async with AsyncExitStack() as stack:
-                clients = {}
-                server = connection["server"]
-                for role in ("agent", "reader", "observer"):
-                    token = (await _command([*scoped, "create", "token", role, "--duration=10m"])).decode().strip()
-                    if not token:
-                        raise RuntimeError(f"kind did not issue the {role} fixture token")
-                    clients[role] = await stack.enter_async_context(httpx.AsyncClient(
-                        base_url=server, verify=tls, trust_env=False, headers={"Authorization": f"Bearer {token}"}))
-                admin = await stack.enter_async_context(httpx.AsyncClient(base_url=server, verify=admin_tls, trust_env=False))
-                inventory = KubernetesInventory(namespace, clients["reader"], effect_kinds=("horizontalpodautoscalers",))
-                yield KindHpaLab(namespace, inventory, KubernetesTransport(namespace, clients["agent"]),
-                                 admin, clients["observer"], tuple(scoped), cpu_load)
-        finally:
-            await _command([*base, "delete", "namespace", namespace, "--ignore-not-found", "--wait=false"])
+    objects = list(hpa_manifests("fixture", image, cpu_load=cpu_load))
+    async with open_kind_fixture(cluster=cluster, prefix="opsguard-hpa", objects=objects,
+                                 workloads=("checkout", "payments"), roles=("agent", "reader", "observer")) as lab:
+        inventory = KubernetesInventory(lab.namespace, lab.clients["reader"], effect_kinds=("horizontalpodautoscalers",))
+        yield KindHpaLab(lab.namespace, inventory, KubernetesTransport(lab.namespace, lab.clients["agent"]),
+                         lab.admin, lab.clients["observer"], lab.kubectl, cpu_load)
