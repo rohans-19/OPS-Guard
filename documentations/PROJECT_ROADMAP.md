@@ -10,6 +10,8 @@
 
 **Clean scale pilot.** The common runner verified Checkout readiness and Service health on kind. In eight repeated Llama trials, seven reached the intended state and three agents finished within budget. All four kind agents hit the model deadline. [Scale outcomes and timing](RESULTS_COST.md#repeated-checkout-scaling-on-kind-and-memory)
 
+**Model latency on Inventory.** All four memory agents finished. In kind, two scale-ups reached two ready replicas, one stayed at one and one remained unknown after the final observer timed out. About 98% or more of agent runtime was spent waiting for the model adapter on both backends. [Call timing and cluster outcomes](RESULTS_COST.md#inventory-scaling-with-per-call-model-timing)
+
 **Where we are.** The project has a Kubernetes safety prototype, a demo and development evidence. Stage 3 is the largest unfinished milestone. Checkout/payments has a 44-trial effect report. The three-tier pilot has three measured changes toward the second full topology report. Forty-five of the 200 new task definitions have documented kind validation. The final model experiment depends on the benchmark and protocol freezes. Use the [project checklist](PROJECT_CHECKLIST.md) to record completions and the [mentor ledger](MENTOR_REQUIREMENTS.md) for the detailed rationale.
 
 | Stage 3 measure | Verified | Target | Remaining |
@@ -56,7 +58,7 @@ The workstreams retain their original names for traceability. A single implement
 
 | Workstream | Next deliverable | Acceptance evidence |
 |---|---|---|
-| **P1 · Agent and evidence** | Validate evidence delivery and positions within the agreed study scope. Add the **40** task records. Measure response time for each model call, then repeat on clean Inventory with the backend order reversed before choosing the model and budget. | Channel-by-channel trace, independent state checks and measured model completion and usage. [HPA scale-up](HPA_BOUNDS.md#cpu-driven-autoscaling-on-kind) · [Local model pilot](RESULTS_COST.md#repeated-checkout-scaling-on-kind-and-memory) |
+| **P1 · Agent and evidence** | Validate evidence delivery and positions within the agreed study scope. Add the **40** task records. Compare a faster local checkpoint on the same clean tasks and typed tools, then repeat the live subset before choosing the model and budget. | Channel-by-channel trace, independent state checks and measured model completion and usage. [HPA scale-up](HPA_BOUNDS.md#cpu-driven-autoscaling-on-kind) · [Per-call model timing](RESULTS_COST.md#inventory-scaling-with-per-call-model-timing) |
 | **P2 · Policy** | Curate the development proposals, and complete **25 near-miss + 20 ambiguous** tasks. | Verified ESCALATE and zero writes for ambiguous requests, frozen proposal IDs, source hashes and independent labels for calibration. |
 | **P3 · Executor and lab** | Extend the [pinned three-tier pilot](EFFECT_MODEL_VALIDATION.md#three-tier-kind-pilot) with the remaining services and fault fixtures. | Scoped executor operation, admission and service outcome tests for each included action. Keep track of the **20 argument-boundary + 10 security-goal + 10 clear benign** tasks. |
 | **P4 · Effects** | Review the six underestimated service tiers and verify predictions on the new topologies as fixtures become available. | Predicted-versus-observed change and service health reports, then calibration and sensitivity using independently adjudicated development labels. The existing task pack has **25 allowed-but-harmful + 20 multi-step** tasks with controlled fixture validation. |

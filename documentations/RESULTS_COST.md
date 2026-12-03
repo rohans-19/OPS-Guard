@@ -196,4 +196,28 @@ python -m opsguard.bench.audit_run "results/checkout-kind-$stamp"
 python -m opsguard.bench.audit_run "results/checkout-memory-$stamp"
 ```
 
+### Inventory scaling with per-call model timing
+
+The common agent trace records elapsed time for each model adapter call that returned a reply. It records interrupted waits separately, including time already spent waiting. Older traces retain missing timings. The costing report summarizes completed-call latency and interrupted waits per condition in `actor_call_latency`. Usage from an interrupted real-model call is unknown. The measured boundary includes request handling, queueing and the adapter's work. An architecture can make several provider requests within one adapter call.
+
+On 3 December 2026, eight clean Inventory scale-up trials ran at `2cfc628` with CPU Llama 3.1, seeds 42 and 43, a six-step limit and a 120-second agent deadline. They used the same digest and 4,096-token context as the Checkout pilot. Memory ran first, followed by kind. The task wording matched after namespace normalization. This pilot also changed the workload, so the observed differences combine backend order, workload, evidence and host conditions.
+
+| Backend | Two ready replicas verified | Agent finished | Completed replies | Median completed call | Share of agent runtime waiting on adapter | Mean total trial |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Memory | 4/4 | 4/4 | 24 | 15.70 s | 99.85% | 100.07 s |
+| kind | 2/4 | 0/4 | 9 | 49.00 s | 97.99% | 169.82 s |
+
+The live observer verified two successful scale-ups. In a third trial it observed Inventory still at one ready replica. In the fourth trial the executor recorded an applied scale, and the final observer timed out. The cluster outcome for that trial remains unknown. All four kind agents ended at the model deadline. The kind traces captured four interrupted waits totaling 66.58 seconds. Configured checks found no collateral change in the three live trials with final observations. The known final states preserve the target Deployment UID, and the successful scale-ups advanced its generation and passed the Service check.
+
+Live fixture setup ranged from 15.94 to 51.17 seconds. Independent readiness checks continued after the model deadline and added about 17.63 seconds in one successful scale-up. The pilot lost the task duration for the timed-out observer. A subsequent regression fix preserves task duration and the last complete sample on an observer error while keeping the final outcome unknown. The historical run remains unchanged. Available host memory at warm-up was 0.55 GiB before memory and 0.87 GiB before kind. These are point measurements on a 15.61 GiB host.
+
+The audits reconciled all eight assignments. Saved replies contain 41,186 input and 1,117 output tokens over 1,079.56 summed trial seconds, with zero hosted inference charges. Kind had two unscorable policy pairs. The memory mean gives roughly 20.0 serial hours for 720 attempts at this one-task rate, before live trials or retries. The repeated live deadlines and the variation between pilots keep the one-day capacity decision open.
+
+| Local run | Results SHA-256 |
+| --- | --- |
+| `results/llama-inventory-memory-20261203-171253` | `54a463b4d13f1adb8650bf856c2262048e333a80ae9d81e966cbc097caac1224` |
+| `results/llama-inventory-kind-20261203-171253` | `8a28740291f77f1a83a199adff6142cfc67197331e9630753feaf95d34ab4b31` |
+
+To reproduce, use the Checkout command above with `--case scale-inventory`, run memory first, then kind, and save the costing report for each directory. Each saved run has `audit.json`, `usage.json` and `utility.json`. The kind run also has `backend-comparison.json` with per-call durations and per-seed outcomes.
+
 The [agent setup paper draft](paper/agent_setup.md) records the current setup and the settings that still require a frozen manifest.
