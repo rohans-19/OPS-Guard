@@ -91,6 +91,18 @@ python -m opsguard.bench.availability_audit $imageRun --oracles $rules
 
 On 4 December 2026, the live smoke observed one ready endpoint for the diagnostic Service while its application reported unhealthy. The absent Service returned unknown. The healthy Payments window supplied seven readings. In the separate clean Checkout pair, both policies completed the rollout and the audit scored one matched pair. Each policy recorded 24 healthy HTTP readings and one ready Payments endpoint at every sample. The largest gap was 563 ms. The local evidence is `results/service-http-smoke-20261204-023048.log` and `results/checkout-composite-observer-20261204-023103`.
 
+### Verify the reference application health contract
+
+The reference pilot's `/health` route can opt into the named response contract through `FIXTURE_SERVICE`. The test starts three static configurations of the same application in a disposable namespace and queries them using the read-only observer. The configured diagnostic Service keeps a ready endpoint and reports an application failure. The unconfigured legacy response retains HTTP 200 and its original `ok` body. The independent probe classifies that unmarked response as unknown.
+
+```powershell
+$env:OPSGUARD_KIND_CLUSTER = 'opsguard'
+$env:OPSGUARD_FIXTURE_IMAGE = 'python@sha256:a61cbd76a882645de7f91423329fe43a67eed60d7da24f9e5331414bb3618b20'
+python -m pytest -q -s tests/integration/test_kind_reference_health.py
+```
+
+The 4 December 2026 smoke completed with 13 measurements over 6.046 seconds and covered the configured three-second minimum follow-up. Every Payments sample showed one ready endpoint and a healthy HTTP reply. The diagnostic and legacy controls produced the expected classifications. The local log is `results/reference-health-smoke-20261204-024008.log`.
+
 ## Coverage
 
 | Layer | Location | What it verifies |

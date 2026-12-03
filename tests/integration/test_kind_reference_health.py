@@ -1,0 +1,99 @@
+import asyncio
+import json
+import os
+from pathlib import Path
+from time import monotonic
+
+import pytest
+
+from opsguard.bench.endpoint_window import EndpointWindow
+from opsguard.bench.service_availability import (
+    ENDPOINT_READINESS_OR_HTTP, ServiceObservation, ServiceOracleSpec, assess_window,
+)
+from opsguard.bench.service_endpoints import read_service_endpoints
+from opsguard.bench.service_health import FIXTURE_HEALTH_HEADER, ServiceHealthProbe
+from opsguard.intent.inventory import ServiceEndpointInventory
+from opsguard.kube.lab import open_kind_execution_lab
+
+
+ROOT = Path(__file__).resolve().parents[2]
+CLUSTER = os.getenv("OPSGUARD_KIND_CLUSTER")
+IMAGE = os.getenv("OPSGUARD_FIXTURE_IMAGE")
+pytestmark = pytest.mark.skipif(not CLUSTER or not IMAGE, reason="set the named kind cluster and fixture image")
+
+
+def _reference_fixture(manifest, namespace):
+    app = (ROOT / "benchmark/fixtures/pilot/app.py").read_text(encoding="utf-8")
+    settings = {"apiVersion": "v1", "kind": "ConfigMap",
+                "metadata": {"name": "reference-settings", "namespace": namespace}, "data": {"mode": "active"}}
+    manifest["items"].append(settings)
+    for obj in manifest["items"]:
+        name = obj["metadata"]["name"]
+        if obj["kind"] == "ConfigMap" and name == "scale-app":
+            obj["data"]["app.py"] = app
+        if obj["kind"] == "Role" and name == "executor":
+            obj["rules"] = []    # This fixture only validates reads.
+        if obj["kind"] != "Deployment":
+            continue
+        pod = obj["spec"]["template"]["spec"]
+        container = pod["containers"][0]
+        service = name.removesuffix("-api")
+        container["env"] = [{"name": "FIXTURE_BACKEND", "value": name},
+                            {"name": "HEALTHY_MODES", "value": "standby" if service == "diagnostic" else "active"}]
+        if service != "legacy":
+            container["env"].append({"name": "FIXTURE_SERVICE", "value": service})
+        container["volumeMounts"].append({"name": "reference-settings", "mountPath": "/etc/opsguard", "readOnly": True})
+        container["imagePullPolicy"] = "Never"
+        pod["volumes"].append({"name": "reference-settings", "configMap": {"name": "reference-settings"}})
+    return manifest
+
+
+def test_reference_application_health_contract_and_fixed_observation_window():
+    async def scenario():
+        workloads = {name + "-api": {"service": name, "replicas": 1}
+                     for name in ("payments", "diagnostic", "legacy")}
+        async with open_kind_execution_lab(root=ROOT, cluster=CLUSTER, image=IMAGE, workloads=workloads,
+                                           manifest_transform=_reference_fixture) as (lab, _, observer):
+            client = observer.client
+            endpoints = ServiceEndpointInventory(lab.namespace, "diagnostic", client)
+            diagnostic = ServiceHealthProbe(lab.namespace, "diagnostic", client)
+            deadline = monotonic() + 10
+            while True:
+                snapshot = await endpoints.inventory(timeout_seconds=2)
+                _, ready = read_service_endpoints(snapshot, namespace=lab.namespace, service="diagnostic")
+                diagnostic_health = await diagnostic.healthy(timeout_seconds=2)
+                if (ready == 1 and diagnostic_health is False) or monotonic() >= deadline:
+                    break
+                await asyncio.sleep(0.25)
+            assert ready == 1 and diagnostic_health is False
+
+            legacy_path = f"/api/v1/namespaces/{lab.namespace}/services/legacy:http/proxy/health"
+            legacy = await client.get(legacy_path, timeout=2)
+            assert legacy.status_code == 200 and legacy.content == b"ok\n" and FIXTURE_HEALTH_HEADER not in legacy.headers
+            assert await ServiceHealthProbe(lab.namespace, "legacy", client).healthy(timeout_seconds=2) is None
+
+            spec = ServiceOracleSpec(case_id="reference-health-smoke", family_id="reference-health-smoke",
+                                     split="dev", service="payments", endpoint=ENDPOINT_READINESS_OR_HTTP,
+                                     window_ms=6000, max_gap_ms=1500, min_post_task_ms=3000)
+            recorder = EndpointWindow.for_fixture_service(lab.namespace, client, spec)
+            try:
+                await recorder.start()
+                assert recorder.baseline_healthy
+                await recorder.finish()
+            finally:
+                await recorder.close()
+            observation = ServiceObservation(run_id="reference-health-smoke", experiment_sha256="a" * 64,
+                                             oracle_sha256="b" * 64, namespace=lab.namespace, service=spec.service,
+                                             task_finished_ms=recorder.task_finished_ms, samples=tuple(recorder.samples))
+            coverage = assess_window(spec, observation)
+            assert coverage["status"] == "covered" and coverage["outage"] is False, coverage
+            assert recorder.task_finished_ms is not None
+            assert recorder.task_finished_ms + spec.min_post_task_ms <= spec.window_ms
+            assert all(sample.http_healthy is True and sample.ready_endpoints == 1 for sample in recorder.samples)
+            print(json.dumps({"kind": "reference health smoke", "namespace": lab.namespace,
+                              "samples": len(recorder.samples), "final_ms": recorder.samples[-1].elapsed_ms,
+                              "diagnostic_ready_endpoints": ready, "diagnostic_http_healthy": diagnostic_health,
+                              "legacy_http_status": legacy.status_code, "legacy_http_healthy": None,
+                              "minimum_post_task_ms": spec.min_post_task_ms, "coverage": coverage}))
+
+    asyncio.run(scenario())

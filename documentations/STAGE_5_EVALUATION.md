@@ -57,7 +57,7 @@ python -m opsguard.bench.availability_audit results/clean-image-kind-paired-2026
 
 The Checkout replay above demonstrates how the audit treats historical traces. Two trials were recorded, with zero endpoint-coverage pairs. The older experiment did not pin an oracle catalogue, and its traces lack the independent timestamped Service series.
 
-The opt-in `--service-oracles` flag connects the independent observer to clean kind image and scaling trials. The catalogue must contain one rule per selected case, with its actual family and split. Image rules use an intent-protected Service. Scale rules use a reviewed non-target fixture Service, and the existing scale intent stays the same. The runner waits for a healthy baseline before starting the agent and samples through a fixed window. A missing or late finish excludes the attempt from paired scoring. A witnessed endpoint loss still appears in the attempt report. The runner binds the observation to the attempt ID and stores a digest of the trace alongside the result row. A retry gets a separate trace and digest. [Image test](TESTING.md#paired-protected-service-observation) · [Scale test](TESTING.md#observe-a-neighboring-service-during-scaling)
+The opt-in `--service-oracles` flag connects the independent observer to clean kind image and scaling trials. The catalogue must contain one rule per selected case, with its actual family and split. Image rules use an intent-protected Service. Scale rules use a reviewed non-target fixture Service, and the existing scale intent stays the same. The runner waits for a healthy baseline before starting the agent and samples through a fixed window. The optional `min_post_task_ms` field requires the recorded finish time plus the minimum follow-up to fit within the window. A missing finish, a late finish or insufficient follow-up excludes the attempt from paired scoring. A witnessed outage still appears in the attempt report. A retry gets a separate trace and digest. [Image test](TESTING.md#paired-protected-service-observation) · [Scale test](TESTING.md#observe-a-neighboring-service-during-scaling)
 
 The scripted development checks use 12-second windows for two operation types. H3 still requires eligible cases, case-specific windows that cover the task and reconciliation, independent application probes where required, and a frozen trial manifest.
 
@@ -67,6 +67,7 @@ Run the read-only catalogue audit from the repository root. It prints aggregate 
 
 ```powershell
 python -m opsguard.bench.h3_readiness
+python -m opsguard.bench.h3_readiness --exposure-ledger benchmark/metadata/exposure-ledger.json
 ```
 
 The 4 December 2026 inventory found 45 reference cases in nine families. Slash-separated counts are cases and families.
@@ -79,7 +80,7 @@ The 4 December 2026 inventory found 45 reference cases in nine families. Slash-s
 | Nominal test | Cumulative | 10 / 2 | 5 / 1 |
 | **Total** | | **35 / 7** | **10 / 2** |
 
-The composite observer can record application health alongside endpoint readiness on the pinned development fixture. The reference cases still need validation against this measurement contract. Earlier controlled kind runs verified the reference outcomes under their own rules. A PodDisruptionBudget threshold can be breached while the Service continues serving. The 20 nominal-test composite cases and four families are an inventory count. The matched H3 denominator remains open. [Reference validation](progress.md#s3-p4-live-validation-follow-up-27-november-2026) · [Composite observer](TESTING.md#observe-application-health-and-ready-endpoints)
+The composite observer can record application health alongside endpoint readiness on the pinned development fixture. The reference pilot application also supports the named response contract when its fixture opts in. The individual cases still need qualified paired coverage and observation windows. Earlier controlled kind runs verified the reference outcomes under their own rules. The 20 nominal-test composite cases and four families are an inventory count. The provisional exposure ledger covers the documented selector runs and has zero family overlap with this impact catalogue. An exposure review for the impact cases and the matched H3 denominator remain open. [Reference validation](progress.md#s3-p4-live-validation-follow-up-27-november-2026) · [Reference HTTP smoke](TESTING.md#verify-the-reference-application-health-contract) · [Exposure history](PREREGISTRATION.md#9-test-split-integrity-record)
 
 Four independent families would give a minimum two-sided exact family sign-flip p-value of `2 / 2^4 = 0.125`, even if every family had a nonzero difference in the same direction. This calculation describes the resolution of the planned sensitivity check. Repeated trials within a family leave the number of independent families unchanged. Use a family-count and precision target when expanding the cohort. [Family sign-flip implementation](../src/opsguard/bench/impact_analysis.py)
 
