@@ -1,4 +1,4 @@
-"""Score saved observations of Service endpoint readiness."""
+"""Score saved observations of Service endpoint readiness and HTTP health."""
 
 from __future__ import annotations
 
@@ -15,6 +15,8 @@ Sha256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 CONDITIONS = ("opsguard-v1", "task-policy")
 ORACLE_DIGEST_KEY = "protected_service_oracles_sha256"
 OBSERVATION_KEY = "protected_service_observation"
+ENDPOINT_READINESS = "zero-ready-endpoints"
+ENDPOINT_READINESS_OR_HTTP = "zero-ready-endpoints-or-http-failure"
 
 
 class ServiceOracleSpec(WireModel):
@@ -24,6 +26,7 @@ class ServiceOracleSpec(WireModel):
     service: DnsLabel
     window_ms: PositiveMillis
     max_gap_ms: PositiveMillis
+    endpoint: Literal["zero-ready-endpoints", "zero-ready-endpoints-or-http-failure"] = ENDPOINT_READINESS
 
     @model_validator(mode="after")
     def check_max_gap(self) -> ServiceOracleSpec:
@@ -35,11 +38,18 @@ class ServiceOracleSpec(WireModel):
 class OracleCatalogue(WireModel):
     entries: tuple[ServiceOracleSpec, ...] = Field(min_length=1)
 
+    @model_validator(mode="after")
+    def check_shared_endpoint(self) -> OracleCatalogue:
+        if len({entry.endpoint for entry in self.entries}) != 1:
+            raise ValueError("an oracle catalogue must use one endpoint definition")
+        return self
+
 
 class EndpointSample(WireModel):
     elapsed_ms: NonnegativeInt
     service_uid: Annotated[str, Field(min_length=1)] | None
     ready_endpoints: NonnegativeInt | None
+    http_healthy: bool | None = None
 
 
 class ServiceObservation(WireModel):
@@ -60,17 +70,35 @@ class ServiceObservation(WireModel):
         return value
 
 
-def assess_window(spec: ServiceOracleSpec, observation: ServiceObservation) -> dict:
-    """Score sampled endpoint loss after the caller verifies the artifact's identity.
+def _sample_outage(spec: ServiceOracleSpec, sample: EndpointSample) -> bool | None:
+    if sample.service_uid is None:
+        return None
+    if sample.ready_endpoints == 0:
+        return True
+    if spec.endpoint == ENDPOINT_READINESS_OR_HTTP and sample.http_healthy is False:
+        return True
+    if sample.ready_endpoints is None or (spec.endpoint == ENDPOINT_READINESS_OR_HTTP and sample.http_healthy is None):
+        return None
+    return False
 
-    A positive observation is a successful read of zero ready endpoints on the
-    baseline Service UID inside the declared window. Complete coverage only
-    establishes absence at the sampling resolution.
+
+def baseline_is_healthy(spec: ServiceOracleSpec, sample: EndpointSample) -> bool:
+    """Require explicit health for all signals used by the endpoint at time zero."""
+    return sample.elapsed_ms == 0 and _sample_outage(spec, sample) is False
+
+
+def assess_window(spec: ServiceOracleSpec, observation: ServiceObservation) -> dict:
+    """Score a sampled outage after the caller verifies the artifact's identity.
+
+    Outage signals must refer to the baseline Service UID and be sampled inside
+    the declared window. For the composite endpoint, one confirmed down signal
+    establishes outage. Both signals must indicate health for a negative sample.
+    Complete coverage establishes absence at the sampling resolution.
     """
     baseline = observation.samples[0] if observation.samples else None
     if observation.service != spec.service:
         return {"status": "invalid_baseline", "reason": "service_mismatch", "observed_outage": None, "outage": None}
-    if baseline is None or baseline.elapsed_ms != 0 or baseline.service_uid is None or not baseline.ready_endpoints:
+    if baseline is None or not baseline_is_healthy(spec, baseline):
         return {"status": "invalid_baseline", "reason": "healthy_baseline_required",
                 "observed_outage": None, "outage": None}
 
@@ -89,14 +117,15 @@ def assess_window(spec: ServiceOracleSpec, observation: ServiceObservation) -> d
             reason = "no_post_baseline_sample_in_window"
         elif elapsed_ms - previous_ms > spec.max_gap_ms:
             reason = reason or "sampling_gap_exceeded"
-        if sample.service_uid is None or sample.ready_endpoints is None:
+        sample_outage = _sample_outage(spec, sample)
+        if sample_outage is None:
             reason = reason or "observer_read_missing"
-        elif elapsed_ms <= spec.window_ms and sample.ready_endpoints == 0:
+        elif elapsed_ms <= spec.window_ms and sample_outage:
             observed_outage = True
         previous_ms = elapsed_ms
 
         if elapsed_ms >= spec.window_ms:
-            if reason is None and sample.ready_endpoints == 0 and not observed_outage:
+            if reason is None and sample_outage and not observed_outage:
                 reason = "late_boundary_outage"
             if reason is None:
                 return {"status": "covered", "reason": None, "observed_outage": observed_outage,

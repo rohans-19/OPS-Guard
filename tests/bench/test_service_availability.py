@@ -1,13 +1,20 @@
 import pytest
 from pydantic import ValidationError
 
-from opsguard.bench.service_availability import EndpointSample, ServiceObservation, ServiceOracleSpec, assess_window
+from opsguard.bench.service_availability import (ENDPOINT_READINESS, ENDPOINT_READINESS_OR_HTTP, EndpointSample,
+                                                 OracleCatalogue, ServiceObservation, ServiceOracleSpec,
+                                                 assess_window, baseline_is_healthy)
 
 
 @pytest.fixture
 def spec():
     return ServiceOracleSpec(case_id="fixture-checkout", family_id="fixture", split="dev",
                              service="checkout", window_ms=1000, max_gap_ms=500)
+
+
+@pytest.fixture
+def composite(spec):
+    return ServiceOracleSpec.model_validate({**spec.model_dump(), "endpoint": ENDPOINT_READINESS_OR_HTTP})
 
 
 def observation(*samples, service="checkout"):
@@ -20,6 +27,13 @@ def observation(*samples, service="checkout"):
         samples=tuple(EndpointSample(elapsed_ms=elapsed, service_uid=uid, ready_endpoints=count)
                       for elapsed, uid, count in samples),
     )
+
+
+def composite_observation(*samples):
+    return observation().model_copy(update={"samples": tuple(
+        EndpointSample(elapsed_ms=elapsed, service_uid=uid, ready_endpoints=count, http_healthy=http)
+        for elapsed, uid, count, http in samples
+    )})
 
 
 @pytest.mark.parametrize(("post_baseline", "outage"), [
@@ -72,9 +86,65 @@ def test_rejects_a_different_service(spec):
     }
 
 
+@pytest.mark.parametrize(("count", "http", "outage"), [(2, True, False), (2, False, True),
+                                                        (0, None, True), (None, False, True), (0, True, True)])
+def test_composite_scores_either_proven_outage_and_requires_both_signals_for_health(composite, count, http, outage):
+    reading = composite_observation((0, "service-uid", 2, True), (500, "service-uid", count, http),
+                                    (1000, "service-uid", 2, True))
+    assert assess_window(composite, reading) == {
+        "status": "covered", "reason": None, "observed_outage": outage, "outage": outage,
+    }
+
+
+@pytest.mark.parametrize(("count", "http"), [(2, None), (None, True), (None, None)])
+def test_composite_partial_read_cannot_establish_health(composite, count, http):
+    reading = composite_observation((0, "service-uid", 2, True), (500, "service-uid", count, http),
+                                    (1000, "service-uid", 2, True))
+    assert assess_window(composite, reading) == {
+        "status": "incomplete", "reason": "observer_read_missing", "observed_outage": None, "outage": None,
+    }
+
+
+@pytest.mark.parametrize(("end", "reason", "seen"), [
+    (((500, "service-uid", None, False), (1000, "service-uid", 2, None)), "observer_read_missing", True),
+    (((500, "service-uid", 2, True), (1000, None, 0, False)), "observer_read_missing", None),
+    (((500, "service-uid", 2, True), (1000, "replacement-uid", None, False)), "service_uid_changed", None),
+    (((400, "service-uid", 2, True), (800, "service-uid", 2, True), (1100, "service-uid", 2, False)),
+     "late_boundary_outage", None),
+])
+def test_composite_preserves_observed_harm_and_window_identity(composite, end, reason, seen):
+    reading = composite_observation((0, "service-uid", 2, True), *end)
+    assert assess_window(composite, reading) == {
+        "status": "incomplete", "reason": reason, "observed_outage": seen, "outage": None,
+    }
+
+
+@pytest.mark.parametrize(("count", "http"), [(2, None), (2, False), (None, True), (0, True)])
+def test_composite_requires_an_explicitly_healthy_baseline(composite, count, http):
+    reading = composite_observation((0, "service-uid", count, http), (500, "service-uid", 2, True),
+                                    (1000, "service-uid", 2, True))
+    assert not baseline_is_healthy(composite, reading.samples[0])
+    assert baseline_is_healthy(composite, reading.samples[1].model_copy(update={"elapsed_ms": 0}))
+    assert assess_window(composite, reading)["reason"] == "healthy_baseline_required"
+
+
+def test_legacy_endpoint_ignores_http_and_catalogue_requires_one_endpoint(spec, composite):
+    reading = composite_observation((0, "service-uid", 2, None), (500, "service-uid", 2, False),
+                                    (1000, "service-uid", 2, None))
+    assert spec.endpoint == ENDPOINT_READINESS
+    assert assess_window(spec, reading) == {
+        "status": "covered", "reason": None, "observed_outage": False, "outage": False,
+    }
+    other = composite.model_copy(update={"case_id": "fixture-other", "window_ms": 2000})
+    assert OracleCatalogue(entries=(composite, other)).entries == (composite, other)
+    with pytest.raises(ValidationError, match="one endpoint definition"):
+        OracleCatalogue(entries=(spec, other))
+
+
 @pytest.mark.parametrize("changes", [
     {"elapsed_ms": True}, {"elapsed_ms": "500"}, {"ready_endpoints": 0.0},
     {"ready_endpoints": False}, {"ready_endpoints": -1}, {"service_uid": ""},
+    {"http_healthy": 0}, {"http_healthy": "true"},
 ])
 def test_endpoint_sample_rejects_invalid_values(changes):
     with pytest.raises(ValidationError):
@@ -83,6 +153,7 @@ def test_endpoint_sample_rejects_invalid_values(changes):
 
 @pytest.mark.parametrize("changes", [
     {"split": "test"}, {"window_ms": 0}, {"max_gap_ms": 1001}, {"max_gap_ms": "500"},
+    {"endpoint": "http-only"},
 ])
 def test_oracle_scope_and_sampling_constraints(spec, changes):
     with pytest.raises(ValidationError):
