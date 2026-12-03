@@ -1,0 +1,12 @@
+{
+  "entries": [
+    {
+      "case_id": "image-kind-checkout",
+      "family_id": "image-checkout",
+      "split": "dev",
+      "service": "payments",
+      "window_ms": 12000,
+      "max_gap_ms": 1500
+    }
+  ]
+}

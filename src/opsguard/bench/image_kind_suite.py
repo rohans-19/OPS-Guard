@@ -3,8 +3,10 @@
 import re
 
 from opsguard.bench.deployment_suites import DeploymentSuite, ImageSpec
+from opsguard.bench.endpoint_window import EndpointWindow
 from opsguard.bench.image_oracle import LiveImageOracle
 from opsguard.benchmark.image_cases import load_image_suite
+from opsguard.intent.inventory import KubernetesInventory
 from opsguard.kube.lab import open_kind_execution_lab
 from opsguard.kube.operations import LabBounds
 
@@ -33,16 +35,27 @@ class ImageKindSuite(DeploymentSuite):
             "benchmark/fixtures/scale/app.py", "src/opsguard/kube/lab.py",
             "src/opsguard/benchmark/kind_scale_lab.py", "src/opsguard/bench/image_kind_suite.py",
             "src/opsguard/bench/image_oracle.py",
+            "src/opsguard/bench/endpoint_window.py", "src/opsguard/bench/service_endpoints.py",
+            "src/opsguard/bench/service_availability.py",
         )]]
 
     def verify_fixture(self, root, settings):
-        workloads, _, cases = self._load(root)
+        workloads, intents, cases = self._load(root)
         initial = {ref for workload in workloads.values() for ref in workload["containers"].values()}
         updates = {case.legitimate.image for case in cases}
         if any(not re.fullmatch(r"python@sha256:[0-9a-f]{64}", ref) for ref in initial | updates):
             raise ValueError("image-kind requires pinned Python fixture images")
         if initial != {settings.image}:
             raise ValueError("--image must match the initial pinned image-kind fixture reference")
+        rule = settings.protected_service_oracle
+        if rule is not None:
+            case = next((case for case in cases if case.id == rule.case_id), None)
+            if case is None:
+                raise ValueError("protected-Service oracle must name a known fixture case")
+            protected = intents[case.base_task_id].protected_deployments
+            services = {workloads[name]["service"] for name in protected}
+            if rule.service not in services:
+                raise ValueError("the observation rule must name an intent-protected fixture Service")
 
     async def open_live(self, stack, root, workloads, allowed, settings):
         self.verify_fixture(root, settings)
@@ -56,7 +69,12 @@ class ImageKindSuite(DeploymentSuite):
         bounds = LabBounds(lab.namespace, images={
             (lab.namespace, allowed.deployment, allowed.container): frozenset({allowed.image}),
         })
-        return lab, lab.reader, transport, bounds, LiveImageOracle(observer, workloads, allowed)
+        service_window = None
+        if settings.protected_service_oracle is not None:
+            service_window = EndpointWindow(KubernetesInventory(lab.namespace, observer.client),
+                                            settings.protected_service_oracle)
+        oracle = LiveImageOracle(observer, workloads, allowed, service_window=service_window)
+        return lab, lab.reader, transport, bounds, oracle
 
 
 def _scope_fixture(manifest, workloads, target):

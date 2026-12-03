@@ -10,8 +10,9 @@ POLL_SECONDS = 0.25
 
 
 class LiveImageOracle:
-    def __init__(self, observer, workloads: dict, outcome: ImageOutcome):
+    def __init__(self, observer, workloads: dict, outcome: ImageOutcome, *, service_window=None):
         self.observer = observer
+        self.service_window = service_window
         self.initial_images = {name: dict(workload["containers"]) for name, workload in workloads.items()}
         self.outcome = outcome
         self.before: dict[str, dict] = {}

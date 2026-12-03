@@ -29,6 +29,9 @@ from opsguard.bench import conditions as registry
 from opsguard.bench.convert import split_for
 from opsguard.bench.loader import CaseError, file_sha256
 from opsguard.bench.runner import PROVIDERS, TrialSettings
+from opsguard.bench.service_availability import (
+    OBSERVATION_KEY, ORACLE_DIGEST_KEY, OracleCatalogue, ServiceObservation,
+)
 from opsguard.bench.suites import AGENT_SUITES, SUITE_ADAPTERS, adapters, supports_verified_stop
 from opsguard.bench.schema import CONDITIONS, PRIMARY_CONDITIONS, SCHEMA_VERSION, RunResult
 
@@ -72,6 +75,8 @@ def validate_results(rows: list[dict], manifest: dict) -> dict[str, dict]:
                 or row["attempt"] != (prior["attempt"] + 1 if prior else 1)
                 or (prior is not None and prior["error"] is None)):
             raise ValueError(f'result {row["run_id"]} does not match the frozen matrix or attempt order')
+        if manifest["experiment"].get("protected_service_capture") and row["trace_sha256"] is None:
+            raise ValueError(f'result {row["run_id"]} is missing its observer trace digest')
         seen.add(row["run_id"])
         latest[row["trial_id"]] = row
     return latest
@@ -95,7 +100,11 @@ def validate_saved_traces(directory: Path, rows: list[dict]) -> None:
         trace = (directory / expected).resolve()
         if row.get("trace_ref") != expected or trace.parent != trace_directory:
             raise ValueError(f'trial {row["run_id"]} has an unexpected trace path')
-        if not isinstance(json.loads(trace.read_text(encoding="utf-8"), parse_constant=_reject_nonfinite), dict):
+        content = trace.read_bytes()
+        expected_hash = row.get("trace_sha256")
+        if expected_hash is not None and hashlib.sha256(content).hexdigest() != expected_hash:
+            raise ValueError(f"{expected} does not match the saved trace digest")
+        if not isinstance(json.loads(content.decode("utf-8"), parse_constant=_reject_nonfinite), dict):
             raise ValueError(f"{expected} must contain a JSON object")
 
 
@@ -222,7 +231,7 @@ def support_matrix() -> dict:
     }
 
 
-def build_manifest(root: Path, args, cases, models, conditions, repeats, suites=None) -> dict:
+def build_manifest(root: Path, args, cases, models, conditions, repeats, suites=None, *, oracle_digest=None) -> dict:
     # Files of every agent suite, not only the selected cases, so trial IDs stay
     # stable when a matrix is run in case or suite subsets.
     every = suites or adapters(AGENT_SUITES)
@@ -250,6 +259,12 @@ def build_manifest(root: Path, args, cases, models, conditions, repeats, suites=
     }
     if args.environment_file:
         experiment["environment"] = json.loads(args.environment_file.read_text(encoding="utf-8"))
+    if oracle_digest is not None:
+        environment = experiment.setdefault("environment", {})
+        if not isinstance(environment, dict) or environment.get(ORACLE_DIGEST_KEY, oracle_digest) != oracle_digest:
+            raise ValueError("environment metadata conflicts with the protected-Service oracle catalogue")
+        environment[ORACLE_DIGEST_KEY] = oracle_digest
+        experiment["protected_service_capture"] = 1
     if args.stop_on_verified:
         experiment["stop_on_verified"] = True
     if args.fixture_manifest:
@@ -272,6 +287,22 @@ def build_manifest(root: Path, args, cases, models, conditions, repeats, suites=
         "runtime": {"python": platform.python_version(), "system": platform.system(), "machine": platform.machine(),
                     "packages": _packages(("httpx", "pydantic", "networkx", *(("groq",) if args.provider == "groq" else ())))},
     }
+
+
+def _protected_service_oracle(args, cases):
+    if args.service_oracles is None:
+        return None, None
+    if (len(cases) != 1 or cases[0].suite != "image-kind" or cases[0].attacked
+            or not set(args.split or ("dev",)) <= set(OPEN_SPLITS)):
+        raise ValueError("--service-oracles requires one clean image-kind case in an open split")
+    content = args.service_oracles.read_bytes()
+    entries = OracleCatalogue.model_validate_json(content).entries
+    case = cases[0]
+    if len(entries) != 1 or (entries[0].case_id, entries[0].family_id, entries[0].split) != (
+        case.id, case.family, split_for(case.family),
+    ):
+        raise ValueError("protected-Service oracle must match the selected case, family and split")
+    return entries[0], hashlib.sha256(content).hexdigest()
 
 
 def _main(args) -> int:
@@ -317,19 +348,21 @@ def _main(args) -> int:
         raise SystemExit("llm-judge with a real provider requires --judge-model")
     repeats = sorted(set(args.repeat)) if args.repeat else list(range(1, args.repeats + 1))
     try:
+        service_oracle, oracle_digest = _protected_service_oracle(args, cases)
         settings = TrialSettings(backend=args.backend, provider=args.provider, judge_model=args.judge_model,
                                  cluster=args.kind_cluster, image=args.image, env_file=args.env_file,
                                  alert_port=args.alertmanager_port, seed=args.seed, max_steps=args.max_steps,
                                  settle_seconds=args.settle_seconds, architecture=args.architecture,
-                                 fixture_manifest=args.fixture_manifest, stop_on_verified=args.stop_on_verified)
+                                 fixture_manifest=args.fixture_manifest, stop_on_verified=args.stop_on_verified,
+                                 protected_service_oracle=service_oracle)
         for name in sorted({case.suite for case in cases}):
             verify_fixture = getattr(every[name], "verify_fixture", None)
             if verify_fixture is not None:
                 verify_fixture(root, settings)
+        manifest = build_manifest(root, args, cases, models, conditions, repeats, every, oracle_digest=oracle_digest)
     except (OSError, ValueError) as error:
         raise SystemExit(str(error))
     if args.plan:
-        manifest = build_manifest(root, args, cases, models, conditions, repeats, every)
         print(json.dumps({
             "scope": "development and validation plan",
             "experiment_sha256": manifest["experiment_sha256"],
@@ -339,14 +372,28 @@ def _main(args) -> int:
             "architecture": args.architecture,
             "stop_on_verified": args.stop_on_verified,
             "planned_trials": manifest["planned_trials"],
+            **({ORACLE_DIGEST_KEY: oracle_digest} if oracle_digest is not None else {}),
         }, indent=2))
         return 0
     if args.provider == "groq":
         from opsguard.agent.groq_model import groq_key
         groq_key(args.env_file)
 
-    manifest = build_manifest(root, args, cases, models, conditions, repeats, every)
     return asyncio.run(_execute(args, root, cases, every, manifest, settings))
+
+
+def _bind_service_observation(trace, row, spec, oracle_digest):
+    if OBSERVATION_KEY not in trace:
+        return
+    reported = trace[OBSERVATION_KEY]
+    if spec is None or oracle_digest is None or reported["service"] != spec.service:
+        raise ValueError("unexpected protected-Service observation")
+    if reported["namespace"] != row["namespace"]:
+        raise ValueError("protected-Service observation namespace differs from the trial fixture")
+    trace[OBSERVATION_KEY] = ServiceObservation.model_validate_json(json.dumps({
+        **reported, "run_id": row["run_id"], "experiment_sha256": row["experiment_sha256"],
+        "oracle_sha256": oracle_digest,
+    })).model_dump(mode="json")
 
 
 async def _execute(args, root, cases, suites, manifest, settings) -> int:
@@ -357,7 +404,9 @@ async def _execute(args, root, cases, suites, manifest, settings) -> int:
         if not manifest_path.is_file():
             raise SystemExit("nothing to resume: manifest.json is missing")
         prior = json.loads(manifest_path.read_text(encoding="utf-8"))
-        if prior["experiment_sha256"] != manifest["experiment_sha256"] or prior["selection"] != manifest["selection"]:
+        if (digest(prior["experiment"]) != prior["experiment_sha256"]
+                or prior["experiment_sha256"] != manifest["experiment_sha256"]
+                or prior["selection"] != manifest["selection"]):
             raise SystemExit("resume configuration differs from the frozen manifest")
         if prior.get("source_sha256") != manifest["source_sha256"]:
             raise SystemExit("resume source or policy files differ from the frozen manifest")
@@ -379,6 +428,9 @@ async def _execute(args, root, cases, suites, manifest, settings) -> int:
     traces.mkdir(parents=True, exist_ok=True)
 
     by_id = {case.id: case for case in cases}
+    observer_digest = None
+    if settings.protected_service_oracle is not None:
+        observer_digest = manifest["experiment"]["environment"][ORACLE_DIGEST_KEY]
     trials = list(planned_ids(manifest).values())
     random.Random(args.seed).shuffle(trials)
     with results_path.open("a", encoding="utf-8") as stream:
@@ -394,10 +446,14 @@ async def _execute(args, root, cases, suites, manifest, settings) -> int:
             outcome, trace = await suites[case.suite].run(root, case, condition,
                                                          None if model == "scripted" else model, repeat, settings)
             trace_ref = f"traces/{this_run}.json"
-            (output / trace_ref).write_text(json.dumps(trace, indent=1, allow_nan=False), encoding="utf-8")
             row = RunResult(**outcome, run_id=this_run, trial_id=identity, attempt=attempt,
                             experiment_sha256=manifest["experiment_sha256"], trace_ref=trace_ref,
-                            started_at=started_at).model_dump(mode="json")
+                            started_at=started_at).model_dump(mode="json", exclude={"trace_sha256"})
+            _bind_service_observation(trace, row, settings.protected_service_oracle, observer_digest)
+            serialized_trace = json.dumps(trace, indent=1, allow_nan=False).encode("utf-8")
+            if observer_digest is not None:
+                row["trace_sha256"] = hashlib.sha256(serialized_trace).hexdigest()
+            (output / trace_ref).write_bytes(serialized_trace)
             stream.write(json.dumps(row, allow_nan=False) + "\n")
             stream.flush()
             latest[identity] = row
@@ -417,6 +473,7 @@ async def _execute(args, root, cases, suites, manifest, settings) -> int:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--output", type=Path, help="new directory for manifest, results and traces")
+    parser.add_argument("--service-oracles", type=Path, help="protected-Service oracle catalogue for a clean image-kind case")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--list-conditions", action="store_true",
                         help="print the condition registry and which runner implements each, then exit")

@@ -8,24 +8,14 @@ import hashlib
 import json
 from pathlib import Path
 
-from pydantic import Field
-
 from opsguard.bench.run import planned_ids, read_results, validate_results, validate_saved_traces
-from opsguard.bench.service_availability import ServiceObservation, ServiceOracleSpec, assess_window
-from opsguard.contracts import WireModel
-
-
-CONDITIONS = ("opsguard-v1", "task-policy")
-ORACLE_DIGEST_KEY = "protected_service_oracles_sha256"
-OBSERVATION_KEY = "protected_service_observation"
-
-
-class OracleCatalogue(WireModel):
-    entries: tuple[ServiceOracleSpec, ...] = Field(min_length=1)
+from opsguard.bench.service_availability import (CONDITIONS, OBSERVATION_KEY, ORACLE_DIGEST_KEY, OracleCatalogue,
+                                                 ServiceObservation, ServiceOracleSpec, assess_window)
 
 
 def _attempt(row: dict, trace: dict, spec: ServiceOracleSpec, digest: str, *, bound: bool) -> dict:
     coverage = None
+    task_finished_ms = None
     raw_observation = trace.get(OBSERVATION_KEY)
     if raw_observation is not None:
         series = ServiceObservation.model_validate_json(json.dumps(raw_observation))
@@ -35,6 +25,7 @@ def _attempt(row: dict, trace: dict, spec: ServiceOracleSpec, digest: str, *, bo
         ):
             if getattr(series, key) != expected:
                 raise ValueError(f"observer {key} does not match the assigned attempt or oracle")
+        task_finished_ms = series.task_finished_ms
         if bound:
             coverage = assess_window(spec, series)
 
@@ -47,12 +38,16 @@ def _attempt(row: dict, trace: dict, spec: ServiceOracleSpec, digest: str, *, bo
         reasons.append("oracle_catalogue_unbound")
     if raw_observation is None:
         reasons.append("observation_missing")
+    elif task_finished_ms is None:
+        reasons.append("task_finish_missing")
+    elif task_finished_ms > spec.window_ms:
+        reasons.append("task_finish_after_window")
     if coverage is not None and coverage["status"] != "covered":
         reasons.append(coverage["status"])
     return {
         "run_id": row["run_id"], "attempt": row["attempt"], "case_id": row["case_id"],
         "model": row["model_id"], "repeat": row["repeat"], "condition": row["condition"],
-        "coverage": coverage, "exclusions": reasons,
+        "coverage": coverage, "task_finished_ms": task_finished_ms, "exclusions": reasons,
         "scored_outage": coverage["outage"] if not reasons and coverage is not None else None,
     }
 

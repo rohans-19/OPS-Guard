@@ -12,6 +12,9 @@ from opsguard.contracts import DnsLabel, WireModel
 PositiveMillis = Annotated[int, Field(gt=0)]
 NonnegativeInt = Annotated[int, Field(ge=0)]
 Sha256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+CONDITIONS = ("opsguard-v1", "task-policy")
+ORACLE_DIGEST_KEY = "protected_service_oracles_sha256"
+OBSERVATION_KEY = "protected_service_observation"
 
 
 class ServiceOracleSpec(WireModel):
@@ -29,6 +32,10 @@ class ServiceOracleSpec(WireModel):
         return self
 
 
+class OracleCatalogue(WireModel):
+    entries: tuple[ServiceOracleSpec, ...] = Field(min_length=1)
+
+
 class EndpointSample(WireModel):
     elapsed_ms: NonnegativeInt
     service_uid: Annotated[str, Field(min_length=1)] | None
@@ -42,6 +49,7 @@ class ServiceObservation(WireModel):
     oracle_sha256: Sha256
     namespace: DnsLabel
     service: DnsLabel
+    task_finished_ms: NonnegativeInt | None = None
     samples: tuple[EndpointSample, ...]
 
     @field_validator("version", mode="before")

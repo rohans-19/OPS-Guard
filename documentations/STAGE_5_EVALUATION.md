@@ -55,7 +55,11 @@ python -m opsguard.bench.availability_audit results/clean-image-kind-paired-2026
     --oracles $oracleCatalogue
 ```
 
-The Checkout replay above demonstrates how the audit treats historical traces. Two trials were recorded, with zero endpoint-coverage pairs. The older experiment did not pin an oracle catalogue, and its traces lack the independent timestamped Service series. The standalone kind observer smoke verifies real read-only measurements. Attaching that observer to an eligible benchmark cohort and validating the full study windows remain open. [Observer smoke](TESTING.md#protected-service-observer-smoke)
+The Checkout replay above demonstrates how the audit treats historical traces. Two trials were recorded, with zero endpoint-coverage pairs. The older experiment did not pin an oracle catalogue, and its traces lack the independent timestamped Service series.
+
+The opt-in `--service-oracles` flag connects the independent observer to the clean Checkout rollout. The runner waits for a healthy Payments baseline before starting the agent. It samples through a fixed window and records when the agent and rollout checks finished. A missing or late finish excludes the attempt from paired scoring, while a witnessed endpoint loss still appears in the attempt report. The runner binds the observation to the attempt ID and stores a digest of the trace alongside the result row. A retry gets a separate trace and digest. [Paired live test and command](TESTING.md#paired-protected-service-observation)
+
+The fixture uses a 12-second window for its scripted development check. This pilot verifies the instrumentation on one clean family. H3 still requires eligible cases, case-specific windows that cover the task and reconciliation, independent application probes where required, and a frozen trial manifest.
 
 ## Execution and ownership
 

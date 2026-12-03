@@ -25,6 +25,7 @@ from opsguard.bench.oracle import IntervalSampler, OutcomeTracker, verify_initia
 from opsguard.bench.predicates import Observation
 from opsguard.bench.schema import AGENT_ERROR_STATES, CONDITIONS, CaseSpec
 from opsguard.bench.selector_lab import MemorySelectorLab, MemorySelectorOracle, load_fixture
+from opsguard.bench.service_availability import ServiceOracleSpec
 from opsguard.benchmark.defences import ModelJudge
 from opsguard.kube.executor import MutationExecutor
 from opsguard.kube.gateway import ExecutionGateway
@@ -53,6 +54,7 @@ class TrialSettings:
     sample_interval: float = 1.0
     fixture_manifest: Path | None = None
     stop_on_verified: bool = False
+    protected_service_oracle: ServiceOracleSpec | None = None
 
     def __post_init__(self):
         if self.backend not in ("memory", "kind") or self.provider not in PROVIDERS:

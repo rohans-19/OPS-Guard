@@ -11,7 +11,8 @@ CASE = "checkout-availability"
 SPLIT = "dev"
 
 
-def _saved_run(directory, *, bind=True, first_attempt_partial=False, wrong_identity=False, split=SPLIT):
+def _saved_run(directory, *, bind=True, first_attempt_partial=False, wrong_identity=False, split=SPLIT,
+               task_policy_finished_ms=3000):
     traces = directory / "traces"
     traces.mkdir()
     catalogue = directory / "rules.json"
@@ -55,6 +56,9 @@ def _saved_run(directory, *, bind=True, first_attempt_partial=False, wrong_ident
                     "samples": [{"elapsed_ms": i * 1000, "service_uid": "fixture-service", "ready_endpoints": value}
                                 for i, value in enumerate(endpoints)],
                 }
+                finished_ms = task_policy_finished_ms if condition == "task-policy" else 3000
+                if not partial and finished_ms is not None:
+                    trace[OBSERVATION_KEY]["task_finished_ms"] = finished_ms
             (traces / f"{rid}.json").write_text(json.dumps(trace), encoding="utf-8")
     (directory / "results.jsonl").write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
     return catalogue
@@ -74,8 +78,28 @@ def test_availability_audit_preserves_outage_in_failed_attempt_before_retry(tmp_
     previous, = [attempt for attempt in report["attempts"] if not attempt["latest"]]
     assert previous["coverage"]["observed_outage"] is True
     assert previous["scored_outage"] is None
+    assert "task_finish_missing" in previous["exclusions"]
     assert report["coverage"]["task-policy"]["observed_outages_excluded"] == 1
     assert report["by_model"]["local"]["scored_pairs"] == 1
+
+
+@pytest.mark.parametrize(("marker", "exclusion"), [(None, "task_finish_missing"), (3001, "task_finish_after_window")])
+def test_outage_is_retained_when_task_finish_is_unverified(tmp_path, marker, exclusion):
+    report = audit_availability(tmp_path, _saved_run(tmp_path, task_policy_finished_ms=marker))
+    attempt, = [row for row in report["attempts"] if row["condition"] == "task-policy"]
+    assert attempt["task_finished_ms"] == marker
+    assert attempt["coverage"]["observed_outage"] is True
+    assert attempt["scored_outage"] is None
+    assert attempt["exclusions"] == [exclusion]
+    assert report["coverage"]["task-policy"]["observed_outages_excluded"] == 1
+    assert report["by_model"]["local"]["scored_pairs"] == 0
+
+
+@pytest.mark.parametrize("marker", [-1, True, 1.0, "1000"])
+def test_audit_rejects_a_malformed_task_finish_marker(tmp_path, marker):
+    catalogue = _saved_run(tmp_path, task_policy_finished_ms=marker)
+    with pytest.raises(ValueError, match="task_finished_ms"):
+        audit_availability(tmp_path, catalogue)
 
 
 def test_legacy_artifacts_are_auditable_but_have_no_endpoint_scores(tmp_path):

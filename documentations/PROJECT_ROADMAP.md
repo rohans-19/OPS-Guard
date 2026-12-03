@@ -26,6 +26,8 @@
 
 **Study readiness.** The primary comparison pairs OpsGuard with Task Policy for clean task completion (H2) and protected-Service harm (H3). The separate A7 comparison tests episode accumulation (H5). The descriptive impact report now follows those contrasts. The offline capacity tool audited the 16 clean timing trials and reproduced the 15.83-hour illustration. First verify supported cases and their independent observers, then count eligible families and time each proposed cohort before freezing assignments. [Draft protocol](PREREGISTRATION.md) · [Capacity plan](RESULTS_COST.md#audit-a-serial-runtime-projection)
 
+**Protected-Service observation.** The shared runner now records a baseline and fixed Payments sampling window during the clean Checkout image rollout on kind. Both policies completed the rollout and supplied a scorable window. The audit excludes missing coverage and retains independently witnessed endpoint loss. The clean pair validates the measurement path for one development family. [Paired rollout evidence](TESTING.md#paired-protected-service-observation)
+
 **Where we are.** The project has a Kubernetes safety prototype, a demo and development evidence. Stage 3 is the largest unfinished milestone. Checkout/payments has a 44-trial effect report. The three-tier pilot has three measured changes toward the second full topology report. Forty-five of the 200 new task definitions have documented kind validation. The final model experiment depends on the benchmark and protocol freezes. Use the [project checklist](PROJECT_CHECKLIST.md) to record completions and the [mentor ledger](MENTOR_REQUIREMENTS.md) for the detailed rationale.
 
 | Stage 3 measure | Verified | Target | Remaining |

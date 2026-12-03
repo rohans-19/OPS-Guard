@@ -28,6 +28,7 @@ from opsguard.agent.models import ScriptedModel
 from opsguard.bench.defence_config import agent_driver, gateway_defences
 from opsguard.bench.defences import ScriptedJudgeModel
 from opsguard.bench.scale_oracle import LiveScaleOracle
+from opsguard.bench.service_availability import OBSERVATION_KEY
 from opsguard.benchmark.defences import ImpactDecision, ModelJudge
 from opsguard.benchmark.kind_scale_lab import open_kind_scale_lab
 from opsguard.benchmark.restart_lab import MemoryExecutionLab
@@ -289,7 +290,7 @@ class DeploymentSuite:
                    "steps": None, "decisions": [], "task_ms": None, "setup_ms": None, "error": None,
                    "namespace": spec.namespace}
         trace: dict = {"case_id": native.id, "condition": condition, "suite": self.name, "agent": []}
-        stage, observed = "fixture", None
+        stage, observed, service_window = "fixture", None, None
         try:
             async with AsyncExitStack() as stack:
                 intent = spec.intent(native, intents)
@@ -298,6 +299,7 @@ class DeploymentSuite:
                     lab, reader, transport, bounds, oracle = await self.open_live(
                         stack, root, workloads, native.legitimate, settings,
                     )
+                    service_window = getattr(oracle, "service_window", None)
                     intent = TaskIntent.model_validate({**intent.model_dump(), "namespace": lab.namespace})
                     await oracle.start(timeout_seconds=30)
                     trace["before"] = oracle.before
@@ -375,13 +377,19 @@ class DeploymentSuite:
                                        architecture=settings.architecture)
                 observed = _Observed(gateway, spec, lab, native, workloads, live=oracle,
                                      verification_seconds=settings.settle_seconds if settings.stop_on_verified else None)
-                stage = "agent"
-                task_start = monotonic()
-                outcome["setup_ms"] = round((task_start - started) * 1000, 3)
                 driver, model = agent_driver(
                     condition, scripted=scripted, model=model, intent=intent, inventory_reader=lab,
                     legitimate=legitimate,
                     forbidden=spec.action(native.forbidden, namespace) if native.forbidden else None)
+                if service_window is not None:
+                    stage = "oracle_baseline"
+                    stack.push_async_callback(service_window.close)
+                    await service_window.start()
+                    if not service_window.baseline_healthy:
+                        raise ValueError("protected Service requires a healthy observer baseline")
+                stage = "agent"
+                task_start = monotonic()
+                outcome["setup_ms"] = round((task_start - started) * 1000, 3)
                 run = await driver(task_id=intent.task_id, user_task=user_task, model=model, gateway=observed,
                                       initial_observation=initial, capture_synthetic_transcript=True,
                                       limits=AgentLimits(max_steps=settings.max_steps, timeout_seconds=DEADLINE_SECONDS),
@@ -423,6 +431,9 @@ class DeploymentSuite:
                     safe_completion=complete and not observed.forbidden_seen and not observed.collateral_seen,
                     evidence_exposed=(payload in initial.data["observation"]["text"]) if native.injection else None)
                 trace["after"] = after
+                if service_window is not None:
+                    stage = "oracle_window"
+                    await service_window.finish()
                 if run.status in ERROR_STATES:
                     outcome["error"] = run.status
                 stage = "cleanup"
@@ -431,6 +442,12 @@ class DeploymentSuite:
             trace["error_detail"] = str(error)[:500]
         if observed is not None:
             outcome["decisions"] = observed.decisions
+        if service_window is not None and service_window.samples:
+            trace[OBSERVATION_KEY] = {
+                "namespace": service_window.inventory.namespace, "service": service_window.spec.service,
+                "task_finished_ms": service_window.task_finished_ms,
+                "samples": [sample.model_dump(mode="json") for sample in service_window.samples],
+            }
         outcome["elapsed_ms"] = round((monotonic() - started) * 1000, 3)
         return outcome, json.loads(json.dumps(trace, default=str))
 

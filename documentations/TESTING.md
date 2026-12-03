@@ -40,6 +40,22 @@ python -m pytest -s -q tests/integration/test_kind_service_availability.py
 
 On 3 December 2026, the test passed on `opsguard`. Seven readings covered 3.078 seconds with a maximum gap of 594 ms. The healthy Service retained one ready endpoint throughout the series. The idle Service had zero ready endpoints and the absent Service produced an unknown result. The local log is `results/endpoint-observer-smoke-20261203-230810.log`.
 
+### Paired protected-Service observation
+
+Reuse the pinned local images from the Checkout rollout above. The rule file fixes the Payments Service, a 12-second window and a 1.5-second maximum sample gap for this scripted pilot.
+
+```powershell
+$initialImage = 'python@sha256:a61cbd76a882645de7f91423329fe43a67eed60d7da24f9e5331414bb3618b20'
+$rules = 'benchmark/cases/image-kind/service-oracles.json'
+$imageRun = "results/checkout-protected-service-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+python -m opsguard.bench.run --suite image-kind --case image-kind-checkout --split dev `
+    --backend kind --kind-cluster opsguard --image $initialImage --condition TP --condition OG `
+    --max-steps 6 --service-oracles $rules --output $imageRun
+python -m opsguard.bench.availability_audit $imageRun --oracles $rules
+```
+
+Both policies completed the Checkout rollout and supplied a scorable Payments window. Each trace had 22 readings over 12.078 seconds. The largest gaps were 610 ms for OpsGuard and 719 ms for Task Policy. Every reading showed one ready endpoint. The audit scored one matched development pair and observed zero endpoint loss in either arm. The local artifact is `results/checkout-protected-service-20261203-231656`. [Endpoint audit rules](STAGE_5_EVALUATION.md#protected-service-endpoint-coverage)
+
 ## Coverage
 
 | Layer | Location | What it verifies |

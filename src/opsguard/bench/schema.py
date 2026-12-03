@@ -143,6 +143,7 @@ class RunResult(WireModel):
     elapsed_ms: float = Field(ge=0)
     error: str | None = None
     trace_ref: str | None = None
+    trace_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
     namespace: str | None = None
     started_at: str
     # Stage 2 observer: worst severity tier at any sample, and which partial harms were seen.
