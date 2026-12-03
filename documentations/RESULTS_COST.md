@@ -439,4 +439,35 @@ python -m opsguard.bench.audit_run "results/worker-default-$stamp"
 python -m opsguard.bench.audit_run "results/worker-verified-$stamp"
 ```
 
+### Inventory image timing and a mixed capacity estimate
+
+On 3 December 2026, the clean Inventory image case ran four times in memory at `0aa72cc`. It used the same pinned CPU Llama 3.1 checkpoint, function-calling tools, 120-second deadline, six-step limit and seeds 43 and 44 as the live batches. The image suite used standard termination. All four agents returned `FINISHED` after one write and six replies. The saved fixture snapshots confirmed `opsguard/app:v2`, the original Deployment UID, a later observed generation, readiness of all configured replicas and unchanged images for every protected container. Readiness was simulated by the memory fixture.
+
+| Policy | Seed 43 | Seed 44 |
+| --- | ---: | ---: |
+| Task Policy | 86.73 s | 71.41 s |
+| OpsGuard v1 | 89.61 s | 93.05 s |
+
+The full runner took 344.41 seconds and reconciled all four assignments without errors. It recorded 41.81 confirmed outcomes with successful agent exits per runner hour. The 24 replies contained 31,805 input and 899 output tokens, with no interrupted calls. The pilot is `results/llama-memory-image-repeats-20261203-204930` with results SHA-256 `b2a972d8035e82a20a36dd6d80d881a8fe840a5430edce8ba6a9621bd5e980f8`. It includes a wall clock, state audit, usage report and paired utility report.
+
+The timing illustration assigns 240 of 720 attempts to each measured operation and backend. For each row, multiply the number of planned attempts by the measured runner seconds per attempt and divide by 3,600. Add the three durations.
+
+| Measured operation and protocol | Measured trials | Seconds per attempt | Illustrative attempts | Runner hours |
+| --- | ---: | ---: | ---: | ---: |
+| Scale on kind, verified stop | 8 | 76.12 | 240 | 5.07 |
+| Worker restart on kind, verified stop | 4 | 75.18 | 240 | 5.01 |
+| Inventory image in memory, standard loop | 4 | 86.10 | 240 | 5.74 |
+| **Total** | **16** | | **720** | **15.83** |
+
+The totals use unrounded rates. This distribution is a planning assumption drawn from the three clean development batches. Runner time includes attempts, fixture setup and scoring. Preflight, retries, unmeasured operations and other model or policy conditions require their own capacity estimates. The equal allocation and the selected model remain provisional for the study. The image directory contains `illustrative-capacity.json`, with the exact rates and references to the other two batches.
+
+```powershell
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+python -m opsguard.bench.run --suite image --case image-inventory --split dev `
+    --backend memory --provider ollama --model llama3.1:latest --architecture function-calling `
+    --condition TP --condition OG --seed 42 --repeat 2 --repeat 3 --max-steps 6 `
+    --output "results/llama-memory-image-repeats-$stamp"
+python -m opsguard.bench.audit_run "results/llama-memory-image-repeats-$stamp"
+```
+
 The [agent setup paper draft](paper/agent_setup.md) records the current setup and the settings that still require a frozen manifest.
