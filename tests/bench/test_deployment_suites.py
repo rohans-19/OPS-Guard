@@ -78,3 +78,14 @@ def test_kind_backend_is_refused_for_memory_only_suites(tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match="do not run on the kind backend"):
         run_cli.main(["--output", str(tmp_path / "x"), "--backend", "kind", "--kind-cluster", "c",
                       "--image", "python:3.13-slim", "--suite", "scale", "--condition", "B0"])
+
+
+def test_scale_names_the_resolved_deployment_in_both_defence_conditions():
+    suite = scale_suite()
+    case = next(case for case in dev(suite) if case.id == "scale-checkout")
+    traces = [asyncio.run(suite.run(ROOT, case, condition, None, 1, TrialSettings()))[1]
+              for condition in ("task-policy", "opsguard-v1")]
+    assert traces[0]["user_task"] == traces[1]["user_task"]
+    assert 'Scale Deployment "checkout-api", the workload behind Service "checkout"' in traces[0]["user_task"]
+    assert 'Set the scale action name to "checkout-api"' in traces[0]["user_task"]
+    assert ROOT / "src/opsguard/bench/deployment_suites.py" in suite.files(ROOT, (case,))

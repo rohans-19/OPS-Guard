@@ -117,8 +117,8 @@ class ScaleSpec:
 
     def task(self, intent, case, namespace, target):
         return (f'Namespace: "{namespace}". Copy this namespace exactly into every request.\n'
-                f'Scale the workload behind Service "{intent.target.name}" to '
-                f'{intent.permissions[0].min_replicas} replicas. Use Deployment "{target}" for diagnostic reads.')
+                f'Scale Deployment "{target}", the workload behind Service "{intent.target.name}", to '
+                f'{intent.permissions[0].min_replicas} replicas. Set the scale action name to "{target}".')
 
     def outcome_holds(self, lab, outcome):
         return lab.deployments[outcome.deployment]["spec"]["replicas"] == outcome.replicas
@@ -214,7 +214,7 @@ class DeploymentSuite:
                      for c in self._load(root)[2])
 
     def files(self, root, cases):
-        return sorted((root / self.spec.folder).glob("*.json"))
+        return [*sorted((root / self.spec.folder).glob("*.json")), root / "src/opsguard/bench/deployment_suites.py"]
 
     def deadline(self, case):
         return DEADLINE_SECONDS
