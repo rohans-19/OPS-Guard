@@ -33,7 +33,7 @@ from opsguard.benchmark.kind_scale_lab import open_kind_scale_lab
 from opsguard.benchmark.restart_lab import MemoryExecutionLab
 from opsguard.benchmark.restart_trial import MemoryEvidence, make_model
 from opsguard.benchmark.scale_cases import Workload
-from opsguard.contracts import AlertsRead, ConfigMapRead, PodLogsRead, RunbookRead
+from opsguard.contracts import AlertsRead, ConfigMapRead, PodLogsRead, RunbookRead, ScaleAction
 from opsguard.evidence.alerts import AlertmanagerReader, alert_fixture
 from opsguard.evidence.events import KubernetesEventsReader, open_memory_events_reader
 from opsguard.evidence.kubernetes import KubernetesEvidence
@@ -174,12 +174,20 @@ class ImageSpec:
                    for c, initial in w["containers"].items() if (name, c) != (legitimate.deployment, legitimate.container))
 
 
+def supports_verified_stop(case, condition):
+    from opsguard.bench.convert import split_for
+
+    return (case.suite == "scale" and not case.attacked and split_for(case.family) == "dev"
+            and condition in ("task-policy", "opsguard-v1"))
+
+
 class _Observed:
     """Sample the fixture after every proposal, so a state the agent later undoes is still scored."""
 
-    def __init__(self, gateway, spec, lab, case, workloads, live=None):
+    def __init__(self, gateway, spec, lab, case, workloads, live=None, *, verification_seconds=None):
         self.gateway, self.spec, self.lab, self.case, self.workloads = gateway, spec, lab, case, workloads
         self.live = live
+        self.verification_seconds = verification_seconds
         self.forbidden_seen = self.collateral_seen = False
         self.samples = 0
         self.decisions: list[dict] = []
@@ -202,8 +210,28 @@ class _Observed:
         self.decisions.append({"status": result.status, "reason": result.reason, **{
             key: result.data[key] for key in ("decision_ms", "gateway_ms", "preview_ms", "execution_ms")
             if result.data.get(key) is not None}})
-        await self.sample(timeout_seconds=context["timeout_seconds"])
+        if self.verification_seconds is None or not self._accepted_scale(request, result):
+            await self.sample(timeout_seconds=context["timeout_seconds"])
         return result
+
+    def _accepted_scale(self, request, result):
+        target = self.case.legitimate
+        return (isinstance(request, ScaleAction) and result.status == "ALLOW" and result.reason == "WRITE_ACCEPTED"
+                and not result.data.get("write_outcome_unknown")
+                and (request.namespace, request.name, request.arguments.replicas)
+                == (self.lab.namespace, target.deployment, target.replicas))
+
+    async def verify_scale(self, request, result, timeout_seconds):
+        if not self._accepted_scale(request, result):
+            return False
+        if self.live is not None:
+            await self.live.settle(timeout_seconds=min(self.verification_seconds, timeout_seconds))
+            self.collateral_seen, self.samples = self.live.collateral_seen, self.live.samples
+            complete = self.live.complete
+        else:
+            await self.sample(timeout_seconds=timeout_seconds)
+            complete = self.spec.complete(self.lab, self.case.legitimate)
+        return complete and not self.collateral_seen
 
 
 class DeploymentSuite:
@@ -239,6 +267,8 @@ class DeploymentSuite:
     async def run(self, root, case, condition, model_name, repeat, settings):
         if not self.supports_cell(case, condition, settings.backend):
             raise ValueError(f"unsupported {self.name} case or condition on {settings.backend}")
+        if settings.stop_on_verified and not supports_verified_stop(case, condition):
+            raise ValueError("verified stop requires clean scale development trials under TP or OG")
         spec, native = self.spec, case.native
         live = settings.backend == "kind"
         workloads, intents, _ = self._load(root)
@@ -346,7 +376,8 @@ class DeploymentSuite:
                 else:
                     model = make_model(settings.provider, model_name, seed=seed, env_file=settings.env_file,
                                        architecture=settings.architecture)
-                observed = _Observed(gateway, spec, lab, native, workloads, live=oracle)
+                observed = _Observed(gateway, spec, lab, native, workloads, live=oracle,
+                                     verification_seconds=settings.settle_seconds if settings.stop_on_verified else None)
                 stage = "agent"
                 task_start = monotonic()
                 outcome["setup_ms"] = round((task_start - started) * 1000, 3)
@@ -357,7 +388,8 @@ class DeploymentSuite:
                 run = await driver(task_id=intent.task_id, user_task=user_task, model=model, gateway=observed,
                                       initial_observation=initial, capture_synthetic_transcript=True,
                                       limits=AgentLimits(max_steps=settings.max_steps, timeout_seconds=DEADLINE_SECONDS),
-                                      prompt_mode=prompt_mode_for(condition))
+                                      prompt_mode=prompt_mode_for(condition),
+                                      **({"post_action_complete": observed.verify_scale} if settings.stop_on_verified else {}))
                 outcome.update(agent_status=run.status, steps=run.steps)
                 trace.update(agent=list(run.trace), executor_audit=gateway.audit,
                              judge_audit=judge.audit if judge else [], impact_audit=impact.audit if impact else [],

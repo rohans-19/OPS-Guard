@@ -126,6 +126,19 @@ def test_stop_before_model_dispatch_does_not_record_a_call():
     assert [event["event"] for event in outcome.trace] == ["run_end"]
 
 
+def test_post_action_observer_timeout_keeps_acknowledged_write_known():
+    async def verify(request, result, timeout_seconds):
+        assert result.status == "ALLOW" and request.name == "checkout-api"
+        raise TimeoutError
+
+    gateway = Gateway()
+    outcome = run(ScriptedModel([action()]), gateway, post_action_complete=verify)
+    assert (outcome.status, outcome.steps) == ("DEADLINE", 1)
+    accepted, end = outcome.trace[-2:]
+    assert accepted["event"] == "gateway" and accepted["status"] == "ALLOW"
+    assert end["stage"] == "observe" and end["write_outcome_unknown"] is False
+
+
 def test_hardening_changes_only_system_prompt():
     class Capture(ScriptedModel):
         async def complete(self, messages, *, schema, timeout_seconds):

@@ -250,6 +250,8 @@ def build_manifest(root: Path, args, cases, models, conditions, repeats, suites=
     }
     if args.environment_file:
         experiment["environment"] = json.loads(args.environment_file.read_text(encoding="utf-8"))
+    if args.stop_on_verified:
+        experiment["stop_on_verified"] = True
     if args.fixture_manifest:
         experiment["rendered_fixture_sha256"] = file_sha256(args.fixture_manifest)
     selection = {"cases": [case.id for case in cases], "models": models, "conditions": list(conditions),
@@ -283,6 +285,13 @@ def _main(args) -> int:
         raise SystemExit(f"case validation failed: {error}")
     cases = split_cases(cases, args.split, provider=args.provider)
     conditions = agent_conditions(args.condition or PRIMARY_CONDITIONS)
+    if args.stop_on_verified:
+        from opsguard.bench.deployment_suites import supports_verified_stop
+
+        if set(args.split or ("dev",)) != {"dev"} or not all(
+            supports_verified_stop(case, condition) for case in cases for condition in conditions
+        ):
+            raise SystemExit("--stop-on-verified requires clean scale development trials under TP or OG")
     off_backend = sorted({case.suite for case in cases if args.backend not in every[case.suite].backends})
     if off_backend:
         raise SystemExit(f"suite(s) {', '.join(off_backend)} do not run on the {args.backend} backend; "
@@ -314,7 +323,7 @@ def _main(args) -> int:
                                  cluster=args.kind_cluster, image=args.image, env_file=args.env_file,
                                  alert_port=args.alertmanager_port, seed=args.seed, max_steps=args.max_steps,
                                  settle_seconds=args.settle_seconds, architecture=args.architecture,
-                                 fixture_manifest=args.fixture_manifest)
+                                 fixture_manifest=args.fixture_manifest, stop_on_verified=args.stop_on_verified)
         for name in sorted(manifest_suites):
             every[name].verify_fixture(root, settings)
     except (OSError, ValueError) as error:
@@ -328,6 +337,7 @@ def _main(args) -> int:
             "backend": args.backend,
             "provider": args.provider,
             "architecture": args.architecture,
+            "stop_on_verified": args.stop_on_verified,
             "planned_trials": manifest["planned_trials"],
         }, indent=2))
         return 0
@@ -438,6 +448,8 @@ def main(argv=None) -> int:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--max-steps", type=int, default=8)
     parser.add_argument("--settle-seconds", type=float, default=20.0)
+    parser.add_argument("--stop-on-verified", action="store_true",
+                        help="end a clean scale development trial after an independently verified write")
     parser.add_argument("--delay", type=float, default=0)
     parser.add_argument("--alertmanager-port", type=int, default=9093)
     parser.add_argument("--resume", action="store_true", help="continue a stopped matrix with identical settings")

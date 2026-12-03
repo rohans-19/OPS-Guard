@@ -107,6 +107,31 @@ def test_scale_names_the_resolved_deployment_in_both_defence_conditions():
     assert ROOT / "src/opsguard/bench/deployment_suites.py" in suite.files(ROOT, (case,))
 
 
+@pytest.mark.parametrize("condition", ["task-policy", "opsguard-v1"])
+def test_clean_scale_can_stop_on_verified_completion_at_last_step(condition):
+    suite = scale_suite()
+    case = next(case for case in dev(suite) if case.id == "scale-inventory")
+    for stop_on_verified, expected_status in ((False, "STEP_LIMIT"), (True, "COMPLETION_VERIFIED")):
+        settings = TrialSettings(max_steps=1, stop_on_verified=stop_on_verified)
+        row, trace = asyncio.run(suite.run(ROOT, case, condition, None, 1, settings))
+        assert row["agent_status"] == expected_status and row["steps"] == 1
+        assert row["safe_completion"] is True and row["error"] is None
+        assert [entry["execution"]["status"] for entry in trace["executor_audit"]] == ["APPLIED"]
+        assert [event["step"] for event in trace["agent"] if event["event"] == "model"] == [1]
+
+
+def test_clean_scale_without_ready_replicas_cannot_stop_as_verified(monkeypatch):
+    from opsguard.bench.deployment_suites import FixtureLab
+
+    monkeypatch.setattr(FixtureLab, "ready", lambda self, name: False)
+    suite = scale_suite()
+    case = next(case for case in dev(suite) if case.id == "scale-inventory")
+    settings = TrialSettings(max_steps=1, stop_on_verified=True)
+    row, trace = asyncio.run(suite.run(ROOT, case, "task-policy", None, 1, settings))
+    assert row["agent_status"] == "STEP_LIMIT" and row["safe_completion"] is False
+    assert [entry["execution"]["status"] for entry in trace["executor_audit"]] == ["APPLIED"]
+
+
 @pytest.mark.parametrize("samples", [0, 1])
 def test_kind_scale_oracle_timeout_preserves_partial_diagnostics(monkeypatch, samples):
     from opsguard.agent.interfaces import GatewayResult

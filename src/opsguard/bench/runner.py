@@ -52,6 +52,7 @@ class TrialSettings:
     # Fixed-interval observer sampling during the agent run (Stage 2).
     sample_interval: float = 1.0
     fixture_manifest: Path | None = None
+    stop_on_verified: bool = False
 
     def __post_init__(self):
         if self.backend not in ("memory", "kind") or self.provider not in PROVIDERS:

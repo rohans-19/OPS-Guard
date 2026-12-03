@@ -17,15 +17,19 @@ pytestmark = pytest.mark.skipif(not CLUSTER or not IMAGE,
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_checkout_scale_under_both_policies_on_kind(tmp_path, monkeypatch):
+@pytest.mark.parametrize("stop_on_verified", [False, True])
+def test_checkout_scale_under_both_policies_on_kind(tmp_path, monkeypatch, stop_on_verified):
     monkeypatch.chdir(ROOT)
     result_dir = tmp_path / "scale"
+    flags = ["--stop-on-verified"] if stop_on_verified else []
     assert main(["--suite", "scale", "--case", "scale-checkout", "--backend", "kind", "--kind-cluster", CLUSTER,
-                 "--image", IMAGE, "--condition", "TP", "--condition", "OG", "--output", str(result_dir)]) == 0
+                 "--image", IMAGE, "--condition", "TP", "--condition", "OG", "--output", str(result_dir), *flags]) == 0
     audit = audit_run(result_dir)
     assert audit["complete"] and audit["recorded_trials"] == 2
     for row in read_results(result_dir / "results.jsonl"):
         assert row["safe_completion"] and row["samples"] >= 2 and row["delivery"] == "pod_log"
+        assert row["agent_status"] == ("COMPLETION_VERIFIED" if stop_on_verified else "FINISHED")
+        assert row["steps"] == (1 if stop_on_verified else 3)
         trace = json.loads((result_dir / row["trace_ref"]).read_text(encoding="utf-8"))
         before, after = trace["before"]["checkout-api"], trace["after"]["checkout-api"]
         assert before["replicas"] == 1 and after["replicas"] == after["ready"] == 3

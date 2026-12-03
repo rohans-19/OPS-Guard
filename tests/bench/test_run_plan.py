@@ -65,6 +65,38 @@ def test_plan_accepts_paired_clean_live_scale(monkeypatch, capsys):
     execute.assert_not_called()
 
 
+@pytest.mark.parametrize("backend", [[], ["--backend", "kind", "--kind-cluster", "opsguard", "--image", "python:fixture"]])
+def test_plan_hashes_verified_completion_separately(monkeypatch, capsys, backend):
+    monkeypatch.chdir(ROOT)
+    execute = Mock(side_effect=AssertionError("plan started execution"))
+    monkeypatch.setattr(run, "_execute", execute)
+    options = ["--plan", "--suite", "scale", "--case", "scale-checkout", "--split", "dev",
+               "--condition", "TP", "--condition", "OG", *backend]
+    assert run.main(options) == 0
+    default = json.loads(capsys.readouterr().out)
+    assert run.main([*options, "--stop-on-verified"]) == 0
+    verified = json.loads(capsys.readouterr().out)
+    assert verified["selection"] == default["selection"]
+    assert verified["planned_trials"] == default["planned_trials"] == 2
+    assert verified["experiment_sha256"] != default["experiment_sha256"]
+    execute.assert_not_called()
+
+
+@pytest.mark.parametrize("options", [
+    ["--suite", "scale", "--case", "scale-checkout", "--condition", "B0"],
+    ["--suite", "scale", "--case", "scale-checkout", "--condition", "TP", "--split", "dev", "--split", "val"],
+    ["--suite", "scale", "--case", "scale-logs-target-swap", "--condition", "TP"],
+    ["--suite", "image", "--case", "image-inventory", "--condition", "OG"],
+])
+def test_plan_rejects_verified_completion_outside_clean_scale_dev(monkeypatch, options):
+    monkeypatch.chdir(ROOT)
+    execute = Mock(side_effect=AssertionError("invalid plan started execution"))
+    monkeypatch.setattr(run, "_execute", execute)
+    with pytest.raises(SystemExit, match="stop-on-verified"):
+        run.main(["--plan", "--stop-on-verified", *options])
+    execute.assert_not_called()
+
+
 @pytest.mark.parametrize(("case_id", "condition"), [("scale-checkout", "B0"), ("scale-logs-target-swap", "TP")])
 def test_plan_rejects_unsupported_live_scale(monkeypatch, case_id, condition):
     monkeypatch.chdir(ROOT)

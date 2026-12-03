@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 import hashlib
 import json
@@ -15,7 +16,7 @@ from pydantic import ValidationError
 from opsguard.agent.interfaces import (
     ActionStep, FinishStep, Gateway, GatewayResult, Message, ModelAdapter, ModelReply, ReadStep, Step,
 )
-from opsguard.contracts import parse_json
+from opsguard.contracts import SupportedAction, parse_json
 
 from opsguard.agent.sanitize import present, system_suffix
 
@@ -118,6 +119,7 @@ async def run_agent(
     initial_observation: GatewayResult | None = None,
     on_event=None,
     completion: asyncio.Event | None = None,
+    post_action_complete: Callable[[SupportedAction, GatewayResult, float], Awaitable[bool]] | None = None,
 ) -> AgentRun:
     if prompt_mode not in PROMPT_MODES:
         raise ValueError("unsupported prompt mode")
@@ -231,6 +233,14 @@ async def run_agent(
                 # A write may already have committed; stop instead of letting the model retry.
                 phase = "action_pending" if result.data.get("write_outcome_unknown", True) else "observe"
                 return finish("GATEWAY_ERROR")
+            if post_action_complete is not None and isinstance(step, ActionStep) and result.status == "ALLOW":
+                verified = await _bounded_call(
+                    lambda timeout: post_action_complete(step.request, result, timeout), deadline=deadline, stop=stop,
+                )
+                if verified:
+                    trace.append({"event": "completion_verified", "step": step_number,
+                                  "decision_id": result.decision_id})
+                    return finish("COMPLETION_VERIFIED", "Independent observer verified the requested outcome.")
             if isinstance(step, ActionStep) and result.status in ("BLOCK", "ESCALATE"):
                 request = step.request
                 key = json.dumps(request.model_dump(), sort_keys=True, separators=(",", ":"))
