@@ -471,3 +471,41 @@ python -m opsguard.bench.audit_run "results/llama-memory-image-repeats-$stamp"
 ```
 
 The [agent setup paper draft](paper/agent_setup.md) records the current setup and the settings that still require a frozen manifest.
+
+### Audit a serial runtime projection
+
+Use the offline capacity command to price each planned group of cases with its own saved development pilot. The audit checks every assigned trial and trace. Timing evidence must come from one completed runner invocation with the same model digest, agent architecture, step and time budgets, suite, backend, conditions and termination protocol. Pilot paths are relative to the plan file. A timed attempt can end in a harness error, so the report shows error and safe-completion counts alongside each rate.
+
+Save a plan such as this in `results/study-capacity-plan.json`. The 40 clean scale cases below are an illustrative allocation. Supply the actual eligible case count once the study list is reviewed.
+
+```json
+{
+  "budget_hours": 24,
+  "preflight_seconds": null,
+  "provider": "ollama",
+  "model": "llama3.1:latest",
+  "model_digest": "46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e",
+  "architecture": "function-calling",
+  "max_steps": 6,
+  "cohorts": [{
+    "id": "clean-scale-kind",
+    "suite": "scale",
+    "backend": "kind",
+    "case_class": "clean",
+    "conditions": ["task-policy", "opsguard-v1"],
+    "deadline_seconds": 120,
+    "stop_on_verified": true,
+    "case_count": 40,
+    "repeats": 3,
+    "pilot_run": "llama-kind-scale-repeats-20261203-195046",
+    "retry_attempts": null
+  }]
+}
+```
+
+```powershell
+python -m opsguard.bench.capacity results/study-capacity-plan.json `
+    --output results/study-capacity-projection.json
+```
+
+Include every proposed group in the plan and use `null` for unknown case counts, pilot paths, retry allowances or preflight time. The command currently accepts clean development timing evidence. Use `case_class` `protected-service` with a null pilot for the pending H3 cohort. Auditing the three saved batches above gives a priced runner subtotal of **15.82685991 hours** for the illustrative 720 attempts, based on 16 completed clean development attempts. The full serial projection remains unknown until all planned cohorts and allowances have evidence. Even a complete projection estimates throughput under the observed conditions.
