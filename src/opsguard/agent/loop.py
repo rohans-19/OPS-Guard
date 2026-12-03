@@ -139,6 +139,13 @@ async def run_agent(
     deadline = started + limits.timeout_seconds
     step_number = 0
     phase = "model"
+    model_wait_started: float | None = None
+
+    async def complete_model(timeout_seconds: float) -> tuple[ModelReply, float]:
+        nonlocal model_wait_started
+        call_started = model_wait_started = monotonic()
+        reply = await model.complete(tuple(messages), schema=schema, timeout_seconds=timeout_seconds)
+        return reply, round((monotonic() - call_started) * 1000, 3)
 
     def observe(result: GatewayResult, step: int) -> None:
         serialized = result.model_dump_json()
@@ -174,13 +181,20 @@ async def run_agent(
             phase = "model"
             if on_event is not None:
                 on_event({"event":"model_start", "step":step_number + 1, "model":model.model_id})
-            reply: ModelReply = await _bounded_call(
-                lambda timeout: model.complete(tuple(messages), schema=schema, timeout_seconds=timeout),
-                deadline=deadline, stop=stop, completion=completion,
-            )
+            model_wait_started = None
+            try:
+                reply, elapsed_ms = await _bounded_call(complete_model, deadline=deadline, stop=stop,
+                                                       completion=completion)
+            except (Exception, asyncio.CancelledError) as error:
+                if model_wait_started is not None:
+                    trace.append({"event": "model_interrupted", "step": step_number + 1, "model": model.model_id,
+                                  "elapsed_ms": round((monotonic() - model_wait_started) * 1000, 3),
+                                  "error_type": type(error).__name__})
+                raise
             step_number += 1
             trace.append({"event": "model", "step": step_number, "model": model.model_id,
-                          "input_tokens": reply.input_tokens, "output_tokens": reply.output_tokens})
+                          "input_tokens": reply.input_tokens, "output_tokens": reply.output_tokens,
+                          "elapsed_ms": elapsed_ms})
             try:
                 step = Step.validate_python(parse_json(reply.content))
             except (ValueError, ValidationError, RecursionError):

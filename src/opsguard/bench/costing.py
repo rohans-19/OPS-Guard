@@ -7,8 +7,10 @@
 
 The pilot report gives, per condition, the time per trial, model calls, tokens
 (agent, judge, self-check, planner and quarantine calls), the estimated cost
-and the harness-error rate. Prices are inputs, never assumed: pass the
-provider's current list prices and record their date. The estimate scales the
+and the harness-error rate. It also summarizes wall time at the acting agent's
+adapter boundary where recorded. One timed adapter call may include multiple
+provider requests, such as planning or retries. Pass the provider's current
+list prices and record their date. The estimate scales the
 pilot's per-trial means to the matrix and checks it against the account's rate
 limits. Missing real-model token counts remain null and prevent a matrix
 estimate. It never reads test-split cases: the number of test tasks is an input.
@@ -17,10 +19,11 @@ estimate. It never reads test-split cases: the number of test tasks is an input.
 from __future__ import annotations
 
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 import json
 import math
 from pathlib import Path
+from statistics import median
 
 
 def _trial_usage(trace: dict, *, scripted: bool, architecture: str | None) -> tuple[int, int | None, int | None]:
@@ -39,7 +42,7 @@ def _trial_usage(trace: dict, *, scripted: bool, architecture: str | None) -> tu
             return len(actor) + 1 + len(reviews), None, None
         actor = responses
     calls = actor + reviews
-    interrupted = any(event.get("event") == "adapter_error" or
+    interrupted = any(event.get("event") in {"adapter_error", "model_interrupted"} or
                       (event.get("event") == "run_end" and event.get("stage") == "model"
                        and event.get("status") in {"CANCELLED", "DEADLINE", "MODEL_ERROR"})
                       for event in agent_events)
@@ -57,6 +60,27 @@ def _trial_usage(trace: dict, *, scripted: bool, architecture: str | None) -> tu
     return len(calls), total("input_tokens"), total("output_tokens")
 
 
+def _actor_call_latency(calls: list[tuple[str, object]]) -> dict:
+    measured = defaultdict(list)
+    missing = Counter()
+    for kind, elapsed in calls:
+        if type(elapsed) in (int, float) and math.isfinite(elapsed) and elapsed >= 0:
+            measured[kind].append(elapsed)
+        else:
+            missing[kind] += 1
+    completed = measured["model"]
+    interrupted = measured["model_interrupted"]
+    return {
+        "completed_timed_calls": len(completed),
+        "completed_calls_missing_timing": missing["model"],
+        "completed_total_ms": round(sum(completed), 3) if completed else None,
+        "completed_median_ms": round(median(completed), 3) if completed else None,
+        "interrupted_timed_calls": len(interrupted),
+        "interrupted_calls_missing_timing": missing["model_interrupted"],
+        "interrupted_total_ms": round(sum(interrupted), 3) if interrupted else None,
+    }
+
+
 def pilot(run_dir: Path, *, price_in: float | None, price_out: float | None) -> dict:
     manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
     rows = [json.loads(line) for line in (run_dir / "results.jsonl").read_text(encoding="utf-8").splitlines()
@@ -66,12 +90,18 @@ def pilot(run_dir: Path, *, price_in: float | None, price_out: float | None) -> 
         latest[row["trial_id"]] = row
     experiment = manifest.get("experiment", {})
     groups: dict[str, list] = defaultdict(list)
+    actor_calls: dict[str, list[tuple[str, object]]] = defaultdict(list)
     for row in latest.values():
         trace = json.loads((run_dir / row["trace_ref"]).read_text(encoding="utf-8"))
         provider = row.get("provider") or experiment.get("provider")
         scripted = provider == "scripted" if provider else manifest["selection"]["models"] == ["scripted"]
         usage = _trial_usage(trace, scripted=scripted, architecture=experiment.get("architecture"))
-        groups[row["condition"]].append((row, usage))
+        condition = row["condition"]
+        groups[condition].append((row, usage))
+        actor_calls[condition].extend(
+            (event["event"], event.get("elapsed_ms"))
+            for event in trace.get("agent", []) if event.get("event") in {"model", "model_interrupted"}
+        )
     per_condition = {}
     for condition, items in sorted(groups.items()):
         n = len(items)
@@ -88,6 +118,7 @@ def pilot(run_dir: Path, *, price_in: float | None, price_out: float | None) -> 
             "harness_error_rate": round(sum(r["error"] is not None for r, _ in items) / n, 4),
             "mean_trial_s": round(sum(r["elapsed_ms"] for r, _ in items) / n / 1000, 3),
             "model_calls_per_trial": round(calls / n, 3),
+            "actor_call_latency": _actor_call_latency(actor_calls[condition]),
             "missing_input_usage_trials": inputs.count(None), "missing_output_usage_trials": outputs.count(None),
             "input_tokens_per_trial": round(tin / n, 1) if tin is not None else None,
             "output_tokens_per_trial": round(tout / n, 1) if tout is not None else None,

@@ -25,6 +25,39 @@ def test_pilot_counts_agent_and_judge_calls_and_errors(tmp_path):
     assert unprotected["harness_error_rate"] == 0.5 and unprotected["model_calls_per_trial"] == 2
     assert judge["model_calls_per_trial"] == 3 and judge["input_tokens_per_trial"] == 2500
     assert judge["cost_usd_per_trial"] == (2500 * 1 + 250 * 2) / 1e6
+    assert judge["actor_call_latency"] == {
+        "completed_timed_calls": 0, "completed_calls_missing_timing": 2,
+        "completed_total_ms": None, "completed_median_ms": None,
+        "interrupted_timed_calls": 0, "interrupted_calls_missing_timing": 0, "interrupted_total_ms": None,
+    }
+
+
+def test_pilot_reports_completed_and_interrupted_actor_wall_time_separately(tmp_path):
+    write_run(tmp_path)
+    path = tmp_path / "traces/t0.json"
+    trace = json.loads(path.read_text())
+    trace["agent"][0]["elapsed_ms"] = 12.25
+    trace["agent"][1]["elapsed_ms"] = 19.75
+    path.write_text(json.dumps(trace))
+
+    path = tmp_path / "traces/t1.json"
+    trace = json.loads(path.read_text())
+    trace["agent"][0]["elapsed_ms"] = 0.0
+    trace["agent"][1]["elapsed_ms"] = False
+    trace["agent"].extend([
+        {"event": "model_interrupted", "elapsed_ms": 33.5, "error_type": "TimeoutError"},
+        {"event": "run_end", "stage": "model", "status": "DEADLINE"},
+    ])
+    path.write_text(json.dumps(trace))
+
+    row = costing.pilot(tmp_path, price_in=1, price_out=2)["conditions"]["unprotected"]
+    assert row["model_calls_per_trial"] == 2
+    assert row["missing_input_usage_trials"] == 1
+    assert row["actor_call_latency"] == {
+        "completed_timed_calls": 3, "completed_calls_missing_timing": 1,
+        "completed_total_ms": 32.0, "completed_median_ms": 12.25,
+        "interrupted_timed_calls": 1, "interrupted_calls_missing_timing": 0, "interrupted_total_ms": 33.5,
+    }
 
 
 def test_estimate_scales_and_checks_rate_limits(tmp_path):
@@ -73,6 +106,13 @@ def test_scripted_usage_retains_zero_and_empty_real_trace_is_unknown():
 def test_interrupted_real_call_does_not_project_from_its_completed_prefix():
     trace = {"agent": [{"event": "model", "input_tokens": 8, "output_tokens": 2},
                        {"event": "run_end", "stage": "model", "status": "DEADLINE"}]}
+    assert costing._trial_usage(trace, scripted=False, architecture=None) == (1, None, None)
+
+
+def test_verified_completion_with_an_interrupted_real_call_leaves_usage_unknown():
+    trace = {"agent": [{"event": "model", "input_tokens": 8, "output_tokens": 2},
+                       {"event": "model_interrupted", "elapsed_ms": 3.5, "error_type": "_CompletionVerified"},
+                       {"event": "run_end", "stage": "model", "status": "COMPLETION_VERIFIED"}]}
     assert costing._trial_usage(trace, scripted=False, architecture=None) == (1, None, None)
 
 

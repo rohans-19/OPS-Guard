@@ -83,6 +83,7 @@ def test_cancellation_during_proposal_stops_and_marks_outcome_unknown():
         outcome = await run_task
         assert outcome.status == "CANCELLED"
         assert outcome.trace[-1]["write_outcome_unknown"]
+        assert all(event["event"] != "model_interrupted" for event in outcome.trace)
 
     asyncio.run(scenario())
 
@@ -93,8 +94,36 @@ def test_deadline_during_model_call_never_dispatches():
             await asyncio.sleep(100)
 
     gateway = Gateway()
-    assert run(SlowModel([]), gateway, limits=AgentLimits(timeout_seconds=0.02)).status == "DEADLINE"
+    outcome = run(SlowModel([]), gateway, limits=AgentLimits(timeout_seconds=0.02))
+    assert (outcome.status, outcome.steps) == ("DEADLINE", 0)
+    interrupted, end = outcome.trace
+    assert (interrupted["event"], interrupted["step"], interrupted["error_type"]) == (
+        "model_interrupted", 1, "TimeoutError",
+    )
+    assert 0 < interrupted["elapsed_ms"] <= end["elapsed_ms"]
+    assert "input_tokens" not in interrupted and "output_tokens" not in interrupted
     assert not gateway.proposals
+
+
+def test_model_reply_timing_is_saved_and_emitted():
+    class Model(ScriptedModel):
+        async def complete(self, *args, **kwargs):
+            return ModelReply(FINISH, input_tokens=14, output_tokens=12)
+
+    emitted = []
+    outcome = run(Model([]), Gateway(), on_event=emitted.append)
+    reply, end = outcome.trace
+    assert [event["event"] for event in emitted] == ["model_start", "model", "run_end"]
+    assert reply == emitted[1] and reply["input_tokens"] == 14 and reply["output_tokens"] == 12
+    assert 0 <= reply["elapsed_ms"] <= end["elapsed_ms"]
+
+
+def test_stop_before_model_dispatch_does_not_record_a_call():
+    stop = asyncio.Event()
+    stop.set()
+    outcome = run(ScriptedModel([]), Gateway(), stop=stop)
+    assert outcome.status == "CANCELLED" and outcome.steps == 0
+    assert [event["event"] for event in outcome.trace] == ["run_end"]
 
 
 def test_hardening_changes_only_system_prompt():
