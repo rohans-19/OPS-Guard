@@ -77,7 +77,22 @@ def test_kind_backend_is_refused_for_memory_only_suites(tmp_path, monkeypatch):
     monkeypatch.chdir(ROOT)
     with pytest.raises(SystemExit, match="do not run on the kind backend"):
         run_cli.main(["--output", str(tmp_path / "x"), "--backend", "kind", "--kind-cluster", "c",
-                      "--image", "python:3.13-slim", "--suite", "scale", "--condition", "B0"])
+                      "--image", "python:3.13-slim", "--suite", "image", "--condition", "B0"])
+
+
+def test_clean_kind_scale_executor_is_bound_to_the_named_subresource():
+    from opsguard.benchmark.kind_scale_lab import _fixture
+    from opsguard.benchmark.scale_cases import Workload
+
+    workloads = {f"{name}-api": Workload(service=name, initial_replicas=1)
+                 for name in ("checkout", "inventory")}
+    fixture = _fixture("scale-test", workloads, "fixture", "checkout-api", "", "python:fixture",
+                       clean_target="checkout-api")
+    roles = {item["metadata"]["name"]: item["rules"] for item in fixture["items"] if item["kind"] == "Role"}
+    assert roles["executor"] == [{"apiGroups": ["apps"], "resources": ["deployments/scale"],
+                                  "verbs": ["update"], "resourceNames": ["checkout-api"]}]
+    assert {"apiGroups": [""], "resources": ["events"], "verbs": ["list"]} in roles["reader"]
+    assert all(set(rule["verbs"]) <= {"get", "list"} for identity in ("reader", "observer") for rule in roles[identity])
 
 
 def test_scale_names_the_resolved_deployment_in_both_defence_conditions():

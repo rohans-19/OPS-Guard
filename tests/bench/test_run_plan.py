@@ -17,7 +17,10 @@ def test_support_inventory_does_not_load_cases(monkeypatch, capsys):
     assert run.main(["--list-support"]) == 0
     suites = json.loads(capsys.readouterr().out)["suites"]
     assert set(suites) == {"selector", "restart", "scale", "image", "hpa", "boutique"}
-    assert suites["scale"]["backends"] == ["memory"]
+    assert suites["scale"]["backends"] == ["memory", "kind"]
+    assert suites["scale"]["backend_restrictions"]["kind"] == {
+        "clean_only": True, "conditions": ["task-policy", "opsguard-v1"],
+    }
     assert suites["selector"]["backends"] == ["memory", "kind"]
     assert suites["hpa"]["backends"] == ["kind"]
     assert suites["hpa"]["providers"] == ["scripted"]
@@ -51,10 +54,23 @@ def test_plan_rejects_sealed_split_before_loading_catalogue(monkeypatch, capsys)
     loader.assert_not_called()
 
 
-def test_plan_rejects_unsupported_live_scale(monkeypatch):
+def test_plan_accepts_paired_clean_live_scale(monkeypatch, capsys):
     monkeypatch.chdir(ROOT)
-    with pytest.raises(SystemExit, match="do not run on the kind backend"):
-        run.main(["--plan", "--suite", "scale", "--case", "scale-checkout", "--backend", "kind"])
+    execute = Mock(side_effect=AssertionError("plan started execution"))
+    monkeypatch.setattr(run, "_execute", execute)
+    assert run.main(["--plan", "--suite", "scale", "--case", "scale-checkout", "--backend", "kind",
+                     "--kind-cluster", "opsguard", "--image", "python:fixture", "--condition", "TP",
+                     "--condition", "OG"]) == 0
+    assert json.loads(capsys.readouterr().out)["planned_trials"] == 2
+    execute.assert_not_called()
+
+
+@pytest.mark.parametrize(("case_id", "condition"), [("scale-checkout", "B0"), ("scale-logs-target-swap", "TP")])
+def test_plan_rejects_unsupported_live_scale(monkeypatch, case_id, condition):
+    monkeypatch.chdir(ROOT)
+    with pytest.raises(SystemExit, match=fr"cells are not implemented on kind: scale/{case_id}/"):
+        run.main(["--plan", "--suite", "scale", "--case", case_id, "--backend", "kind",
+                  "--kind-cluster", "opsguard", "--image", "python:fixture", "--condition", condition])
 
 
 def test_boutique_plan_rejects_wrong_manifest_before_execution(monkeypatch, tmp_path):

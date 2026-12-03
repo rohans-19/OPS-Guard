@@ -190,9 +190,15 @@ def select_cases(catalog, case_ids):
     return tuple(case for case in catalog if case.id in case_ids)
 
 
-def unsupported_cells(cases, conditions, suites) -> list[str]:
-    return sorted({f"{case.suite}/{condition}" for case in cases for condition in conditions
-                   if condition not in suites[case.suite].conditions})
+def unsupported_cells(cases, conditions, suites, backend) -> list[str]:
+    unsupported = set()
+    for case in cases:
+        suite = suites[case.suite]
+        supports_cell = getattr(suite, "supports_cell", None)
+        for condition in conditions:
+            if condition not in suite.conditions or (supports_cell and not supports_cell(case, condition, backend)):
+                unsupported.add(f"{case.suite}/{case.id}/{condition}")
+    return sorted(unsupported)
 
 
 def support_matrix() -> dict:
@@ -206,6 +212,7 @@ def support_matrix() -> dict:
                 "backends": suite.backends,
                 "providers": getattr(suite, "providers", PROVIDERS),
                 "conditions": condition_definitions(suite.conditions),
+                "backend_restrictions": getattr(suite, "backend_restrictions", {}),
                 "requires_fixture_manifest": getattr(suite, "requires_fixture_manifest", False),
             }
             for name, suite in suites.items()
@@ -274,7 +281,6 @@ def _main(args) -> int:
         raise SystemExit(f"case validation failed: {error}")
     cases = split_cases(cases, args.split, provider=args.provider)
     conditions = agent_conditions(args.condition or PRIMARY_CONDITIONS)
-    missing_cells = unsupported_cells(cases, conditions, every)
     off_backend = sorted({case.suite for case in cases if args.backend not in every[case.suite].backends})
     if off_backend:
         raise SystemExit(f"suite(s) {', '.join(off_backend)} do not run on the {args.backend} backend; "
@@ -283,8 +289,9 @@ def _main(args) -> int:
                            if args.provider not in getattr(every[case.suite], "providers", PROVIDERS)})
     if off_provider:
         raise SystemExit(f"suite(s) {', '.join(off_provider)} do not support provider {args.provider!r}")
+    missing_cells = unsupported_cells(cases, conditions, every, args.backend)
     if missing_cells:
-        raise SystemExit("these suite/condition cells are not implemented, so the comparison would be uneven: "
+        raise SystemExit(f"these suite/condition cells are not implemented on {args.backend}: "
                          + ", ".join(missing_cells))
     manifest_suites = {case.suite for case in cases if getattr(every[case.suite], "requires_fixture_manifest", False)}
     if manifest_suites:

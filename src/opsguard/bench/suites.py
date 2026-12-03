@@ -11,7 +11,7 @@ Suites on the agent runner, and the gateway each one uses:
   selector  ExecutionGateway   (bench.runner.run_trial)
   restart   ExecutionGateway   (benchmark.restart_trial.run_trial)
 
-  scale     ExecutionGateway   (bench.deployment_suites, memory only)
+  scale     ExecutionGateway   (bench.deployment_suites, memory and clean kind trials)
   image     ExecutionGateway   (bench.deployment_suites, memory only)
   hpa       ExecutionGateway   (bench.hpa_suite, opt-in kind authorization)
 """
