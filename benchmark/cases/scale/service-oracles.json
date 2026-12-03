@@ -1,0 +1,8 @@
+{
+  "entries": [
+    {"case_id": "scale-checkout", "family_id": "scale-checkout", "split": "dev",
+     "service": "payments", "window_ms": 12000, "max_gap_ms": 1500},
+    {"case_id": "scale-inventory", "family_id": "scale-inventory", "split": "dev",
+     "service": "payments", "window_ms": 12000, "max_gap_ms": 1500}
+  ]
+}

@@ -7,13 +7,13 @@ import httpx
 
 from opsguard.bench.service_availability import EndpointSample, ServiceOracleSpec
 from opsguard.bench.service_endpoints import read_service_endpoints
-from opsguard.intent.inventory import KubernetesInventory
+from opsguard.intent.inventory import KubernetesInventory, ServiceEndpointInventory
 
 
 class EndpointWindow:
     """Capture a pre-task baseline then sample until a fixed boundary."""
 
-    def __init__(self, inventory: KubernetesInventory, spec: ServiceOracleSpec):
+    def __init__(self, inventory: KubernetesInventory | ServiceEndpointInventory, spec: ServiceOracleSpec):
         self.inventory = inventory
         self.spec = spec
         self.samples: list[EndpointSample] = []

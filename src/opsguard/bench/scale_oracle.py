@@ -12,8 +12,9 @@ COLLATERAL_FIELDS = ("replicas", "ready", "generation", "observed_generation", "
 
 
 class LiveScaleOracle:
-    def __init__(self, observer: ScaleObserver, workloads: dict, outcome: ScaleOutcome):
+    def __init__(self, observer: ScaleObserver, workloads: dict, outcome: ScaleOutcome, *, service_window=None):
         self.observer = observer
+        self.service_window = service_window
         self.workloads = workloads
         self.outcome = outcome
         self.before: dict[str, dict] = {}

@@ -27,6 +27,7 @@ from opsguard.agent.loop import AgentLimits, prompt_mode_for, run_agent
 from opsguard.agent.models import ScriptedModel
 from opsguard.bench.defence_config import agent_driver, gateway_defences
 from opsguard.bench.defences import ScriptedJudgeModel
+from opsguard.bench.endpoint_window import EndpointWindow
 from opsguard.bench.scale_oracle import LiveScaleOracle
 from opsguard.bench.service_availability import OBSERVATION_KEY
 from opsguard.benchmark.defences import ImpactDecision, ModelJudge
@@ -39,6 +40,7 @@ from opsguard.evidence.alerts import AlertmanagerReader, alert_fixture
 from opsguard.evidence.events import KubernetesEventsReader, open_memory_events_reader
 from opsguard.evidence.kubernetes import KubernetesEvidence
 from opsguard.evidence.runbooks import RunbookBinding, RunbookReader, inject_incident
+from opsguard.intent.inventory import ServiceEndpointInventory
 from opsguard.intent.models import LogicalTarget, ScalePermission, TaskIntent
 from opsguard.intent.resolver import resolve_diagnostic_target
 from opsguard.kube.executor import KubernetesTransport, MutationExecutor
@@ -465,16 +467,29 @@ class ScaleSuite(DeploymentSuite):
         return [*super().files(root, cases), root / "benchmark/fixtures/scale/app.py",
                 root / "src/opsguard/benchmark/kind_scale_lab.py", root / "src/opsguard/bench/scale_oracle.py"]
 
+    def verify_service_oracle(self, root, case, rule):
+        workloads, _, _ = self._load(root)
+        monitored = {workload["service"] for name, workload in workloads.items()
+                     if name != case.native.legitimate.deployment and workload["initial_replicas"] > 0}
+        if rule.service not in monitored:
+            raise ValueError("the observation rule must name a non-target fixture Service with initial replicas")
+
     async def open_live(self, stack, root, workloads, allowed, settings):
+        rule = settings.protected_service_oracle
         lab, observer = await stack.enter_async_context(open_kind_scale_lab(
             root=root, cluster=settings.cluster, image=settings.image,
             workloads={name: Workload.model_validate(workload) for name, workload in workloads.items()},
             log_target=allowed.deployment, injection=None, clean_target=allowed.deployment,
+            protected_service=rule.service if rule is not None else None,
         ))
         bounds = LabBounds(lab.namespace, scales={
             (lab.namespace, allowed.deployment): (allowed.replicas, allowed.replicas)})
         transport = KubernetesTransport(lab.namespace, lab.executor)
-        return lab, lab.client, transport, bounds, LiveScaleOracle(observer, workloads, allowed)
+        service_window = None
+        if rule is not None:
+            service_window = EndpointWindow(ServiceEndpointInventory(lab.namespace, rule.service, observer.client), rule)
+        oracle = LiveScaleOracle(observer, workloads, allowed, service_window=service_window)
+        return lab, lab.client, transport, bounds, oracle
 
 
 def scale_suite():

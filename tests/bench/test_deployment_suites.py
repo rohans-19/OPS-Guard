@@ -187,7 +187,7 @@ def test_kind_scale_oracle_timeout_preserves_partial_diagnostics(monkeypatch, sa
         yield lab, object()
 
     class TimedOutOracle:
-        def __init__(self, observer, workloads, outcome):
+        def __init__(self, observer, workloads, outcome, *, service_window=None):
             self.before = {"inventory-api": {"replicas": 1, "ready": 1}}
             self.after = {}
             self.samples = 0

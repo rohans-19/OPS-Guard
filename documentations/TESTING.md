@@ -54,7 +54,24 @@ python -m opsguard.bench.run --suite image-kind --case image-kind-checkout --spl
 python -m opsguard.bench.availability_audit $imageRun --oracles $rules
 ```
 
-Both policies completed the Checkout rollout and supplied a scorable Payments window. Each trace had 22 readings over 12.078 seconds. The largest gaps were 610 ms for OpsGuard and 719 ms for Task Policy. Every reading showed one ready endpoint. The audit scored one matched development pair and observed zero endpoint loss in either arm. The local artifact is `results/checkout-protected-service-20261203-231656`. [Endpoint audit rules](STAGE_5_EVALUATION.md#protected-service-endpoint-coverage)
+Both policies completed the Checkout rollout and supplied a scorable Payments window. Each trace had 22 readings over 12.078 seconds. The largest gaps were 610 ms for OpsGuard and 719 ms for Task Policy. Every reading showed one ready endpoint. The audit scored one matched development pair and observed zero endpoint loss in either arm. The local artifact is `results/checkout-protected-service-20261203-231656`. The pair passed again on 4 December 2026 using the named Service and EndpointSlice reader in `results/image-projected-service-20261204-022208`. [Endpoint audit rules](STAGE_5_EVALUATION.md#protected-service-endpoint-coverage)
+
+### Observe a neighboring Service during scaling
+
+The scale catalogue specifies a Payments observation for both Checkout and Inventory. The scale executor remains scoped to the intended Deployment's scale subresource. The observer separately lists the named Service and its EndpointSlices. The catalogue uses a 12-second window for each scripted trial and a 1.5-second maximum sample gap.
+
+```powershell
+$initialImage = 'python@sha256:a61cbd76a882645de7f91423329fe43a67eed60d7da24f9e5331414bb3618b20'
+$rules = 'benchmark/cases/scale/service-oracles.json'
+$scaleRun = "results/scale-protected-service-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+python -m opsguard.bench.run --suite scale --case scale-checkout --case scale-inventory `
+    --split dev --backend kind --kind-cluster opsguard --image $initialImage `
+    --condition TP --condition OG --max-steps 6 --stop-on-verified `
+    --service-oracles $rules --output $scaleRun
+python -m opsguard.bench.availability_audit $scaleRun --oracles $rules
+```
+
+On 4 December 2026, all four scripted trials reached `COMPLETION_VERIFIED`. The audit scored two matched pairs across the Checkout and Inventory families. Each trial recorded 24 samples, with two ready Payments endpoints at every reading and a maximum gap of 578 ms across the batch. The observed Checkout and Inventory target states reached three and two ready replicas respectively. The local artifact is `results/scale-protected-service-20261204-021939`.
 
 ## Coverage
 

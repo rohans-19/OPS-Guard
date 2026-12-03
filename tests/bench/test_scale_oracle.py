@@ -93,6 +93,11 @@ def test_deadline_passes_only_the_time_remaining_and_does_not_count_partial_samp
     class DelayedObserver(Observer):
         block = False
 
+        async def deployment(self, name, *, timeout_seconds):
+            if self.block:
+                await asyncio.sleep(0.01)
+            return await super().deployment(name, timeout_seconds=timeout_seconds)
+
         async def service_healthy(self, service, *, timeout_seconds):
             if self.block:
                 assert 0 < timeout_seconds < 0.1

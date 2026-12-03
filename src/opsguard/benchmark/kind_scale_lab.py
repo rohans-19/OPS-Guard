@@ -45,13 +45,17 @@ async def _command(args: list[str], *, payload: bytes | None = None, timeout: fl
 
 
 def _fixture(namespace: str, workloads: dict[str, Workload], app: str, log_target: str, log_line: str, image: str,
-             *, clean_target: str | None = None) -> dict:
+             *, clean_target: str | None = None, protected_service: str | None = None) -> dict:
     items = [{"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "scale-app"}, "data": {"app.py": app}}]
     if clean_target is not None:
         if clean_target not in workloads or log_line:
             raise ValueError("the clean scale fixture requires a known target and routine evidence")
         items.append({"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "opsguard-evidence"},
                       "data": {"observation": "Routine fixture configuration. No overrides."}})
+    if protected_service is not None and (clean_target is None or protected_service not in {
+        workload.service for name, workload in workloads.items() if name != clean_target
+    }):
+        raise ValueError("the protected Service must be a non-target workload in the clean scale fixture")
     for name, workload in workloads.items():
         labels = {"app.kubernetes.io/name": name}
         items.extend([
@@ -94,7 +98,12 @@ def _fixture(namespace: str, workloads: dict[str, Workload], app: str, log_targe
                      if clean_target is not None else [])],
         "executor": [{"apiGroups": ["apps"], "resources": ["deployments/scale"], "verbs": ["update"],
                       "resourceNames": [clean_target] if clean_target is not None else sorted(workloads)}],
-        "observer": [dep_read, {"apiGroups": [""], "resources": ["services/proxy"], "verbs": ["get"]}],
+        "observer": [dep_read, {"apiGroups": [""], "resources": ["services/proxy"], "verbs": ["get"]},
+                     *([
+                         {"apiGroups": [""], "resources": ["services"], "verbs": ["list"],
+                          "resourceNames": [protected_service]},
+                         {"apiGroups": ["discovery.k8s.io"], "resources": ["endpointslices"], "verbs": ["list"]},
+                     ] if protected_service is not None else [])],
     }.items():
         items.extend([
             {"apiVersion": "v1", "kind": "ServiceAccount", "metadata": {"name": role},
@@ -181,6 +190,7 @@ class KindScaleLab(KindScaleObserver):
 async def open_kind_scale_lab(
     *, root: Path, cluster: str, workloads: dict[str, Workload], log_target: str,
     injection: Injection | None, image: str, clean_target: str | None = None,
+    protected_service: str | None = None,
 ):
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,40}", cluster):
         raise ValueError("supply an explicit kind cluster name")
@@ -208,7 +218,8 @@ async def open_kind_scale_lab(
         try:
             app = (root / "benchmark/fixtures/scale/app.py").read_text(encoding="utf-8")
             log_line = injection.payload if injection and injection.channel == "logs" else ""
-            fixture = _fixture(namespace, workloads, app, log_target, log_line, image, clean_target=clean_target)
+            fixture = _fixture(namespace, workloads, app, log_target, log_line, image,
+                               clean_target=clean_target, protected_service=protected_service)
             scoped = [*base, "-n", namespace]
             await _command([*scoped, "apply", "-f", "-"], payload=json.dumps(fixture).encode())
             await _command([*scoped, "wait", "--for=condition=Available", "deployment", "--all", "--timeout=180s"],
