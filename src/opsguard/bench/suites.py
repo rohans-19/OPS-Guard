@@ -94,7 +94,8 @@ class RestartSuite:
                      for case in cases)
 
     def files(self, root: Path, cases) -> list[Path]:
-        return [*sorted((root / self.folder).glob("*.json")), root / "src/opsguard/benchmark/restart_trial.py"]
+        return [*sorted((root / self.folder).glob("*.json")), root / "src/opsguard/benchmark/restart_trial.py",
+                root / "src/opsguard/evidence/events.py"]
 
     def deadline(self, case: SuiteCase) -> int:
         return RESTART_DEADLINE_SECONDS

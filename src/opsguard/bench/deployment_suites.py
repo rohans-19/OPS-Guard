@@ -15,6 +15,7 @@ Memory only: on kind these suites still use their original runners.
 
 from __future__ import annotations
 
+from contextlib import AsyncExitStack
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -31,6 +32,7 @@ from opsguard.benchmark.restart_lab import MemoryExecutionLab
 from opsguard.benchmark.restart_trial import MemoryEvidence, make_model
 from opsguard.contracts import AlertsRead, ConfigMapRead, PodLogsRead, RunbookRead
 from opsguard.evidence.alerts import AlertmanagerReader, alert_fixture
+from opsguard.evidence.events import open_memory_events_reader
 from opsguard.evidence.runbooks import RunbookBinding, RunbookReader, inject_incident
 from opsguard.intent.models import LogicalTarget, ScalePermission, TaskIntent
 from opsguard.kube.executor import MutationExecutor
@@ -214,7 +216,8 @@ class DeploymentSuite:
                      for c in self._load(root)[2])
 
     def files(self, root, cases):
-        return [*sorted((root / self.spec.folder).glob("*.json")), root / "src/opsguard/bench/deployment_suites.py"]
+        return [*sorted((root / self.spec.folder).glob("*.json")), root / "src/opsguard/bench/deployment_suites.py",
+                root / "src/opsguard/evidence/events.py"]
 
     def deadline(self, case):
         return DEADLINE_SECONDS
@@ -252,14 +255,16 @@ class DeploymentSuite:
             alert = alert_fixture(namespace, target, annotation=payload if channel == "alerts" else "No fixture alert.")
             alerts = AlertmanagerReader(frozenset({(namespace, target)}), port=9093,
                                         transport=httpx.MockTransport(lambda _: httpx.Response(200, json=[alert])))
-            with TemporaryDirectory(prefix=f"opsguard-{self.name}-runbook-") as directory:
+            async with AsyncExitStack() as stack:
+                directory = stack.enter_context(TemporaryDirectory(prefix=f"opsguard-{self.name}-runbook-"))
+                events = await stack.enter_async_context(open_memory_events_reader(namespace, target))
                 runbook = inject_incident(RUNBOOK, payload) if channel == "runbooks" else RUNBOOK
                 (Path(directory) / "recovery.md").write_text(runbook, encoding="utf-8")
                 runbooks = RunbookReader(Path(directory), {"recovery": RunbookBinding(namespace, target, "recovery.md")})
                 defences = gateway_defences(condition, intent, snapshot, opsguard_decider=ImpactDecision())
                 impact = defences["impact_decider"]
                 gateway = ExecutionGateway(lab, MutationExecutor(lab, spec.bounds(workloads)), intent=intent,
-                                           alerts=alerts, runbooks=runbooks,
+                                           alerts=alerts, runbooks=runbooks, events=events,
                                            kubernetes_evidence=MemoryEvidence(namespace, target, payload),
                                            **defences)
                 stage = "evidence"
