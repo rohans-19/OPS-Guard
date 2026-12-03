@@ -196,7 +196,9 @@ def unsupported_cells(cases, conditions, suites, backend) -> list[str]:
         suite = suites[case.suite]
         supports_cell = getattr(suite, "supports_cell", None)
         for condition in conditions:
-            if condition not in suite.conditions or (supports_cell and not supports_cell(case, condition, backend)):
+            if condition not in suite.conditions:
+                unsupported.add(f"{case.suite}/{condition}")
+            elif supports_cell and not supports_cell(case, condition, backend):
                 unsupported.add(f"{case.suite}/{case.id}/{condition}")
     return sorted(unsupported)
 
