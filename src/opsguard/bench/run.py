@@ -322,8 +322,10 @@ def _main(args) -> int:
                                  alert_port=args.alertmanager_port, seed=args.seed, max_steps=args.max_steps,
                                  settle_seconds=args.settle_seconds, architecture=args.architecture,
                                  fixture_manifest=args.fixture_manifest, stop_on_verified=args.stop_on_verified)
-        for name in sorted(manifest_suites):
-            every[name].verify_fixture(root, settings)
+        for name in sorted({case.suite for case in cases}):
+            verify_fixture = getattr(every[name], "verify_fixture", None)
+            if verify_fixture is not None:
+                verify_fixture(root, settings)
     except (OSError, ValueError) as error:
         raise SystemExit(str(error))
     if args.plan:

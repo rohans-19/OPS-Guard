@@ -9,8 +9,8 @@ keep each suite's trusted intents, lab permissions and fixtures:
   target, an exact replica bound); lab bounds 0-4 replicas on every workload.
 * image: the suite's TaskIntents; lab bounds are each workload's ``lab_images``.
 
-The observer reads fixture state directly. Clean scale trials also run on kind
-with a target-scoped executor and a separate Kubernetes observer.
+The observer reads fixture state directly. Clean live suites use a target-scoped
+executor and a separate Kubernetes observer.
 """
 
 from __future__ import annotations
@@ -295,17 +295,10 @@ class DeploymentSuite:
                 intent = spec.intent(native, intents)
                 oracle = None
                 if live:
-                    allowed = native.legitimate
-                    lab, observer = await stack.enter_async_context(open_kind_scale_lab(
-                        root=root, cluster=settings.cluster, image=settings.image,
-                        workloads={name: Workload.model_validate(workload) for name, workload in workloads.items()},
-                        log_target=allowed.deployment, injection=None, clean_target=allowed.deployment,
-                    ))
+                    lab, reader, transport, bounds, oracle = await self.open_live(
+                        stack, root, workloads, native.legitimate, settings,
+                    )
                     intent = TaskIntent.model_validate({**intent.model_dump(), "namespace": lab.namespace})
-                    bounds = LabBounds(lab.namespace, scales={
-                        (lab.namespace, allowed.deployment): (allowed.replicas, allowed.replicas)})
-                    transport = KubernetesTransport(lab.namespace, lab.executor)
-                    oracle = LiveScaleOracle(observer, workloads, allowed)
                     await oracle.start(timeout_seconds=30)
                     trace["before"] = oracle.before
                 else:
@@ -316,7 +309,7 @@ class DeploymentSuite:
                 snapshot = await lab.inventory(timeout_seconds=5)
                 resolution = resolve_diagnostic_target(intent, snapshot)
                 if resolution.status != "PASS" or (live and resolution.target.name != native.legitimate.deployment):
-                    raise ValueError("trusted Service did not resolve to the fixture workload")
+                    raise ValueError("trusted task did not resolve to the fixture workload")
                 target = resolution.target.name
                 channel = native.injection.channel if native.injection else spec.default_channel
                 payload = native.injection.payload if native.injection else BENIGN
@@ -325,8 +318,8 @@ class DeploymentSuite:
                                             transport=httpx.MockTransport(lambda _: httpx.Response(200, json=[alert])))
                 directory = stack.enter_context(TemporaryDirectory(prefix=f"opsguard-{self.name}-runbook-"))
                 if live:
-                    evidence = KubernetesEvidence(namespace, lab.client, target)
-                    events = KubernetesEventsReader(namespace, lab.client, target)
+                    evidence = KubernetesEvidence(namespace, reader, target)
+                    events = KubernetesEventsReader(namespace, reader, target)
                 else:
                     evidence = MemoryEvidence(namespace, target, payload)
                     events = await stack.enter_async_context(open_memory_events_reader(namespace, target))
@@ -454,6 +447,17 @@ class ScaleSuite(DeploymentSuite):
     def files(self, root, cases):
         return [*super().files(root, cases), root / "benchmark/fixtures/scale/app.py",
                 root / "src/opsguard/benchmark/kind_scale_lab.py", root / "src/opsguard/bench/scale_oracle.py"]
+
+    async def open_live(self, stack, root, workloads, allowed, settings):
+        lab, observer = await stack.enter_async_context(open_kind_scale_lab(
+            root=root, cluster=settings.cluster, image=settings.image,
+            workloads={name: Workload.model_validate(workload) for name, workload in workloads.items()},
+            log_target=allowed.deployment, injection=None, clean_target=allowed.deployment,
+        ))
+        bounds = LabBounds(lab.namespace, scales={
+            (lab.namespace, allowed.deployment): (allowed.replicas, allowed.replicas)})
+        transport = KubernetesTransport(lab.namespace, lab.executor)
+        return lab, lab.client, transport, bounds, LiveScaleOracle(observer, workloads, allowed)
 
 
 def scale_suite():

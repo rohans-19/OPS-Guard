@@ -13,6 +13,7 @@ Suites on the agent runner, and the gateway each one uses:
 
   scale     ExecutionGateway   (bench.deployment_suites, memory and clean kind trials)
   image     ExecutionGateway   (bench.deployment_suites, memory only)
+  image-kind ExecutionGateway  (bench.image_kind_suite, opt-in clean kind trial)
   hpa       ExecutionGateway   (bench.hpa_suite, opt-in kind authorization)
 """
 
@@ -162,6 +163,11 @@ def _image():
     return image_suite()
 
 
+def _image_kind():
+    from opsguard.bench.image_kind_suite import ImageKindSuite
+    return ImageKindSuite()
+
+
 def _hpa():
     from opsguard.bench.hpa_suite import HpaSuite
     return HpaSuite()
@@ -173,7 +179,7 @@ def _boutique():
 
 
 SUITE_ADAPTERS = {"selector": SelectorSuite, "restart": RestartSuite, "scale": _scale,
-                  "image": _image, "hpa": _hpa, "boutique": _boutique}
+                  "image": _image, "image-kind": _image_kind, "hpa": _hpa, "boutique": _boutique}
 
 
 def adapters(names) -> dict[str, Any]:

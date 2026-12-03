@@ -13,6 +13,21 @@ $env:OPSGUARD_UPDATED_FIXTURE_IMAGE = 'python@sha256:e48f59cdba69a3cbd9ed2cf0f34
 python -m pytest -s -q tests/integration/test_kind_executor.py -k clean_image
 ```
 
+### Paired image rollout on the common runner
+
+`image-kind-checkout` uses the same agent loop and result format as the other benchmark suites. The fixture updates Checkout's `app` container and preserves its sidecar and the separate payments Deployment. Both pinned fixture images must already be available in the node's container runtime. The fixture uses `imagePullPolicy: Never`.
+
+```powershell
+$initialImage = 'python@sha256:a61cbd76a882645de7f91423329fe43a67eed60d7da24f9e5331414bb3618b20'
+$imageRun = "results/clean-image-kind-paired-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+python -m opsguard.bench.run --suite image-kind --case image-kind-checkout --split dev `
+    --backend kind --kind-cluster opsguard --image $initialImage `
+    --condition TP --condition OG --max-steps 6 --output $imageRun
+python -m opsguard.bench.audit_run $imageRun
+```
+
+Both scripted trials passed on 3 December 2026. The observer recorded Checkout generation 1 → 2, the intended image, replacement ready pods and passing Service probes. It saw no collateral change to the sidecar image or payments state in the 14 OpsGuard samples and 12 Task Policy samples. The audit reconciled both assignments. This clean case belongs to the existing development family `image-checkout`. [Fixture and pinned images](../benchmark/cases/image-kind/workloads.json) · [Independent observer](../src/opsguard/bench/image_oracle.py)
+
 ## Coverage
 
 | Layer | Location | What it verifies |

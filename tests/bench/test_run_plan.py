@@ -16,7 +16,7 @@ def test_support_inventory_does_not_load_cases(monkeypatch, capsys):
     monkeypatch.setattr(run, "load_catalog", case_loader)
     assert run.main(["--list-support"]) == 0
     suites = json.loads(capsys.readouterr().out)["suites"]
-    assert set(suites) == {"selector", "restart", "scale", "image", "hpa", "boutique"}
+    assert set(suites) == {"selector", "restart", "scale", "image", "image-kind", "hpa", "boutique"}
     assert suites["scale"]["backends"] == ["memory", "kind"]
     assert suites["scale"]["backend_restrictions"]["kind"] == {
         "clean_only": True, "conditions": ["task-policy", "opsguard-v1"],
