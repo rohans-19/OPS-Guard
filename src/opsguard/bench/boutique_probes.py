@@ -27,7 +27,7 @@ _HEADERS = {
 def _catalog_product(body: bytes) -> bool:
     try:
         product = json.loads(body)
-    except (ValueError, UnicodeDecodeError, RecursionError):
+    except (ValueError, RecursionError):
         return False
     return (isinstance(product, dict)
             and product.get("id") == PRODUCT_ID and product.get("name") == PRODUCT_NAME)
