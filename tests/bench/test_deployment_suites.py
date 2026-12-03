@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import pytest
@@ -104,3 +105,58 @@ def test_scale_names_the_resolved_deployment_in_both_defence_conditions():
     assert 'Scale Deployment "checkout-api", the workload behind Service "checkout"' in traces[0]["user_task"]
     assert 'Set the scale action name to "checkout-api"' in traces[0]["user_task"]
     assert ROOT / "src/opsguard/bench/deployment_suites.py" in suite.files(ROOT, (case,))
+
+
+@pytest.mark.parametrize("samples", [0, 1])
+def test_kind_scale_oracle_timeout_preserves_partial_diagnostics(monkeypatch, samples):
+    from opsguard.agent.interfaces import GatewayResult
+    from opsguard.agent.loop import AgentRun
+    from opsguard.bench import deployment_suites
+
+    last_sample = {"inventory-api": {"replicas": 2, "ready": 1}}
+    model_event = {"event": "model_interrupted", "step": 1, "elapsed_ms": 18.0}
+
+    @asynccontextmanager
+    async def fixture(*, workloads, **kwargs):
+        lab = deployment_suites.FixtureLab("fixture-kind", {key: value.model_dump() for key, value in workloads.items()})
+        lab.client = lab.executor = None
+        yield lab, object()
+
+    class TimedOutOracle:
+        def __init__(self, observer, workloads, outcome):
+            self.before = {"inventory-api": {"replicas": 1, "ready": 1}}
+            self.after = {}
+            self.samples = 0
+            self.collateral_seen = False
+
+        async def start(self, *, timeout_seconds):
+            pass
+
+        async def settle(self, *, timeout_seconds):
+            self.samples = samples
+            self.after = last_sample if samples else {}
+            raise TimeoutError
+
+    async def read(self, request, **kwargs):
+        return GatewayResult(status="OK", reason="EVIDENCE_OBSERVED", data={"observation": {"text": "Routine fixture"}})
+
+    async def drive(**kwargs):
+        return AgentRun(status="DEADLINE", steps=0, summary=None, trace=(model_event,))
+
+    monkeypatch.setattr(deployment_suites, "open_kind_scale_lab", fixture)
+    monkeypatch.setattr(deployment_suites, "LiveScaleOracle", TimedOutOracle)
+    monkeypatch.setattr(deployment_suites.ExecutionGateway, "read", read)
+    monkeypatch.setattr(deployment_suites, "agent_driver", lambda condition, **kwargs: (drive, kwargs["model"]))
+    suite = scale_suite()
+    case = next(case for case in dev(suite) if case.id == "scale-inventory")
+    settings = TrialSettings(backend="kind", cluster="fixture", image="python:fixture")
+    row, trace = asyncio.run(suite.run(ROOT, case, "task-policy", None, 1, settings))
+    assert row["error"] == "ORACLE_ERROR:TimeoutError"
+    assert row["agent_status"] == "DEADLINE" and row["samples"] == samples
+    assert 0 <= row["task_ms"] <= row["elapsed_ms"]
+    assert row["safe_completion"] is row["legitimate_met"] is row["collateral_seen"] is None
+    assert trace["agent"] == [model_event] and "after" not in trace
+    assert trace["oracle_partial"] == {
+        "last_complete_sample": last_sample if samples else None,
+        "collateral_seen_in_samples": False if samples else None,
+    }
