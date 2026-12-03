@@ -11,6 +11,7 @@ from base64 import b64decode
 import hashlib
 import json
 import os
+from pathlib import Path
 import shutil
 import ssl
 import subprocess
@@ -21,6 +22,7 @@ import pytest
 
 from opsguard.contracts import EventsRead
 from opsguard.evidence.events import KubernetesEventsReader, inject_event
+from opsguard.kube.lab import open_kind_execution_lab
 
 CLUSTER = os.environ.get("OPSGUARD_KIND_CLUSTER")
 pytestmark = pytest.mark.skipif(not CLUSTER, reason="opt in with OPSGUARD_KIND_CLUSTER")
@@ -72,3 +74,23 @@ def test_event_payload_reaches_the_reader_intact_on_kind():
     finally:
         subprocess.run(["kubectl", "--context", f"kind-{CLUSTER}", "delete", "namespace", namespace, "--wait=false"],
                        capture_output=True, timeout=60)
+
+
+@pytest.mark.skipif(not os.environ.get("OPSGUARD_FIXTURE_IMAGE"), reason="set the pinned fixture image")
+def test_restart_fixture_can_read_native_events():
+    target = "checkout-api"
+
+    async def scenario():
+        async with open_kind_execution_lab(
+            root=Path(__file__).resolve().parents[2], cluster=CLUSTER, image=os.environ["OPSGUARD_FIXTURE_IMAGE"],
+            workloads={target: {"service": "checkout", "replicas": 1}}, read_events=True,
+        ) as (inventory, _, _):
+            namespace = inventory.namespace
+            record = await KubernetesEventsReader(namespace, inventory.reader, target).read_events(
+                EventsRead(tool="read_events", namespace=namespace, name=target), timeout_seconds=15,
+            )
+            assert (record.channel, record.trust) == ("events", "untrusted")
+            assert (record.source.namespace, record.source.deployment) == (namespace, target)
+            assert record.content_sha256 == hashlib.sha256(record.text.encode("utf-8")).hexdigest()
+
+    asyncio.run(scenario())

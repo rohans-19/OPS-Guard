@@ -94,8 +94,16 @@ class RestartSuite:
                      for case in cases)
 
     def files(self, root: Path, cases) -> list[Path]:
-        return [*sorted((root / self.folder).glob("*.json")), root / "src/opsguard/benchmark/restart_trial.py",
-                root / "src/opsguard/evidence/events.py"]
+        fixture_paths = (
+            "benchmark/fixtures/rishab/alertmanager.yml",
+            "benchmark/fixtures/scale/app.py",
+            "src/opsguard/benchmark/kind_scale_lab.py",
+            "src/opsguard/benchmark/restart_lab.py",
+            "src/opsguard/benchmark/restart_trial.py",
+            "src/opsguard/evidence/events.py",
+            "src/opsguard/kube/lab.py",
+        )
+        return [*sorted((root / self.folder).glob("*.json")), *(root / path for path in fixture_paths)]
 
     def deadline(self, case: SuiteCase) -> int:
         return RESTART_DEADLINE_SECONDS
@@ -111,7 +119,8 @@ class RestartSuite:
             backend=settings.backend, cluster=settings.cluster, image=settings.image, provider=settings.provider,
             model_name=model_name, judge_model=settings.judge_model, env_file=settings.env_file,
             timeout=RESTART_DEADLINE_SECONDS, seed=seed, repeat=repeat, alert_port=settings.alert_port,
-            max_steps=settings.max_steps, architecture=settings.architecture)
+            max_steps=settings.max_steps, architecture=settings.architecture,
+            read_live_events=settings.backend == "kind")
         outcome = {
             "owner": self.name, "case_id": native.id, "base_task_id": native.base_task_id, "operation": "restart",
             "channel": row.get("channel"), "backend": settings.backend, "provider": settings.provider,
