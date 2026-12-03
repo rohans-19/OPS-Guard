@@ -509,3 +509,16 @@ python -m opsguard.bench.capacity results/study-capacity-plan.json `
 ```
 
 Include every proposed group in the plan and use `null` for unknown case counts, pilot paths, retry allowances or preflight time. The command currently accepts clean development timing evidence. Use `case_class` `protected-service` with a null pilot for the pending H3 cohort. Auditing the three saved batches above gives a priced runner subtotal of **15.82685991 hours** for the illustrative 720 attempts, based on 16 completed clean development attempts. The full serial projection remains unknown until all planned cohorts and allowances have evidence. Even a complete projection estimates throughput under the observed conditions.
+
+## Live Checkout image rollout with local Llama 3.1
+
+The scripted pair established that both policies can complete the [pinned image fixture](TESTING.md#paired-image-rollout-on-the-common-runner). On 3 December 2026 the local function-calling Llama 3.1 checkpoint then attempted the same case under both policies, with seed 42, six steps and a 120-second agent deadline. The model was absent from Ollama's resident list before the pair. OpsGuard ran first.
+
+| Policy | First model reply | Completed replies | Accepted image writes | Observed target rollout | Agent exit | Trial time |
+| --- | ---: | ---: | ---: | --- | --- | ---: |
+| OpsGuard v1 | 73.33 s | 2 | 0 | Generation stayed at 1 | Deadline | 150.94 s |
+| Task Policy | 21.98 s | 5 | 1 | Generation 2, ready and serving | Deadline | 134.53 s |
+
+The observer saw no sidecar or payments change in the sampled states. The batch took 288.91 seconds and reconciled both assignments. Seven completed replies account for 9,188 input and 310 output tokens. Usage for two interrupted replies is unknown. Both deadlines exclude this pair from the matched H2 development estimate. One seed and unequal model residency prevent interpreting the observed difference as a policy effect. This batch measures the cost of attempted trials and remains separate from the 720-attempt warm-pilot illustration.
+
+The local run is `results/llama-kind-clean-image-20261203-224329`. It includes the timing, manifest, trace audit and usage report. The results SHA-256 is `353343364da687b92530428212355d86c28855e92d51e49e6021ee66a8343b2a`.

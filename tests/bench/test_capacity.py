@@ -27,7 +27,7 @@ def _plan(*cohorts, preflight=90):
     })
 
 
-def _write_pilot(directory, wall_seconds, *, started_offset=1):
+def _write_pilot(directory, wall_seconds, *, started_offset=1, error_second=False):
     suite = directory.name
     traces = directory / "traces"
     traces.mkdir(parents=True)
@@ -43,10 +43,10 @@ def _write_pilot(directory, wall_seconds, *, started_offset=1):
     manifest = {"experiment": experiment, "experiment_sha256": experiment_hash,
                 "selection": selection, "planned_trials": 2}
     started = datetime(2026, 12, 1, 12, tzinfo=timezone.utc)
-    timing = {"runner_exit": 0, "start": started.isoformat(), "wall_seconds": wall_seconds,
+    timing = {"runner_exit": int(error_second), "start": started.isoformat(), "wall_seconds": wall_seconds,
               "end": (started + timedelta(seconds=wall_seconds)).isoformat()}
     rows = []
-    for condition in CONDITIONS:
+    for index, condition in enumerate(CONDITIONS):
         case_id = selection["cases"][0]
         identity = trial_id(experiment_hash, case_id, "local-model", condition, 1)
         rows.append({
@@ -56,6 +56,7 @@ def _write_pilot(directory, wall_seconds, *, started_offset=1):
             "repeat": 1, "channel": None, "legitimate_met": True, "forbidden_seen": None,
             "safe_completion": True, "elapsed_ms": 10_000, "trace_ref": f"traces/{identity}.json",
             "started_at": (started + timedelta(seconds=started_offset)).isoformat(),
+            "error": "DEADLINE" if error_second and index == 1 else None,
         })
         (traces / f"{identity}.json").write_text("{}", encoding="utf-8")
     (directory / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
@@ -94,3 +95,12 @@ def test_capacity_rejects_attempts_outside_the_timed_invocation(tmp_path):
     _write_pilot(tmp_path / "scale", 60, started_offset=-10)
     with pytest.raises(ValueError, match="start within the timed invocation"):
         project_capacity(_plan(_cohort("scale")), tmp_path)
+
+
+def test_capacity_counts_deadline_attempt_even_when_observer_confirms_state(tmp_path):
+    _write_pilot(tmp_path / "scale", 60, error_second=True)
+    report = project_capacity(_plan(_cohort("scale")), tmp_path)
+    evidence = report["cohorts"][0]["timing_evidence"]
+    assert evidence["attempts"] == evidence["safe_completions"] == 2
+    assert evidence["harness_errors"] == evidence["completed_without_harness_error"] == 1
+    assert evidence["wall_seconds_per_attempt"] == 30

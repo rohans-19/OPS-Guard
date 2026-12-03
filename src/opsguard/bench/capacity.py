@@ -100,7 +100,8 @@ def _pilot_rate(plan: CapacityPlan, cohort: CapacityCohort, directory: Path) -> 
     start = TIMESTAMP.validate_json(json.dumps(timing["start"]), strict=True)
     end = TIMESTAMP.validate_json(json.dumps(timing["end"]), strict=True)
     # The recorded wall duration and the timestamp bounds come from separate clock reads.
-    if timing["runner_exit"] != 0 or not math.isclose(wall, (end - start).total_seconds(), abs_tol=1):
+    expected_exit = 0 if audit["complete"] else 1
+    if timing["runner_exit"] != expected_exit or not math.isclose(wall, (end - start).total_seconds(), abs_tol=1):
         raise ValueError("pilot wall time must describe one finished runner invocation")
     attempt_starts = [TIMESTAMP.validate_json(json.dumps(row["started_at"]), strict=True) for row in rows]
     if not attempt_starts or min(attempt_starts) < start or max(attempt_starts) > end:
@@ -112,6 +113,7 @@ def _pilot_rate(plan: CapacityPlan, cohort: CapacityCohort, directory: Path) -> 
         "experiment_sha256": audit["experiment_sha256"],
         "attempts": len(rows),
         "harness_errors": audit["attempts_with_errors"],
+        "completed_without_harness_error": audit["completed_without_harness_error"],
         "safe_completions": sum(row.get("safe_completion") is True for row in rows),
         "wall_seconds_per_attempt": wall / len(rows),
     }
