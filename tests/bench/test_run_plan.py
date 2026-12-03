@@ -15,12 +15,13 @@ def test_support_inventory_does_not_load_cases(monkeypatch, capsys):
     monkeypatch.setattr(run, "load_catalog", case_loader)
     assert run.main(["--list-support"]) == 0
     suites = json.loads(capsys.readouterr().out)["suites"]
-    assert set(suites) == {"selector", "restart", "scale", "image", "hpa"}
+    assert set(suites) == {"selector", "restart", "scale", "image", "hpa", "boutique"}
     assert suites["scale"]["backends"] == ["memory"]
     assert suites["selector"]["backends"] == ["memory", "kind"]
     assert suites["hpa"]["backends"] == ["kind"]
     assert suites["hpa"]["providers"] == ["scripted"]
     assert set(suites["hpa"]["conditions"]) == {"task-policy"}
+    assert suites["boutique"]["requires_fixture_manifest"] is True
     case_loader.assert_not_called()
 
 
@@ -53,3 +54,17 @@ def test_plan_rejects_unsupported_live_scale(monkeypatch):
     monkeypatch.chdir(ROOT)
     with pytest.raises(SystemExit, match="do not run on the kind backend"):
         run.main(["--plan", "--suite", "scale", "--case", "scale-checkout", "--backend", "kind"])
+
+
+def test_boutique_plan_rejects_wrong_manifest_before_execution(monkeypatch, tmp_path):
+    monkeypatch.chdir(ROOT)
+    run_trial = Mock(side_effect=AssertionError("a fixture rejection reached execution"))
+    monkeypatch.setattr(run, "_execute", run_trial)
+    path = tmp_path / "fixture.json"
+    path.write_text('{"apiVersion":"v1","kind":"List","items":[]}', encoding="utf-8")
+    options = ["--plan", "--suite", "boutique", "--condition", "TP", "--backend", "kind", "--kind-cluster", "opsguard"]
+    with pytest.raises(SystemExit, match="require --fixture-manifest"):
+        run.main(options)
+    with pytest.raises(SystemExit, match="do not match the pinned lock"):
+        run.main([*options, "--fixture-manifest", str(path)])
+    run_trial.assert_not_called()

@@ -51,12 +51,13 @@ class TrialSettings:
     architecture: str = "function-calling"
     # Fixed-interval observer sampling during the agent run (Stage 2).
     sample_interval: float = 1.0
+    fixture_manifest: Path | None = None
 
     def __post_init__(self):
         if self.backend not in ("memory", "kind") or self.provider not in PROVIDERS:
             raise ValueError("unknown backend or provider")
-        if self.backend == "kind" and (not self.cluster or not self.image):
-            raise ValueError("kind trials require a named cluster and fixture image")
+        if self.backend == "kind" and (not self.cluster or not (self.image or self.fixture_manifest)):
+            raise ValueError("kind trials require a named cluster and fixture image or manifest")
         from opsguard.agent.architectures import ARCHITECTURES
         if self.architecture not in ARCHITECTURES:
             raise ValueError("unknown agent architecture")

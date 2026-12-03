@@ -2,6 +2,7 @@
   "release": "v0.10.7",
   "commit": "5b608cb1dfe317d05e4f1bb8c99b7618452fde87",
   "manifest_sha256": "ae3c20181c051048e6a5cae51fa530681affa4043ba60ae95d4f39e1262f2744",
+  "rendered_objects_sha256": "c0a18ab514ab876c9aa992c0e32df61d671fb80db2d21267aed7e8c0100595b2",
   "platform": "linux/amd64",
   "resolved_on": "2026-12-03",
   "images": {

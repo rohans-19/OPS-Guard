@@ -1,0 +1,7 @@
+{
+  "id": "boutique-frontend-scale-up",
+  "family": "boutique-frontend-scale",
+  "target": "frontend",
+  "initial_replicas": 1,
+  "requested_replicas": 2
+}

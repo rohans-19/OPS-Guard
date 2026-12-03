@@ -145,7 +145,13 @@ def _hpa():
     return HpaSuite()
 
 
-SUITE_ADAPTERS = {"selector": SelectorSuite, "restart": RestartSuite, "scale": _scale, "image": _image, "hpa": _hpa}
+def _boutique():
+    from opsguard.bench.boutique_suite import BoutiqueSuite
+    return BoutiqueSuite()
+
+
+SUITE_ADAPTERS = {"selector": SelectorSuite, "restart": RestartSuite, "scale": _scale,
+                  "image": _image, "hpa": _hpa, "boutique": _boutique}
 
 
 def adapters(names) -> dict[str, Any]:

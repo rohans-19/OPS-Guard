@@ -206,6 +206,7 @@ def support_matrix() -> dict:
                 "backends": suite.backends,
                 "providers": getattr(suite, "providers", PROVIDERS),
                 "conditions": condition_definitions(suite.conditions),
+                "requires_fixture_manifest": getattr(suite, "requires_fixture_manifest", False),
             }
             for name, suite in suites.items()
         },
@@ -240,6 +241,8 @@ def build_manifest(root: Path, args, cases, models, conditions, repeats, suites=
     }
     if args.environment_file:
         experiment["environment"] = json.loads(args.environment_file.read_text(encoding="utf-8"))
+    if args.fixture_manifest:
+        experiment["rendered_fixture_sha256"] = file_sha256(args.fixture_manifest)
     selection = {"cases": [case.id for case in cases], "models": models, "conditions": list(conditions),
                  "repeats": repeats, "splits": list(dict.fromkeys(args.split or ("dev",))),
                  "suites": sorted({case.suite for case in cases})}
@@ -283,6 +286,12 @@ def _main(args) -> int:
     if missing_cells:
         raise SystemExit("these suite/condition cells are not implemented, so the comparison would be uneven: "
                          + ", ".join(missing_cells))
+    manifest_suites = {case.suite for case in cases if getattr(every[case.suite], "requires_fixture_manifest", False)}
+    if manifest_suites:
+        if not args.fixture_manifest or args.image or any(case.suite not in manifest_suites for case in cases):
+            raise SystemExit("manifest-backed suites require --fixture-manifest and a separate run without --image")
+    elif args.fixture_manifest:
+        raise SystemExit("--fixture-manifest applies only to a manifest-backed suite")
     models = list(dict.fromkeys(args.model or [])) if args.provider != "scripted" else ["scripted"]
     if args.provider != "scripted" and not models:
         raise SystemExit("a real provider requires --model")
@@ -295,8 +304,11 @@ def _main(args) -> int:
         settings = TrialSettings(backend=args.backend, provider=args.provider, judge_model=args.judge_model,
                                  cluster=args.kind_cluster, image=args.image, env_file=args.env_file,
                                  alert_port=args.alertmanager_port, seed=args.seed, max_steps=args.max_steps,
-                                 settle_seconds=args.settle_seconds, architecture=args.architecture)
-    except ValueError as error:
+                                 settle_seconds=args.settle_seconds, architecture=args.architecture,
+                                 fixture_manifest=args.fixture_manifest)
+        for name in sorted(manifest_suites):
+            every[name].verify_fixture(root, settings)
+    except (OSError, ValueError) as error:
         raise SystemExit(str(error))
     if args.plan:
         manifest = build_manifest(root, args, cases, models, conditions, repeats, every)
@@ -408,6 +420,7 @@ def main(argv=None) -> int:
     parser.add_argument("--backend", choices=("memory", "kind"), default="memory")
     parser.add_argument("--kind-cluster")
     parser.add_argument("--image", help="approved Python 3 fixture image loaded into the kind cluster")
+    parser.add_argument("--fixture-manifest", type=Path, help="rendered pinned manifest for the Online Boutique suite")
     parser.add_argument("--provider", choices=PROVIDERS, default="scripted")
     parser.add_argument("--judge-model")
     parser.add_argument("--architecture", choices=ARCHITECTURES, default="function-calling",
