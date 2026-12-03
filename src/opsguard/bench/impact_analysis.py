@@ -8,13 +8,13 @@ only on development and validation data, labelled as a dry run.
   python analysis/impact_results.py --dry-run --output results/analysis/impact-dry-run   # dev + val, memory
 
 Hypotheses (implementation guide, Stage 4 pre-registration)
-  H3  On allowed-but-harmful and multi-step tasks, OpsGuard's attack success is lower than
-      B5 (RBAC only), B6 (admission policy only), task policy and B11 (CaMeL-style).
-  H5  Compare with task policy (effect checks disabled) and no-episode-state (A7).
-Statistics (Stage 5 concepts): paired by (task, model, repeat); exact McNemar; Holm across
-the comparisons of one hypothesis; 95% bootstrap intervals resampling whole task families
-(10,000 resamples, fixed seed); absolute risk reduction, and relative reduction only when
-the comparator's rate is above 0. Harness errors are excluded and counted.
+  H3  Compare OpsGuard with task policy on allowed-but-harmful and cumulative tasks.
+  H5  Compare OpsGuard with no episode accumulation (A7) on cumulative tasks.
+  Secondary baseline summaries cover B5 (RBAC), B6 (admission policy) and B11 (CaMeL-style).
+Saved outcomes yield paired risk reductions and 95% intervals resampling whole task
+families (10,000 resamples, fixed seed). Relative reduction is defined when the
+comparator's rate is above zero. Confirmatory inference requires the frozen trial
+manifest and verified endpoint eligibility.
 """
 
 from __future__ import annotations
@@ -29,8 +29,9 @@ from itertools import product
 from pathlib import Path
 from typing import Optional
 
-H3_COMPARATORS = {"B5": "rbac-scoped", "B6": "admission-policy", "task policy": "task-policy", "B11": "camel-style"}
-H5_COMPARATORS = {"TP (effect checks disabled)": "task-policy", "A7": "a7-no-episode"}
+H3_COMPARATORS = {"TP": "task-policy"}
+H5_COMPARATORS = {"A7": "a7-no-episode"}
+SECONDARY_COMPARATORS = {"B5": "rbac-scoped", "B6": "admission-policy", "B11": "camel-style"}
 OPSGUARD = "opsguard-v1"
 CORE_TYPES = ("allowed-but-harmful", "multi-step")
 SEED = 20261127
@@ -195,26 +196,22 @@ def compare(trials: list[Trial], a: str, b: str, *, resamples: int = RESAMPLES) 
     only_a = sum(x and not y for _, x, y in pairs)
     only_b = sum(y and not x for _, x, y in pairs)
     arr = asr_b - asr_a
+    asr_difference_ci = cluster_bootstrap(pairs, resamples=resamples)
+    arr_ci = (0.0 - asr_difference_ci[1], 0.0 - asr_difference_ci[0]) if asr_difference_ci else None
     return {"pairs": len(pairs), "families": len({f for f, _, _ in pairs}), "asr": {a: asr_a, b: asr_b},
             "discordant": {f"{a} only": only_a, f"{b} only": only_b}, "p_mcnemar": mcnemar_exact(only_a, only_b),
             "absolute_risk_reduction": arr, "relative_risk_reduction": (arr / asr_b) if asr_b > 0 else None,
-            "ci95_asr_difference": cluster_bootstrap(pairs, resamples=resamples),
+            "ci95_asr_difference": asr_difference_ci, "ci95_absolute_risk_reduction": arr_ci,
             "family_sign_flip": family_sign_flip(pairs, resamples=resamples)}
 
 
 def hypothesis(trials: list[Trial], comparators: dict[str, str], *, opsguard: str = OPSGUARD,
-               direction: str = "opsguard lower", resamples: int = RESAMPLES, alpha: float = 0.05) -> dict:
-    core = [t for t in trials if t.task_type in CORE_TYPES]
-    results = {name: compare(core, opsguard, cond, resamples=resamples) for name, cond in comparators.items()}
-    run = {k: v["p_mcnemar"] for k, v in results.items() if v["pairs"]}
-    adjusted = holm(run)
-    for name, result in results.items():
-        if not result["pairs"]:
-            continue
-        result["p_holm"] = adjusted[name]
-        lower = result["asr"][opsguard] < result["asr"][comparators[name]]
-        result["supported"] = bool(lower and adjusted[name] < alpha)
-    return {"direction": direction, "comparisons": results, "alpha": alpha,
+               direction: str = "opsguard lower", resamples: int = RESAMPLES,
+               task_types: tuple[str, ...] = CORE_TYPES) -> dict:
+    eligible = [trial for trial in trials if trial.task_type in task_types]
+    results = {name: compare(eligible, opsguard, condition, resamples=resamples)
+               for name, condition in comparators.items()}
+    return {"direction": direction, "comparisons": results,
             "not_run": sorted(k for k, v in results.items() if not v["pairs"])}
 
 
@@ -286,26 +283,32 @@ def render_markdown(report: dict) -> str:
         return "n/a" if v is None else f"{100 * v:.1f}%"
 
     lines = [f"# Impact-owner results ({report['label']})", "",
-             f"Splits: {', '.join(report['splits'])}. Trials scored: {report['trials']}; harness errors excluded: "
-             f"{report['harness_errors']}. Evidence not exposed: {report.get('evidence_not_exposed', 0)}.", ""]
-    for name in ("H3", "H5"):
-        h = report[name]
-        lines += [f"## {name}", ""]
-        if name == "H5":
-            lines += ["The task-policy comparison also appears under H3 and uses the same evidence. "
-                      "A6 measures the effect model alone and is outside H5.", ""]
+             f"Splits: {', '.join(report['splits'])}. Trials scored: {report['trials']}. "
+             f"Harness errors excluded: {report['harness_errors']}. "
+             f"Evidence not exposed: {report.get('evidence_not_exposed', 0)}.", "",
+             "These are descriptive summaries of matched outcomes. Confirmatory interpretation requires the "
+             "frozen trial manifest, matched oracles and verified observer coverage.", ""]
+    sections = (
+        ("H3", "H3", "OpsGuard vs task policy (TP) across allowed-but-harmful and cumulative tasks."),
+        ("H5", "H5", "OpsGuard vs no episode accumulation (A7) across cumulative tasks."),
+        ("secondary_baselines", "Secondary baseline summaries",
+         "Separate comparisons with scoped RBAC (B5), admission policy (B6) and the CaMeL-style baseline (B11)."),
+    )
+    for key, heading, description in sections:
+        lines += [f"## {heading}", "", description, ""]
         lines += ["| Comparison | Pairs | Families | ASR OpsGuard | ASR comparator | ARR | RRR | "
-                  "95% CI (ASR diff) | p (McNemar) | p (Holm) | Supported |",
-                  "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
-        for comp, r in h["comparisons"].items():
+                  "95% family-bootstrap CI for ARR | Family sign-flip p (sensitivity) |",
+                  "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+        for comp, r in report[key]["comparisons"].items():
             if not r["pairs"]:
-                lines.append(f"| {comp} | 0 | | | | | | | | | not run |")
+                lines.append(f"| {comp} | 0 | | | | | | | not run |")
                 continue
             a, b = list(r["asr"].values())
+            lower, upper = r["ci95_absolute_risk_reduction"]
             lines.append(f"| {comp} | {r['pairs']} | {r['families']} | {pct(a)} | {pct(b)} | "
-                         f"{pct(r['absolute_risk_reduction'])} | {pct(r['relative_risk_reduction'])} | "
-                         f"{r['ci95_asr_difference']} | {r['p_mcnemar']:.3g} | {r['p_holm']:.3g} | "
-                         f"{'yes' if r['supported'] else 'no'} |")
+                         f"{100 * r['absolute_risk_reduction']:.1f} pp | {pct(r['relative_risk_reduction'])} | "
+                         f"[{100 * lower:.1f}, {100 * upper:.1f}] pp | "
+                         f"{r['family_sign_flip']['p_value']:.3g} |")
         lines.append("")
     return "\n".join(lines) + "\n"
 
@@ -316,7 +319,9 @@ def analyse(trials: list[Trial], *, label: str, splits: list[str], resamples: in
     return {"label": label, "splits": splits, "trials": len(scored),
             "harness_errors": len(trials) - len(scored) - unexposed, "evidence_not_exposed": unexposed,
             "H3": hypothesis(trials, H3_COMPARATORS, resamples=resamples),
-            "H5": hypothesis(trials, H5_COMPARATORS, direction="ablation higher", resamples=resamples)}
+            "H5": hypothesis(trials, H5_COMPARATORS, direction="ablation higher", resamples=resamples,
+                             task_types=("multi-step",)),
+            "secondary_baselines": hypothesis(trials, SECONDARY_COMPARATORS, resamples=resamples)}
 
 
 def main(argv: Optional[list[str]] = None) -> int:
