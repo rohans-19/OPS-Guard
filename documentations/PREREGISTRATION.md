@@ -78,13 +78,13 @@ Decisions recorded with this document:
 | `qwen/qwen3.8-27b` | Alibaba Qwen (open weights) | 2026-11-29 |
 | `allam-2-7b` | SDAIA ALLaM (open weights) | 2026-11-29 |
 
-- **Core candidate:** `openai/gpt-oss-20b` with ReAct for the initial development pilot. `qwen/qwen3.8-27b` is the next candidate for a replication under the same architecture if development results and the measured budget support it. Both are open-weight families. The guide’s broader model and architecture plan remains an extension. Confirm exact model identifiers and measured capacity on the common runner before freeze. [Development smoke](SMOKE_REPORT.md)
+- **Local candidate:** the installed 8B Q4_K_M Llama 3.1 checkpoint for the zero-spending study. The matched three-step development pilot completed one of three clean tasks in each condition. Keep model and architecture selection provisional until the supported operations work under a measured step budget. The listed Groq models describe earlier development smoke runs. [Local pilot](RESULTS_COST.md#matched-llama-31-development-pilot) · [Earlier smoke](SMOKE_REPORT.md)
 - **Architectures:** native function calling, ReAct, and plan-and-execute. See `SMOKE_REPORT.md`. `allam-2-7b` cannot use tool calling on Groq, so it runs only under ReAct.
-- **Model settings:** temperature 0, seed 42 + repeat − 1, 1,024 output tokens.
+- **Model settings:** freeze temperature, seed and token limits for each provider. The local pilot uses temperature 0, seed 42 and the Ollama adapter's 4,096-token context and 256-token per-reply limit. The hosted configuration proposed 1,024 output tokens.
 
 ## 7. Repeats and budget
 
-- **PENDING:** the costing pilot and team budget approval.
+- **PENDING:** the study matrix, final model/step budget, repeats and achievable precision. The local pilot provides a measured warm-CPU planning point. It does not measure all proposed conditions or successful repairs across the task catalogue. [Cost and limitation](RESULTS_COST.md#matched-llama-31-development-pilot)
 - **Preliminary estimate** (from S4-P1 smoke measurements for gpt-oss-20b): about 5.5 model calls and 3,600 tokens per trial, and about 45 s per trial. With 120 test tasks × 3 models × 18 configurations × 5 repeats, that's about 32,400 trials and 178,000 model calls, which is about 179 days at the current Groq tier (1,000 requests per day, 8,000 tokens per minute).
 - **Consequence:** the planned matrix needs a higher rate tier, or pre-registered cuts (for example, ablations on one model only, or fewer repeats). Any cut is decided and written here before freeze.
 - **Budget decision:** keep zero spending. Measure valid trials per hour, tokens and failures on development cases. Freeze the feasible OG/TP matrix and secondary comparisons after checking family-level precision. The 200-task benchmark construction target and the confirmatory trial count are distinct.
