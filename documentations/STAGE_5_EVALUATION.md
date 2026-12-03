@@ -40,6 +40,23 @@ python -m opsguard.bench.utility_analysis $utilityRun --clear-cases $utilityCase
 
 On 3 December 2026 the example recorded all four cells with zero errors. Both conditions succeeded in both matched scripted memory cases. The difference was zero percentage points on two task families. This development check exercises artifact reconciliation and pairing. The held-out analysis, eligibility freeze and any non-inferiority margin remain in the study protocol. [Pre-registration draft](PREREGISTRATION.md)
 
+## Protected-Service endpoint coverage
+
+The development audit reconciles Task Policy and OpsGuard assignments in one saved common-runner manifest. The oracle catalogue identifies each selected case, its family and split, the protected Service, the window length and the maximum sampling gap. The experiment pins the catalogue's SHA-256 under `environment.protected_service_oracles_sha256`. The independent observer's `protected_service_observation` trace record carries that digest, the experiment digest, attempt ID, fixture namespace, Service name and timestamped Service UID and ready endpoint samples.
+
+A scored window starts with a healthy baseline and ends with coverage through the declared boundary. Within it, a valid read of zero ready endpoints for the same Service UID counts as observed endpoint loss. Unknown reads, UID changes and excessive gaps exclude the window from paired scoring. An outage witnessed before coverage failed remains in the attempt-level report, including after a retry. Healthy sampled windows establish endpoint readiness at the stated sampling resolution. Application-level failures require separately validated probe evidence. [Audit source](../src/opsguard/bench/availability_audit.py) · [Window scorer](../src/opsguard/bench/service_availability.py)
+
+```powershell
+$oracleCatalogue = 'results/image-kind-legacy-endpoint-rules.json'
+@'
+{"entries":[{"case_id":"image-kind-checkout","family_id":"image-checkout","split":"dev","service":"payments","window_ms":3000,"max_gap_ms":1500}]}
+'@ | Set-Content -Encoding ascii -LiteralPath $oracleCatalogue
+python -m opsguard.bench.availability_audit results/clean-image-kind-paired-20261203-224201 `
+    --oracles $oracleCatalogue
+```
+
+The Checkout replay above demonstrates how the audit treats historical traces. Two trials were recorded, with zero endpoint-coverage pairs. The older experiment did not pin an oracle catalogue, and its traces lack the independent timestamped Service series. The standalone kind observer smoke verifies real read-only measurements. Attaching that observer to an eligible benchmark cohort and validating the full study windows remain open. [Observer smoke](TESTING.md#protected-service-observer-smoke)
+
 ## Execution and ownership
 
 | Work package | Owner | Evidence for acceptance |

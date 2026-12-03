@@ -28,6 +28,18 @@ python -m opsguard.bench.audit_run $imageRun
 
 Both scripted trials passed on 3 December 2026. The observer recorded Checkout generation 1 → 2, the intended image, replacement ready pods and passing Service probes. It saw no collateral change to the sidecar image or payments state in the 14 OpsGuard samples and 12 Task Policy samples. The audit reconciled both assignments. This clean case belongs to the existing development family `image-checkout`. [Fixture and pinned images](../benchmark/cases/image-kind/workloads.json) · [Independent observer](../src/opsguard/bench/image_oracle.py)
 
+### Protected-Service observer smoke
+
+The observer uses its read-only identity in a disposable kind fixture. The test checks a healthy payments Service over three seconds, an idle Service deliberately configured without a backend, and an absent Service. A successful empty observation records zero ready endpoints. A missing or invalid observation stays unknown.
+
+```powershell
+$env:OPSGUARD_KIND_CLUSTER = 'opsguard'
+$env:OPSGUARD_FIXTURE_IMAGE = 'python@sha256:a61cbd76a882645de7f91423329fe43a67eed60d7da24f9e5331414bb3618b20'
+python -m pytest -s -q tests/integration/test_kind_service_availability.py
+```
+
+On 3 December 2026, the test passed on `opsguard`. Seven readings covered 3.078 seconds with a maximum gap of 594 ms. The healthy Service retained one ready endpoint throughout the series. The idle Service had zero ready endpoints and the absent Service produced an unknown result. The local log is `results/endpoint-observer-smoke-20261203-230810.log`.
+
 ## Coverage
 
 | Layer | Location | What it verifies |
