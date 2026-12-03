@@ -1,0 +1,8 @@
+{
+  "exposed_family_ids": [
+    "selector-billing",
+    "selector-checkout",
+    "selector-inventory",
+    "selector-worker"
+  ]
+}

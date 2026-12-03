@@ -121,6 +121,7 @@ Hash every file on its committed blob (`git show prereg-v1:<path> | sha256sum`),
 - No test-split case was used for tuning, prompt design or threshold choice in Stage 4. The runner refuses the test split for real models (`--split`, default `dev`).
 - **Disclosure:**
   - Before the split guard, Stage 2 live selector runs replayed all 14 selector cases with `gpt-oss` models, including test-family cases (`BENCHMARK_RUNNER_AND_SELECTORS.md`).
+  - The provisional exposure ledger conservatively records the four families represented by those 14 cases. Billing and Inventory are nominal test families, with four and three cases. Checkout and Worker are nominal validation families, with four and three cases. The runbook records the earlier all-case run and separately notes the lack of trials on its then-current branch. The original run manifest and per-attempt record are still needed to reconcile those notes. [Exposure ledger](../benchmark/metadata/exposure-ledger.json) · [Historical runner notes](BENCHMARK_RUNNER_AND_SELECTORS.md#part-3-run-model-trials)
   - CI and harness validation replay all splits with the scripted provider (no model, no tuning).
   - S4-P4's calibration counted test records without scoring them.
 
