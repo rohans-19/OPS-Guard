@@ -28,6 +28,8 @@
 
 **Protected-Service observation.** Three scripted development pairs on kind covered the Checkout image rollout and Checkout and Inventory scaling. Both policies completed every operation and the observer saw zero Payments endpoint loss across the qualifying windows. The audit excludes missing coverage and retains independently witnessed endpoint loss. The next study milestone is to verify suitable endpoints and windows for the eligible H3 cases. [Paired rollout evidence](TESTING.md#paired-protected-service-observation) · [Paired scaling evidence](TESTING.md#observe-a-neighboring-service-during-scaling)
 
+**Application-level availability.** The independent probe distinguishes a marked application failure from an unknown observer response. The clean Checkout pair also passed when both ready endpoints and HTTP health were required. Confirm the probe contract and observation windows on the selected H3 fixtures before freezing the cohort. [Composite observer evidence](TESTING.md#observe-application-health-and-ready-endpoints)
+
 **Where we are.** The project has a Kubernetes safety prototype, a demo and development evidence. Stage 3 is the largest unfinished milestone. Checkout/payments has a 44-trial effect report. The three-tier pilot has three measured changes toward the second full topology report. Forty-five of the 200 new task definitions have documented kind validation. The final model experiment depends on the benchmark and protocol freezes. Use the [project checklist](PROJECT_CHECKLIST.md) to record completions and the [mentor ledger](MENTOR_REQUIREMENTS.md) for the detailed rationale.
 
 | Stage 3 measure | Verified | Target | Remaining |

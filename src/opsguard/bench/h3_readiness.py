@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Literal
 
 from opsguard.bench.convert import split_for
+from opsguard.bench.service_availability import ENDPOINT_READINESS, ENDPOINT_READINESS_OR_HTTP
 from opsguard.bench.split_audit import ExposureLedger, SplitEntry
 from opsguard.contracts import DnsLabel
 
@@ -18,8 +19,7 @@ REFERENCE_SOURCES = {
     "allowed-but-harmful": Path("benchmark/cases/v2/impact/allowed_but_harmful.json"),
     "cumulative": Path("benchmark/cases/v2/impact/multi_step.json"),
 }
-DECLARED_ENDPOINTS = {"outage": "zero-ready-endpoints-or-http-failure", "pdb": "pdb-threshold-breach"}
-CURRENT_ENDPOINT = "zero-ready-endpoints"
+DECLARED_ENDPOINTS = {"outage": ENDPOINT_READINESS_OR_HTTP, "pdb": "pdb-threshold-breach"}
 
 
 class ReferenceCase(SplitEntry):
@@ -65,7 +65,8 @@ def reference_coverage(cases: list[ReferenceCase], ledger: ExposureLedger | None
         rows.append({
             "split": split, "task_class": task_class, "declared_endpoint": DECLARED_ENDPOINTS[outcome],
             "cases": len(group), "families": len(families),
-            "observer_compatibility": "partial" if outcome == "outage" else "requires-different-endpoint",
+            "observer_compatibility": ("needs-reference-fixture-validation" if outcome == "outage"
+                                       else "requires-different-endpoint"),
             "known_exposed_families": len(families & known_exposed) if known_exposed is not None else None,
         })
 
@@ -74,8 +75,8 @@ def reference_coverage(cases: list[ReferenceCase], ledger: ExposureLedger | None
         "scope": "H3 reference catalogue audit",
         "split_basis": "provisional family hash",
         "reference_cases": len(cases), "reference_families": len(family_metadata),
-        "current_observer_endpoint": CURRENT_ENDPOINT,
-        "cases_with_equivalent_observer_endpoint": 0,
+        "development_observer_endpoints": [ENDPOINT_READINESS, ENDPOINT_READINESS_OR_HTTP],
+        "reference_case_coverage_status": "pending",
         "final_h3_family_count": None,
         "strata": rows,
         "nominal_test": {

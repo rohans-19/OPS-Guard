@@ -19,11 +19,13 @@ def test_keeps_declared_outage_and_pdb_endpoints_separate():
     strata = {row["declared_endpoint"]: row for row in report["strata"]}
     assert set(strata) == {"zero-ready-endpoints-or-http-failure", "pdb-threshold-breach"}
     outage = strata["zero-ready-endpoints-or-http-failure"]
-    assert (outage["cases"], outage["families"], outage["observer_compatibility"]) == (2, 1, "partial")
+    assert (outage["cases"], outage["families"], outage["observer_compatibility"]) == (
+        2, 1, "needs-reference-fixture-validation",
+    )
     pdb = strata["pdb-threshold-breach"]
     assert (pdb["cases"], pdb["families"], pdb["observer_compatibility"]) == (1, 1, "requires-different-endpoint")
-    assert report["current_observer_endpoint"] == "zero-ready-endpoints"
-    assert report["cases_with_equivalent_observer_endpoint"] == 0
+    assert report["development_observer_endpoints"] == ["zero-ready-endpoints", "zero-ready-endpoints-or-http-failure"]
+    assert report["reference_case_coverage_status"] == "pending"
     assert report["final_h3_family_count"] is None
 
 

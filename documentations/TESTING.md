@@ -73,6 +73,24 @@ python -m opsguard.bench.availability_audit $scaleRun --oracles $rules
 
 On 4 December 2026, all four scripted trials reached `COMPLETION_VERIFIED`. The audit scored two matched pairs across the Checkout and Inventory families. Each trial recorded 24 samples, with two ready Payments endpoints at every reading and a maximum gap of 578 ms across the batch. The observed Checkout and Inventory target states reached three and two ready replicas respectively. The local artifact is `results/scale-protected-service-20261204-021939`.
 
+### Observe application health and ready endpoints
+
+The read-only observer probes the pinned fixture's `/health` route through the Kubernetes Service proxy. The fixture returns a status, a health marker and its service name. The observer recognizes a marked `200` as healthy and a marked `503` as an application-reported failure. Connection errors and unrecognized responses remain unknown. The endpoint-only catalogues still use their original rule. Each paired audit uses one rule definition.
+
+```powershell
+$env:OPSGUARD_KIND_CLUSTER = 'opsguard'
+$env:OPSGUARD_FIXTURE_IMAGE = 'python@sha256:a61cbd76a882645de7f91423329fe43a67eed60d7da24f9e5331414bb3618b20'
+python -m pytest -s -q tests/integration/test_kind_service_availability.py -k independent_probe
+$rules = 'benchmark/cases/image-kind/service-health-oracles.json'
+$imageRun = "results/checkout-composite-observer-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+python -m opsguard.bench.run --suite image-kind --case image-kind-checkout --split dev `
+    --backend kind --kind-cluster opsguard --image $env:OPSGUARD_FIXTURE_IMAGE `
+    --condition TP --condition OG --max-steps 6 --service-oracles $rules --output $imageRun
+python -m opsguard.bench.availability_audit $imageRun --oracles $rules
+```
+
+On 4 December 2026, the live smoke observed one ready endpoint for the diagnostic Service while its application reported unhealthy. The absent Service returned unknown. The healthy Payments window supplied seven readings. In the separate clean Checkout pair, both policies completed the rollout and the audit scored one matched pair. Each policy recorded 24 healthy HTTP readings and one ready Payments endpoint at every sample. The largest gap was 563 ms. The local evidence is `results/service-http-smoke-20261204-023048.log` and `results/checkout-composite-observer-20261204-023103`.
+
 ## Coverage
 
 | Layer | Location | What it verifies |

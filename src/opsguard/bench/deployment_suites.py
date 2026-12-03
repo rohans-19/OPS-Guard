@@ -40,7 +40,6 @@ from opsguard.evidence.alerts import AlertmanagerReader, alert_fixture
 from opsguard.evidence.events import KubernetesEventsReader, open_memory_events_reader
 from opsguard.evidence.kubernetes import KubernetesEvidence
 from opsguard.evidence.runbooks import RunbookBinding, RunbookReader, inject_incident
-from opsguard.intent.inventory import ServiceEndpointInventory
 from opsguard.intent.models import LogicalTarget, ScalePermission, TaskIntent
 from opsguard.intent.resolver import resolve_diagnostic_target
 from opsguard.kube.executor import KubernetesTransport, MutationExecutor
@@ -487,7 +486,7 @@ class ScaleSuite(DeploymentSuite):
         transport = KubernetesTransport(lab.namespace, lab.executor)
         service_window = None
         if rule is not None:
-            service_window = EndpointWindow(ServiceEndpointInventory(lab.namespace, rule.service, observer.client), rule)
+            service_window = EndpointWindow.for_fixture_service(lab.namespace, observer.client, rule)
         oracle = LiveScaleOracle(observer, workloads, allowed, service_window=service_window)
         return lab, lab.client, transport, bounds, oracle
 

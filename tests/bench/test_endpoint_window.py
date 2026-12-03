@@ -6,7 +6,7 @@ import pytest
 
 from opsguard.bench import endpoint_window
 from opsguard.bench.endpoint_window import EndpointWindow, capture_endpoint_window
-from opsguard.bench.service_availability import EndpointSample, ServiceOracleSpec
+from opsguard.bench.service_availability import ENDPOINT_READINESS_OR_HTTP, EndpointSample, ServiceOracleSpec
 from opsguard.intent.inventory import InventorySnapshot
 
 
@@ -172,5 +172,37 @@ def test_standalone_capture_returns_samples_through_fixed_boundary():
         assert samples[-1].elapsed_ms >= spec.window_ms
         elapsed = [sample.elapsed_ms for sample in samples]
         assert elapsed == sorted(set(elapsed))
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(("ready", "reply", "expected_calls", "healthy_baseline"), [
+    (True, True, 1, True), (True, None, 1, False), (False, True, 0, False),
+])
+def test_composite_samples_require_application_health_when_endpoints_are_ready(ready, reply, expected_calls,
+                                                                                healthy_baseline):
+    async def scenario():
+        calls = []
+
+        async def inventory(*, timeout_seconds):
+            snapshot = _snapshot()
+            snapshot.endpointslices[0]["endpoints"][0]["conditions"]["ready"] = ready
+            return snapshot
+
+        async def health(*, timeout_seconds):
+            calls.append(timeout_seconds)
+            return reply
+
+        spec = ServiceOracleSpec.model_validate({**_spec().model_dump(), "endpoint": ENDPOINT_READINESS_OR_HTTP})
+        recorder = EndpointWindow(SimpleNamespace(namespace="shop", inventory=inventory), spec,
+                                  health_probe=SimpleNamespace(healthy=health))
+        try:
+            await recorder.start()
+            assert recorder.samples[0].ready_endpoints == int(ready)
+            assert recorder.samples[0].http_healthy is (reply if expected_calls else None)
+            assert len(calls) == expected_calls
+            assert recorder.baseline_healthy is healthy_baseline
+        finally:
+            await recorder.close()
 
     asyncio.run(scenario())

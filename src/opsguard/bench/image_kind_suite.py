@@ -6,7 +6,6 @@ from opsguard.bench.deployment_suites import DeploymentSuite, ImageSpec
 from opsguard.bench.endpoint_window import EndpointWindow
 from opsguard.bench.image_oracle import LiveImageOracle
 from opsguard.benchmark.image_cases import load_image_suite
-from opsguard.intent.inventory import ServiceEndpointInventory
 from opsguard.kube.lab import open_kind_execution_lab
 from opsguard.kube.operations import LabBounds
 
@@ -36,7 +35,7 @@ class ImageKindSuite(DeploymentSuite):
             "src/opsguard/benchmark/kind_scale_lab.py", "src/opsguard/bench/image_kind_suite.py",
             "src/opsguard/bench/image_oracle.py",
             "src/opsguard/bench/endpoint_window.py", "src/opsguard/bench/service_endpoints.py",
-            "src/opsguard/bench/service_availability.py",
+            "src/opsguard/bench/service_availability.py", "src/opsguard/bench/service_health.py",
         )]]
 
     def verify_fixture(self, root, settings):
@@ -69,7 +68,7 @@ class ImageKindSuite(DeploymentSuite):
         service_window = None
         rule = settings.protected_service_oracle
         if rule is not None:
-            service_window = EndpointWindow(ServiceEndpointInventory(lab.namespace, rule.service, observer.client), rule)
+            service_window = EndpointWindow.for_fixture_service(lab.namespace, observer.client, rule)
         oracle = LiveImageOracle(observer, workloads, allowed, service_window=service_window)
         return lab, lab.reader, transport, bounds, oracle
 

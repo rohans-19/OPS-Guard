@@ -132,7 +132,7 @@ def audit_availability(directory: Path, catalogue: Path) -> dict:
         }
 
     return {
-        "scope": "development and validation coverage audit", "endpoint": "zero ready endpoints",
+        "scope": "development and validation coverage audit", "endpoint": specs[0].endpoint,
         "experiment_sha256": manifest["experiment_sha256"], "oracle_catalogue_sha256": digest,
         "oracle_catalogue_bound": pinned is not None, "coverage": counts,
         "latest_attempt_exclusions": exclusions, "by_model": by_model,
