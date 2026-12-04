@@ -36,7 +36,7 @@ def _save(path, record):
     return hashlib.sha256(data).hexdigest()
 
 
-async def _measure_block(observer, spec, client, mode, run_id, experiment_hash, rule_hash, profile):
+async def _measure_block(observer, spec, client, mode, run_id, experiment_hash, rule_hash, profile, ordinal):
     recorder = EndpointWindow.for_fixture_service(observer.namespace, observer.client, spec)
     calls = []
     try:
@@ -44,7 +44,7 @@ async def _measure_block(observer, spec, client, mode, run_id, experiment_hash, 
         start = recorder.started_at
         cutoff = start + LOAD_STOP_MS / 1000
         if mode == "active":
-            calls = await exercise_model(client, deadline=cutoff, profile=profile)
+            calls = await exercise_model(client, deadline=cutoff, profile=profile, start_ordinal=ordinal)
         # Idle and active blocks share the same scheduled marker. Any in-flight
         # inference must return before the active block's follow-up begins.
         await asyncio.sleep(max(0, cutoff - monotonic()))
@@ -80,7 +80,8 @@ async def run_control(root: Path, cluster: str, output: Path, profile: str = "sh
         "created_utc": datetime.now(timezone.utc).isoformat(), "order": ORDER, "load_stop_ms": LOAD_STOP_MS,
         "washout_seconds": WASHOUT_SECONDS, "image": IMAGE, "model": MODEL, "model_digest": DIGEST,
         "load_profile": profile, "neutral_prompt": LOAD_PROMPT if profile == "short" else None,
-        "neutral_prompt_rows": CHECKOUT_ROWS if profile == "checkout-sized" else None,
+        "neutral_prompt_rows": CHECKOUT_ROWS[0] if profile == "checkout-sized" else None,
+        "max_requests_per_active_block": 1 if profile == "checkout-sized" else None,
         "output_token_limit": OUTPUT_LIMIT if profile == "short" else CHECKOUT_OUTPUT_LIMIT,
         "rule": spec.model_dump(mode="json"), "rule_sha256": rule_hash,
         "finish_marker": "later of scheduled cutoff and the final client reply",
@@ -98,8 +99,9 @@ async def run_control(root: Path, cluster: str, output: Path, profile: str = "sh
                                        protected_service=spec.service) as (_, observer):
             for i, mode in enumerate(ORDER, start=1):
                 print(f"Starting block {i}/{len(ORDER)} ({mode}) in {observer.namespace}", flush=True)
+                ordinal = (i - 1) * len(CHECKOUT_ROWS) if profile == "checkout-sized" else 0
                 record = await _measure_block(observer, spec, client, mode, f"{session}-{i}", experiment_hash, rule_hash,
-                                              profile)
+                                              profile, ordinal)
                 filename = f"block-{i}-{mode}.json"
                 fingerprint = _save(output / filename, record)
                 blocks.append({"mode": mode, "file": filename, "sha256": fingerprint, "summary": record["summary"]})

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from opsguard.bench.observer_control import ORDER
 from opsguard.bench.observer_control_report import summarize_block
+from opsguard.bench.observer_load import CHECKOUT_ROWS, _prompt
 from opsguard.bench.service_availability import ServiceObservation, ServiceOracleSpec
 
 
@@ -48,6 +49,11 @@ def audit_control(directory: Path) -> dict:
             raise ValueError(f"saved summary differs from the replay: {name}")
         if mode == "active" and (not calls or any(call["error"] is not None for call in calls)):
             raise ValueError(f"inference load incomplete: {name}")
+        if mode == "active" and protocol.get("load_profile") == "checkout-sized":
+            prompt, limit = _prompt("checkout-sized", (i - 1) * len(CHECKOUT_ROWS))
+            if (len(calls) != 1 or calls[0]["prompt_sha256"] != hashlib.sha256(prompt.encode()).hexdigest()
+                    or calls[0]["output_limit"] != limit):
+                raise ValueError(f"unexpected Checkout-sized load: {name}")
         if not observation.samples:
             raise ValueError(f"empty measurement file: {name}")
         previous_boundary = start + max(observation.samples[-1].elapsed_ms, observation.task_finished_ms or 0) / 1000

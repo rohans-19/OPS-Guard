@@ -180,7 +180,9 @@ For each block, check service identity, coverage, longest gap, read failures and
 
 The offline audit verifies the four file hashes against the report, checks the interval between blocks, and recalculates coverage and timing from the saved measurements. A successful audit means the measurements replayed. Use `all_windows_qualified` for the coverage verdict and `shared_fixture` to check that the four baselines used the same Service identity and expected endpoint count.
 
-To measure longer neutral prompts, run `python -B -m opsguard.bench.observer_load --output results/checkout-sizing.json` into a new file. It sends three local requests after warm-up, records actual token counts and fingerprints the prompts. For a separate four-window experiment, pass `--load-profile checkout-sized` to `observer_control` and choose a fresh output directory. The profile cycles through 54, 69 and 82 rows of synthetic inventory text, varies the quantities by request and caps each reply at 40 tokens. The model has no tools or cluster access during either control.
+To measure longer neutral prompts, run `python -B -m opsguard.bench.observer_load --output results/checkout-sizing.json` into a new file. It sends 54, 69 and 82 rows of synthetic inventory text after warm-up, records actual token counts and fingerprints each prompt. Those three requests took 69.69, 91.23 and 99.80 seconds on this laptop. At those timings, a second request starting during the 75-second load period could consume the required follow-up.
+
+For the separate Checkout-sized control, pass `--load-profile checkout-sized` to `observer_control` and choose a fresh output directory. Each active block sends one 54-row request at the start. The two active blocks use distinct quantities and the same 40-token output cap. This protocol tests the lower end of the recorded Checkout input range within the original observer window. The model has no tools or cluster access during either control.
 
 ## Coverage
 

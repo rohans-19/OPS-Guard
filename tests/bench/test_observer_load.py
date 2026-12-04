@@ -101,7 +101,7 @@ def test_no_work_is_started_after_cutoff(monkeypatch):
     handler.assert_not_called()
 
 
-def test_checkout_profile_cycles_sizes_and_fingerprints_the_sent_prompt(monkeypatch):
+def test_checkout_control_sends_one_distinct_54_row_request_per_active_block(monkeypatch):
     now = [0.0]
     sent = []
     monkeypatch.setattr(load, "monotonic", lambda: now[0])
@@ -113,9 +113,13 @@ def test_checkout_profile_cycles_sizes_and_fingerprints_the_sent_prompt(monkeypa
         now[0] += 1
         return httpx.Response(200, json=_reply())
 
-    records = _scenario(handler, lambda client: load.exercise_model(client, deadline=4, profile="checkout-sized"))
-    assert [len(prompt.splitlines()) - 1 for prompt in sent] == [*load.CHECKOUT_ROWS, load.CHECKOUT_ROWS[0]]
-    assert len(set(sent)) == 4
+    records = []
+    for ordinal in (3, 6):
+        only_call, = _scenario(handler, lambda client: load.exercise_model(
+            client, deadline=4, profile="checkout-sized", start_ordinal=ordinal))
+        records.append(only_call)
+    assert [len(prompt.splitlines()) - 1 for prompt in sent] == [54, 54]
+    assert len(set(sent)) == 2
     assert [record["prompt_sha256"] for record in records] == [
         hashlib.sha256(prompt.encode()).hexdigest() for prompt in sent
     ]

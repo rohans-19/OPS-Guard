@@ -104,16 +104,17 @@ async def warm_model(client: httpx.AsyncClient) -> dict:
     }
 
 
-async def exercise_model(client: httpx.AsyncClient, *, deadline: float, profile: str = "short") -> list[dict]:
+async def exercise_model(client: httpx.AsyncClient, *, deadline: float, profile: str = "short",
+                         start_ordinal: int = 0) -> list[dict]:
     """Finish each issued call, including one that extends past the block deadline."""
     if not math.isfinite(deadline):
         raise ValueError("load deadline must be finite")
     records = []
     while monotonic() < deadline:
-        prompt, limit = _prompt(profile, len(records))
+        prompt, limit = _prompt(profile, start_ordinal + len(records))
         record = await _request(client, prompt, limit)
         records.append(record)
-        if record["error"] is not None:
+        if record["error"] is not None or profile == "checkout-sized":
             break
     return records
 

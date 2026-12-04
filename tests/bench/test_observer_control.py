@@ -23,7 +23,7 @@ def lab(monkeypatch):
         nonlocal now
         now += seconds
 
-    async def exercise(client, *, deadline, profile):
+    async def exercise(client, *, deadline, profile, start_ordinal):
         assert profile == "short"
         before = now
         await sleep(deadline - now + 1)
