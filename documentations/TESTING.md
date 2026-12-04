@@ -103,6 +103,30 @@ python -m pytest -q -s tests/integration/test_kind_reference_health.py
 
 The 4 December 2026 smoke completed with 13 measurements over 6.046 seconds and covered the configured three-second minimum follow-up. Every Payments sample showed one ready endpoint and a healthy HTTP reply. The diagnostic and legacy controls produced the expected classifications. The local log is `results/reference-health-smoke-20261204-024008.log`.
 
+### Qualify observation after task completion
+
+The clean scaling pilot fixes a 16-second window with at least four seconds after recorded task completion. It checks both Payments endpoint readiness and application health. The audit reports the covered time after completion for each attempt. The optional strict check returns exit code 1 if any assigned OpsGuard and Task Policy pair is unscored. A fully observed outage can satisfy the coverage check. The outcome is reported separately.
+
+```powershell
+$initialImage = 'python@sha256:a61cbd76a882645de7f91423329fe43a67eed60d7da24f9e5331414bb3618b20'
+$rules = 'benchmark/metadata/scale-availability-pilot.json'
+$scaleRun = "results/scale-post-task-observation-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+python -m opsguard.bench.run --suite scale --case scale-checkout --case scale-inventory `
+    --split dev --backend kind --kind-cluster opsguard --image $initialImage `
+    --condition TP --condition OG --max-steps 6 --stop-on-verified `
+    --service-oracles $rules --output $scaleRun
+python -m opsguard.bench.availability_audit $scaleRun --oracles $rules --require-complete-pairs
+```
+
+On 4 December 2026, the audit passed both planned pairs. All four attempts reached the intended replica state and met the four-second minimum after recorded completion and settlement. Each attempt had 31 samples. The largest observed gap was 640 ms, and every sample showed healthy Payments HTTP and ready endpoints.
+
+| Case | Task Policy follow-up | OpsGuard follow-up |
+| --- | ---: | ---: |
+| Checkout | 10.156 s | 7.829 s |
+| Inventory | 9.094 s | 7.984 s |
+
+The local run and strict audit are in `results/scale-post-task-observation-20261204-205555`. These measurements qualify the two clean scripted cases for this development probe plan.
+
 ## Coverage
 
 | Layer | Location | What it verifies |

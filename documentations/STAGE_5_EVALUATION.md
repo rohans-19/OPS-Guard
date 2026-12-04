@@ -61,6 +61,10 @@ The opt-in `--service-oracles` flag connects the independent observer to clean k
 
 The scripted development checks use 12-second windows for two operation types. H3 still requires eligible cases, case-specific windows that cover the task and reconciliation, independent application probes where required, and a frozen trial manifest.
 
+The separate clean scaling follow-up pins a 16-second composite window and a four-second minimum after completion. Use `--require-complete-pairs` to require complete scored coverage for every assigned OpsGuard and Task Policy pair. The audit still prints its JSON when the strict check fails. `covered_post_task_ms` reports the part of the declared window after a recorded finish when the sampled window was covered. Qualification on these short scripted runs supports the measurement path. Size real-model windows using the agent deadline, independently measured reconciliation and the chosen minimum follow-up. [Follow-up reproduction](TESTING.md#qualify-observation-after-task-completion)
+
+Include the full fixed observation window when pricing serial live attempts. For example, 120 seconds of agent time, 20 seconds of settlement and four seconds of follow-up imply a 144-second window if the protocol needs to allow all three budgets. Applying that window to all 720 illustrative attempts would require 28.8 hours of sampling alone. Use that arithmetic to flag infeasible allocations and apply measured runtimes and the selected windows per cohort. [Capacity plan](RESULTS_COST.md#audit-a-serial-runtime-projection)
+
 ## H3 reference-case eligibility
 
 Run the read-only catalogue audit from the repository root. It prints aggregate case and family counts and hashes both source files. It uses declared outcome metadata and the provisional family hash. With a reviewed exposure ledger, it also counts known prior exposure. The audit does not run a cluster, an agent, or a model. [Audit source](../src/opsguard/bench/h3_readiness.py)

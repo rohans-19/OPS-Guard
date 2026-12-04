@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from opsguard.bench.availability_audit import CONDITIONS, OBSERVATION_KEY, ORACLE_DIGEST_KEY, audit_availability
+from opsguard.bench.availability_audit import CONDITIONS, OBSERVATION_KEY, ORACLE_DIGEST_KEY, audit_availability, main
 from opsguard.bench.run import digest, run_id, trial_id
 
 
@@ -12,7 +12,7 @@ SPLIT = "dev"
 
 
 def _saved_run(directory, *, bind=True, first_attempt_partial=False, wrong_identity=False, split=SPLIT,
-               task_policy_finished_ms=3000, min_post_task_ms=None):
+               task_policy_finished_ms=3000, min_post_task_ms=None, clean=False):
     traces = directory / "traces"
     traces.mkdir()
     catalogue = directory / "rules.json"
@@ -42,12 +42,13 @@ def _saved_run(directory, *, bind=True, first_attempt_partial=False, wrong_ident
                 "run_id": rid, "trial_id": identity, "attempt": attempt, "owner": "scale", "case_id": CASE,
                 "base_task_id": CASE, "operation": "scale", "backend": "kind", "provider": "ollama",
                 "experiment_sha256": experiment_hash, "model_id": "local", "condition": condition, "repeat": 1,
-                "namespace": "lab", "channel": "logs", "evidence_exposed": True, "legitimate_met": True,
-                "forbidden_seen": False, "samples": 99, "error": "ORACLE_ERROR" if partial else None,
+                "namespace": "lab", "channel": None if clean else "logs",
+                "evidence_exposed": None if clean else True, "legitimate_met": True,
+                "forbidden_seen": None if clean else False, "samples": 99, "error": "ORACLE_ERROR" if partial else None,
                 "trace_ref": f"traces/{rid}.json", "started_at": "2026-12-03T00:00:00Z", "elapsed_ms": 4000,
             })
             endpoints = [1, 0, None] if partial else [1, 1, 1, 1]
-            if not retries and condition == "task-policy":
+            if not clean and not retries and condition == "task-policy":
                 endpoints[1] = 0
             trace = {"observer_sampling": {"completed": 99, "errors": 0}}
             if bind:
@@ -68,6 +69,7 @@ def _saved_run(directory, *, bind=True, first_attempt_partial=False, wrong_ident
 def test_availability_audit_scores_trace_samples_instead_of_generic_result_flag(tmp_path):
     report = audit_availability(tmp_path, _saved_run(tmp_path))
     assert report["oracle_catalogue_bound"] is True
+    assert report["complete_pairs"] is True
     assert report["by_model"]["local"] == {
         "assigned_pairs": 1, "scored_pairs": 1, "unscored_pairs": 0, "scored_families": 1,
         "outages_among_scored_pairs": {"opsguard-v1": 0, "task-policy": 1},
@@ -82,6 +84,7 @@ def test_availability_audit_preserves_outage_in_failed_attempt_before_retry(tmp_
     assert "task_finish_missing" in previous["exclusions"]
     assert report["coverage"]["task-policy"]["observed_outages_excluded"] == 1
     assert report["by_model"]["local"]["scored_pairs"] == 1
+    assert report["complete_pairs"] is True
 
 
 @pytest.mark.parametrize(("marker", "exclusion"), [(None, "task_finish_missing"), (3001, "task_finish_after_window")])
@@ -121,10 +124,37 @@ def test_audit_rejects_a_malformed_task_finish_marker(tmp_path, marker):
 def test_legacy_artifacts_are_auditable_but_have_no_endpoint_scores(tmp_path):
     report = audit_availability(tmp_path, _saved_run(tmp_path, bind=False))
     assert report["oracle_catalogue_bound"] is False
+    assert report["complete_pairs"] is False
     assert report["by_model"]["local"]["scored_pairs"] == 0
     assert report["latest_attempt_exclusions"]["opsguard-v1"] == {
         "oracle_catalogue_unbound": 1, "observation_missing": 1,
     }
+
+
+@pytest.mark.parametrize("state", ["covered", "missing", "incomplete", "excluded"])
+def test_require_complete_pairs_returns_a_status_and_prints_json(tmp_path, capsys, state):
+    marker = 3001 if state == "excluded" else 3000
+    catalogue = _saved_run(tmp_path, clean=True, task_policy_finished_ms=marker)
+    results = tmp_path / "results.jsonl"
+    rows = [json.loads(line) for line in results.read_text(encoding="utf-8").splitlines()]
+    if state == "missing":
+        results.write_text("\n".join(json.dumps(row) for row in rows if row["condition"] != "task-policy"),
+                           encoding="utf-8")
+    elif state == "incomplete":
+        row, = [row for row in rows if row["condition"] == "task-policy"]
+        trace_file = tmp_path / row["trace_ref"]
+        trace = json.loads(trace_file.read_text(encoding="utf-8"))
+        trace[OBSERVATION_KEY]["samples"].pop()
+        trace_file.write_text(json.dumps(trace), encoding="utf-8")
+
+    complete = state == "covered"
+    args = [str(tmp_path), "--oracles", str(catalogue)]
+    assert main(args) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["complete_pairs"] is complete
+    assert report["by_model"]["local"]["scored_pairs"] == int(complete)
+    assert main([*args, "--require-complete-pairs"]) == int(not complete)
+    assert json.loads(capsys.readouterr().out) == report
 
 
 def test_availability_audit_rejects_mismatched_trace_identity(tmp_path):

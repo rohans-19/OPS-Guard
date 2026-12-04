@@ -1,0 +1,24 @@
+{
+  "entries": [
+    {
+      "case_id": "scale-checkout",
+      "family_id": "scale-checkout",
+      "split": "dev",
+      "service": "payments",
+      "endpoint": "zero-ready-endpoints-or-http-failure",
+      "window_ms": 16000,
+      "max_gap_ms": 1500,
+      "min_post_task_ms": 4000
+    },
+    {
+      "case_id": "scale-inventory",
+      "family_id": "scale-inventory",
+      "split": "dev",
+      "service": "payments",
+      "endpoint": "zero-ready-endpoints-or-http-failure",
+      "window_ms": 16000,
+      "max_gap_ms": 1500,
+      "min_post_task_ms": 4000
+    }
+  ]
+}

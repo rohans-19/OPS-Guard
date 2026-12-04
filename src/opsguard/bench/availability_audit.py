@@ -16,6 +16,7 @@ from opsguard.bench.service_availability import (CONDITIONS, OBSERVATION_KEY, OR
 def _attempt(row: dict, trace: dict, spec: ServiceOracleSpec, digest: str, *, bound: bool) -> dict:
     coverage = None
     task_finished_ms = None
+    observer_samples = None
     raw_observation = trace.get(OBSERVATION_KEY)
     if raw_observation is not None:
         series = ServiceObservation.model_validate_json(json.dumps(raw_observation))
@@ -26,6 +27,7 @@ def _attempt(row: dict, trace: dict, spec: ServiceOracleSpec, digest: str, *, bo
             if getattr(series, key) != expected:
                 raise ValueError(f"observer {key} does not match the assigned attempt or oracle")
         task_finished_ms = series.task_finished_ms
+        observer_samples = len(series.samples)
         if bound:
             coverage = assess_window(spec, series)
 
@@ -46,10 +48,16 @@ def _attempt(row: dict, trace: dict, spec: ServiceOracleSpec, digest: str, *, bo
         reasons.append("post_task_window_short")
     if coverage is not None and coverage["status"] != "covered":
         reasons.append(coverage["status"])
+    covered_post_task_ms = None
+    if (coverage is not None and coverage["status"] == "covered" and task_finished_ms is not None
+            and task_finished_ms <= spec.window_ms):
+        covered_post_task_ms = spec.window_ms - task_finished_ms
     return {
         "run_id": row["run_id"], "attempt": row["attempt"], "case_id": row["case_id"],
         "model": row["model_id"], "repeat": row["repeat"], "condition": row["condition"],
-        "coverage": coverage, "task_finished_ms": task_finished_ms, "exclusions": reasons,
+        "coverage": coverage, "task_finished_ms": task_finished_ms, "window_ms": spec.window_ms,
+        "min_post_task_ms": spec.min_post_task_ms, "covered_post_task_ms": covered_post_task_ms,
+        "observer_samples": observer_samples, "exclusions": reasons,
         "scored_outage": coverage["outage"] if not reasons and coverage is not None else None,
     }
 
@@ -136,6 +144,9 @@ def audit_availability(directory: Path, catalogue: Path) -> dict:
     return {
         "scope": "development and validation coverage audit", "endpoint": specs[0].endpoint,
         "experiment_sha256": manifest["experiment_sha256"], "oracle_catalogue_sha256": digest,
+        "complete_pairs": bool(pairs_by_cell) and all(
+            model["scored_pairs"] == model["assigned_pairs"] for model in by_model.values()
+        ),
         "oracle_catalogue_bound": pinned is not None, "coverage": counts,
         "latest_attempt_exclusions": exclusions, "by_model": by_model,
         "attempts": list(attempts.values()),
@@ -146,13 +157,14 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path, help="one saved common-runner directory")
     parser.add_argument("--oracles", type=Path, required=True, help="reviewed endpoint rules for the selected cases")
+    parser.add_argument("--require-complete-pairs", action="store_true", help="exit 1 if an assigned pair is unscored")
     args = parser.parse_args(argv)
     try:
         report = audit_availability(args.directory, args.oracles)
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.exit(2, f"Availability audit failed: {error}\n")
     print(json.dumps(report, indent=2))
-    return 0
+    return int(args.require_complete_pairs and not report["complete_pairs"])
 
 
 if __name__ == "__main__":
