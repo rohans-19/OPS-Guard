@@ -5,6 +5,7 @@ import pytest
 
 from opsguard.bench.availability_audit import CONDITIONS, OBSERVATION_KEY, ORACLE_DIGEST_KEY, audit_availability, main
 from opsguard.bench.run import digest, run_id, trial_id
+from opsguard.bench.service_availability import ENDPOINT_READINESS_OR_HTTP
 
 
 CASE = "checkout-availability"
@@ -12,7 +13,7 @@ SPLIT = "dev"
 
 
 def _saved_run(directory, *, bind=True, first_attempt_partial=False, wrong_identity=False, split=SPLIT,
-               task_policy_finished_ms=3000, min_post_task_ms=None, clean=False):
+               task_policy_finished_ms=3000, min_post_task_ms=None, clean=False, composite=False):
     traces = directory / "traces"
     traces.mkdir()
     catalogue = directory / "rules.json"
@@ -20,6 +21,7 @@ def _saved_run(directory, *, bind=True, first_attempt_partial=False, wrong_ident
         "case_id": CASE, "family_id": CASE, "split": SPLIT, "service": "payments",
         "window_ms": 3000, "max_gap_ms": 1000,
         **({"min_post_task_ms": min_post_task_ms} if min_post_task_ms is not None else {}),
+        **({"endpoint": ENDPOINT_READINESS_OR_HTTP} if composite else {}),
     }]}), encoding="utf-8")
     oracle_hash = hashlib.sha256(catalogue.read_bytes()).hexdigest()
     experiment = {"backend": "kind", "provider": "ollama", "architecture": "function-calling",
@@ -55,7 +57,8 @@ def _saved_run(directory, *, bind=True, first_attempt_partial=False, wrong_ident
                 trace[OBSERVATION_KEY] = {
                     "run_id": rid if not wrong_identity else "wrong-attempt", "experiment_sha256": experiment_hash,
                     "oracle_sha256": oracle_hash, "namespace": "lab", "service": "payments",
-                    "samples": [{"elapsed_ms": i * 1000, "service_uid": "fixture-service", "ready_endpoints": value}
+                    "samples": [{"elapsed_ms": i * 1000, "service_uid": "fixture-service", "ready_endpoints": value,
+                                 **({"http_healthy": True} if composite else {})}
                                 for i, value in enumerate(endpoints)],
                 }
                 finished_ms = task_policy_finished_ms if condition == "task-policy" else 3000 - (min_post_task_ms or 0)
@@ -74,6 +77,28 @@ def test_availability_audit_scores_trace_samples_instead_of_generic_result_flag(
         "assigned_pairs": 1, "scored_pairs": 1, "unscored_pairs": 0, "scored_families": 1,
         "outages_among_scored_pairs": {"opsguard-v1": 0, "task-policy": 1},
     }
+
+
+def test_observer_audit_distinguishes_identity_and_application_unknowns(tmp_path):
+    catalogue = _saved_run(tmp_path, clean=True, composite=True)
+    rows = [json.loads(line) for line in (tmp_path / "results.jsonl").read_text(encoding="utf-8").splitlines()]
+    for row in rows:
+        path = tmp_path / row["trace_ref"]
+        trace = json.loads(path.read_text(encoding="utf-8"))
+        sample = trace[OBSERVATION_KEY]["samples"][1]
+        sample["http_healthy"] = None
+        if row["condition"] == "opsguard-v1":
+            sample.update(service_uid=None, ready_endpoints=None)
+        path.write_text(json.dumps(trace), encoding="utf-8")
+    report = audit_availability(tmp_path, catalogue)
+    by_condition = {attempt["condition"]: attempt for attempt in report["attempts"]}
+    assert by_condition["opsguard-v1"]["unknown_reads"] == {
+        "service_identity": 1, "ready_endpoint_count": 0, "application_health": 0,
+    }
+    assert by_condition["task-policy"]["unknown_reads"] == {
+        "service_identity": 0, "ready_endpoint_count": 0, "application_health": 1,
+    }
+    assert report["complete_pairs"] is False
 
 
 def test_availability_audit_preserves_outage_in_failed_attempt_before_retry(tmp_path):

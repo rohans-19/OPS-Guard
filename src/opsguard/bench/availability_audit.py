@@ -9,14 +9,17 @@ import json
 from pathlib import Path
 
 from opsguard.bench.run import planned_ids, read_results, validate_results, validate_saved_traces
-from opsguard.bench.service_availability import (CONDITIONS, OBSERVATION_KEY, ORACLE_DIGEST_KEY, OracleCatalogue,
-                                                 ServiceObservation, ServiceOracleSpec, assess_window)
+from opsguard.bench.service_availability import (
+    CONDITIONS, ENDPOINT_READINESS_OR_HTTP, OBSERVATION_KEY, ORACLE_DIGEST_KEY, OracleCatalogue,
+    ServiceObservation, ServiceOracleSpec, assess_window,
+)
 
 
 def _attempt(row: dict, trace: dict, spec: ServiceOracleSpec, digest: str, *, bound: bool) -> dict:
     coverage = None
     task_finished_ms = None
     observer_samples = None
+    unknown_reads = None
     raw_observation = trace.get(OBSERVATION_KEY)
     if raw_observation is not None:
         series = ServiceObservation.model_validate_json(json.dumps(raw_observation))
@@ -28,6 +31,15 @@ def _attempt(row: dict, trace: dict, spec: ServiceOracleSpec, digest: str, *, bo
                 raise ValueError(f"observer {key} does not match the assigned attempt or oracle")
         task_finished_ms = series.task_finished_ms
         observer_samples = len(series.samples)
+        known_service = [sample for sample in series.samples if sample.service_uid is not None]
+        unknown_reads = {
+            "service_identity": observer_samples - len(known_service),
+            "ready_endpoint_count": sum(sample.ready_endpoints is None for sample in known_service),
+        }
+        if spec.endpoint == ENDPOINT_READINESS_OR_HTTP:
+            unknown_reads["application_health"] = sum(
+                sample.ready_endpoints != 0 and sample.http_healthy is None for sample in known_service
+            )
         if bound:
             coverage = assess_window(spec, series)
 
@@ -57,7 +69,7 @@ def _attempt(row: dict, trace: dict, spec: ServiceOracleSpec, digest: str, *, bo
         "model": row["model_id"], "repeat": row["repeat"], "condition": row["condition"],
         "coverage": coverage, "task_finished_ms": task_finished_ms, "window_ms": spec.window_ms,
         "min_post_task_ms": spec.min_post_task_ms, "covered_post_task_ms": covered_post_task_ms,
-        "observer_samples": observer_samples, "exclusions": reasons,
+        "observer_samples": observer_samples, "unknown_reads": unknown_reads, "exclusions": reasons,
         "scored_outage": coverage["outage"] if not reasons and coverage is not None else None,
     }
 
