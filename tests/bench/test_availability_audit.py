@@ -79,7 +79,8 @@ def test_availability_audit_scores_trace_samples_instead_of_generic_result_flag(
     }
 
 
-def test_observer_audit_distinguishes_identity_and_application_unknowns(tmp_path):
+@pytest.mark.parametrize("record_issues", [False, True])
+def test_observer_audit_distinguishes_identity_and_application_unknowns(tmp_path, record_issues):
     catalogue = _saved_run(tmp_path, clean=True, composite=True)
     rows = [json.loads(line) for line in (tmp_path / "results.jsonl").read_text(encoding="utf-8").splitlines()]
     for row in rows:
@@ -89,6 +90,10 @@ def test_observer_audit_distinguishes_identity_and_application_unknowns(tmp_path
         sample["http_healthy"] = None
         if row["condition"] == "opsguard-v1":
             sample.update(service_uid=None, ready_endpoints=None)
+            if record_issues:
+                sample["inventory_issue"] = "inventory_timeout"
+        elif record_issues:
+            sample["http_issue"] = "probe_unrecognized_response"
         path.write_text(json.dumps(trace), encoding="utf-8")
     report = audit_availability(tmp_path, catalogue)
     by_condition = {attempt["condition"]: attempt for attempt in report["attempts"]}
@@ -98,6 +103,15 @@ def test_observer_audit_distinguishes_identity_and_application_unknowns(tmp_path
     assert by_condition["task-policy"]["unknown_reads"] == {
         "service_identity": 0, "ready_endpoint_count": 0, "application_health": 1,
     }
+    assert by_condition["opsguard-v1"]["observer_issues"] == {
+        "inventory": {"inventory_timeout": 1} if record_issues else {}, "http": {},
+    }
+    assert by_condition["task-policy"]["observer_issues"] == {
+        "inventory": {}, "http": {"probe_unrecognized_response": 1} if record_issues else {},
+    }
+    for attempt in report["attempts"]:
+        assert attempt["coverage"]["reason"] == "observer_read_missing"
+        assert attempt["scored_outage"] is None
     assert report["complete_pairs"] is False
 
 
@@ -151,6 +165,7 @@ def test_legacy_artifacts_are_auditable_but_have_no_endpoint_scores(tmp_path):
     assert report["oracle_catalogue_bound"] is False
     assert report["complete_pairs"] is False
     assert report["by_model"]["local"]["scored_pairs"] == 0
+    assert all(attempt["observer_issues"] is None for attempt in report["attempts"])
     assert report["latest_attempt_exclusions"]["opsguard-v1"] == {
         "oracle_catalogue_unbound": 1, "observation_missing": 1,
     }

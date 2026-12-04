@@ -7,6 +7,7 @@ import pytest
 from opsguard.bench import endpoint_window
 from opsguard.bench.endpoint_window import EndpointWindow, capture_endpoint_window
 from opsguard.bench.service_availability import ENDPOINT_READINESS_OR_HTTP, EndpointSample, ServiceOracleSpec
+from opsguard.bench.service_health import ProbeReading
 from opsguard.intent.inventory import InventorySnapshot
 
 
@@ -54,15 +55,24 @@ def test_start_awaits_fresh_healthy_baseline_before_returning():
             baseline_read_can_finish.set()
             await start
             assert recorder.baseline_healthy
-            assert recorder.samples == [EndpointSample(elapsed_ms=0, service_uid="checkout-1", ready_endpoints=1)]
+            sample, = recorder.samples
+            assert (sample.elapsed_ms, sample.service_uid, sample.ready_endpoints) == (0, "checkout-1", 1)
+            assert sample.inventory_elapsed_ms >= 0 and sample.inventory_issue is None
+            assert sample.http_elapsed_ms is None
         finally:
             await recorder.close()
 
     asyncio.run(scenario())
 
 
-@pytest.mark.parametrize("failure", [TimeoutError(), httpx.ReadError("observer disconnected"), KeyError("items")])
-def test_failed_baseline_read_remains_unknown(failure):
+@pytest.mark.parametrize(("failure", "expected_issue"), [
+    (TimeoutError(), "inventory_timeout"),
+    (httpx.ReadTimeout("sensitive"), "inventory_timeout"),
+    (httpx.HTTPStatusError("sensitive", request=None, response=None), "inventory_status_error"),
+    (httpx.ReadError("sensitive"), "inventory_transport_error"),
+    (KeyError("sensitive"), "inventory_invalid_response"),
+])
+def test_failed_baseline_read_remains_unknown(failure, expected_issue):
     async def scenario():
         async def inventory(*, timeout_seconds):
             raise failure
@@ -71,7 +81,11 @@ def test_failed_baseline_read_remains_unknown(failure):
         try:
             await recorder.start()
             assert not recorder.baseline_healthy
-            assert recorder.samples == [EndpointSample(elapsed_ms=0, service_uid=None, ready_endpoints=None)]
+            sample, = recorder.samples
+            assert (sample.elapsed_ms, sample.service_uid, sample.ready_endpoints) == (0, None, None)
+            assert sample.inventory_issue == expected_issue
+            assert sample.http_issue is None and sample.http_elapsed_ms is None
+            assert "sensitive" not in sample.model_dump_json()
         finally:
             await recorder.close()
 
@@ -191,17 +205,51 @@ def test_composite_samples_require_application_health_when_endpoints_are_ready(r
 
         async def health(*, timeout_seconds):
             calls.append(timeout_seconds)
-            return reply
+            return ProbeReading(reply, "probe_unrecognized_response" if reply is None else None)
 
         spec = ServiceOracleSpec.model_validate({**_spec().model_dump(), "endpoint": ENDPOINT_READINESS_OR_HTTP})
         recorder = EndpointWindow(SimpleNamespace(namespace="shop", inventory=inventory), spec,
-                                  health_probe=SimpleNamespace(healthy=health))
+                                  health_probe=SimpleNamespace(check=health))
         try:
             await recorder.start()
             assert recorder.samples[0].ready_endpoints == int(ready)
             assert recorder.samples[0].http_healthy is (reply if expected_calls else None)
+            assert (recorder.samples[0].http_elapsed_ms is not None) == bool(expected_calls)
+            assert recorder.samples[0].http_issue == ("probe_unrecognized_response" if reply is None else None)
             assert len(calls) == expected_calls
             assert recorder.baseline_healthy is healthy_baseline
+        finally:
+            await recorder.close()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("missing_identity", [True, False])
+def test_unresolved_inventory_and_probe_deadline_are_distinct(missing_identity):
+    async def scenario():
+        async def inventory(*, timeout_seconds):
+            if missing_identity:
+                return InventorySnapshot(namespace="shop")
+            snapshot = _snapshot()
+            del snapshot.endpointslices[0]["endpoints"]
+            return snapshot
+
+        async def slow_probe(*, timeout_seconds):
+            await asyncio.Future()
+
+        spec = _spec(max_gap_ms=60).model_copy(update={"endpoint": ENDPOINT_READINESS_OR_HTTP})
+        recorder = EndpointWindow(SimpleNamespace(namespace="shop", inventory=inventory), spec,
+                                  health_probe=SimpleNamespace(check=slow_probe))
+        try:
+            await recorder.start()
+            sample, = recorder.samples
+            assert sample.ready_endpoints is None and sample.http_healthy is None
+            if missing_identity:
+                assert sample.service_uid is None and sample.inventory_issue == "service_identity_unknown"
+                assert sample.http_issue is None and sample.http_elapsed_ms is None
+            else:
+                assert sample.service_uid == "checkout-1" and sample.inventory_issue == "endpoint_count_unknown"
+                assert sample.http_issue == "probe_timeout" and sample.http_elapsed_ms is not None
         finally:
             await recorder.close()
 

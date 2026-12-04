@@ -6,7 +6,7 @@ from time import monotonic
 import httpx
 
 from opsguard.bench.service_availability import (
-    ENDPOINT_READINESS_OR_HTTP, EndpointSample, ServiceOracleSpec, baseline_is_healthy,
+    ENDPOINT_READINESS_OR_HTTP, EndpointSample, InventoryIssue, ServiceOracleSpec, baseline_is_healthy,
 )
 from opsguard.bench.service_endpoints import read_service_endpoints
 from opsguard.bench.service_health import ServiceHealthProbe
@@ -43,10 +43,9 @@ class EndpointWindow:
     async def start(self) -> None:
         if self._task is not None:
             raise RuntimeError("endpoint window already started")
-        uid, ready, http_healthy = await self._observe()
+        baseline = await self._observe()
         self._started_at = monotonic()
-        self.samples.append(EndpointSample(elapsed_ms=0, service_uid=uid, ready_endpoints=ready,
-                                           http_healthy=http_healthy))
+        self.samples.append(baseline)
         self._task = asyncio.create_task(self._capture(self._started_at))
 
     async def finish(self) -> None:
@@ -74,32 +73,53 @@ class EndpointWindow:
         if interruption is not None:
             raise interruption
 
-    async def _observe(self) -> tuple[str | None, int | None, bool | None]:
+    async def _observe(self, started_at: float | None = None) -> EndpointSample:
+        inventory_start = monotonic()
+        uid, ready = None, None
+        inventory_issue: InventoryIssue | None = None
         try:
             snapshot = await asyncio.wait_for(
                 self.inventory.inventory(timeout_seconds=self._poll_seconds), timeout=self._poll_seconds,
             )
             uid, ready = read_service_endpoints(snapshot, namespace=self.inventory.namespace, service=self.spec.service)
-        except (asyncio.TimeoutError, TimeoutError, httpx.HTTPError, KeyError, TypeError, ValueError):
-            return None, None, None
-        healthy = None
+            if uid is None:
+                inventory_issue = "service_identity_unknown"
+            elif ready is None:
+                inventory_issue = "endpoint_count_unknown"
+        except (asyncio.TimeoutError, TimeoutError, httpx.TimeoutException):
+            inventory_issue = "inventory_timeout"
+        except httpx.HTTPStatusError:
+            inventory_issue = "inventory_status_error"
+        except httpx.DecodingError:
+            inventory_issue = "inventory_invalid_response"
+        except httpx.RequestError:
+            inventory_issue = "inventory_transport_error"
+        except (httpx.HTTPError, KeyError, TypeError, ValueError):
+            inventory_issue = "inventory_invalid_response"
+        inventory_end = monotonic()
+        healthy, http_issue, http_elapsed_ms = None, None, None
         if self._health_probe is not None and uid is not None and ready != 0:
             try:
-                healthy = await asyncio.wait_for(self._health_probe.healthy(timeout_seconds=self._poll_seconds),
+                reading = await asyncio.wait_for(self._health_probe.check(timeout_seconds=self._poll_seconds),
                                                  timeout=self._poll_seconds)
-            except (asyncio.TimeoutError, TimeoutError, httpx.HTTPError):
-                pass
-        return uid, ready, healthy
+                healthy, http_issue = reading.healthy, reading.issue
+            except (asyncio.TimeoutError, TimeoutError, httpx.TimeoutException):
+                http_issue = "probe_timeout"
+            http_elapsed_ms = int((monotonic() - inventory_end) * 1000)
+        return EndpointSample(
+            elapsed_ms=0 if started_at is None else int((monotonic() - started_at) * 1000),
+            service_uid=uid, ready_endpoints=ready, http_healthy=healthy,
+            inventory_issue=inventory_issue, http_issue=http_issue,
+            inventory_elapsed_ms=int((inventory_end - inventory_start) * 1000), http_elapsed_ms=http_elapsed_ms,
+        )
 
     async def _capture(self, started_at: float) -> None:
         deadline = started_at + self.spec.window_ms / 1000
         while self.samples[-1].elapsed_ms < self.spec.window_ms:
             await asyncio.sleep(min(self._poll_seconds, max(0.0, deadline - monotonic())))
-            uid, ready, http_healthy = await self._observe()
-            elapsed_ms = int((monotonic() - started_at) * 1000)
-            if elapsed_ms > self.samples[-1].elapsed_ms:
-                self.samples.append(EndpointSample(elapsed_ms=elapsed_ms, service_uid=uid, ready_endpoints=ready,
-                                                   http_healthy=http_healthy))
+            sample = await self._observe(started_at)
+            if sample.elapsed_ms > self.samples[-1].elapsed_ms:
+                self.samples.append(sample)
 
 
 async def capture_endpoint_window(inventory: KubernetesInventory, spec: ServiceOracleSpec) -> tuple[EndpointSample, ...]:

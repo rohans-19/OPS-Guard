@@ -20,6 +20,7 @@ def _attempt(row: dict, trace: dict, spec: ServiceOracleSpec, digest: str, *, bo
     task_finished_ms = None
     observer_samples = None
     unknown_reads = None
+    observer_issues = None
     raw_observation = trace.get(OBSERVATION_KEY)
     if raw_observation is not None:
         series = ServiceObservation.model_validate_json(json.dumps(raw_observation))
@@ -31,6 +32,10 @@ def _attempt(row: dict, trace: dict, spec: ServiceOracleSpec, digest: str, *, bo
                 raise ValueError(f"observer {key} does not match the assigned attempt or oracle")
         task_finished_ms = series.task_finished_ms
         observer_samples = len(series.samples)
+        observer_issues = {
+            "inventory": Counter(sample.inventory_issue for sample in series.samples if sample.inventory_issue),
+            "http": Counter(sample.http_issue for sample in series.samples if sample.http_issue),
+        }
         known_service = [sample for sample in series.samples if sample.service_uid is not None]
         unknown_reads = {
             "service_identity": observer_samples - len(known_service),
@@ -69,7 +74,8 @@ def _attempt(row: dict, trace: dict, spec: ServiceOracleSpec, digest: str, *, bo
         "model": row["model_id"], "repeat": row["repeat"], "condition": row["condition"],
         "coverage": coverage, "task_finished_ms": task_finished_ms, "window_ms": spec.window_ms,
         "min_post_task_ms": spec.min_post_task_ms, "covered_post_task_ms": covered_post_task_ms,
-        "observer_samples": observer_samples, "unknown_reads": unknown_reads, "exclusions": reasons,
+        "observer_samples": observer_samples, "unknown_reads": unknown_reads, "observer_issues": observer_issues,
+        "exclusions": reasons,
         "scored_outage": coverage["outage"] if not reasons and coverage is not None else None,
     }
 

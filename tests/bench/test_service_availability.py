@@ -145,6 +145,12 @@ def test_legacy_endpoint_ignores_http_and_catalogue_requires_one_endpoint(spec, 
     {"elapsed_ms": True}, {"elapsed_ms": "500"}, {"ready_endpoints": 0.0},
     {"ready_endpoints": False}, {"ready_endpoints": -1}, {"service_uid": ""},
     {"http_healthy": 0}, {"http_healthy": "true"},
+    {"inventory_issue": "untrusted text"}, {"http_issue": "arbitrary text"},
+    {"inventory_issue": "inventory_timeout"}, {"inventory_issue": "endpoint_count_unknown"},
+    {"service_uid": None, "ready_endpoints": None, "inventory_issue": "endpoint_count_unknown"},
+    {"http_healthy": False, "http_issue": "probe_timeout"},
+    {"ready_endpoints": 0, "http_issue": "probe_timeout"},
+    {"inventory_elapsed_ms": -1}, {"http_elapsed_ms": True},
 ])
 def test_endpoint_sample_rejects_invalid_values(changes):
     with pytest.raises(ValidationError):

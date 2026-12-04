@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 from pydantic import Field, field_validator, model_validator
 
 from opsguard.bench.schema import CaseId
+from opsguard.bench.service_health import ProbeIssue
 from opsguard.contracts import DnsLabel, WireModel
 
 PositiveMillis = Annotated[int, Field(gt=0)]
@@ -17,6 +18,10 @@ ORACLE_DIGEST_KEY = "protected_service_oracles_sha256"
 OBSERVATION_KEY = "protected_service_observation"
 ENDPOINT_READINESS = "zero-ready-endpoints"
 ENDPOINT_READINESS_OR_HTTP = "zero-ready-endpoints-or-http-failure"
+InventoryIssue = Literal[
+    "inventory_timeout", "inventory_status_error", "inventory_transport_error",
+    "inventory_invalid_response", "service_identity_unknown", "endpoint_count_unknown",
+]
 
 
 class ServiceOracleSpec(WireModel):
@@ -53,6 +58,23 @@ class EndpointSample(WireModel):
     service_uid: Annotated[str, Field(min_length=1)] | None
     ready_endpoints: NonnegativeInt | None
     http_healthy: bool | None = None
+    inventory_issue: InventoryIssue | None = None
+    http_issue: ProbeIssue | None = None
+    inventory_elapsed_ms: NonnegativeInt | None = None
+    http_elapsed_ms: NonnegativeInt | None = None
+
+    @model_validator(mode="after")
+    def check_diagnostics(self) -> EndpointSample:
+        if self.inventory_issue == "endpoint_count_unknown":
+            if self.service_uid is None or self.ready_endpoints is not None:
+                raise ValueError("unknown endpoint count requires a verified Service and an absent count")
+        elif self.inventory_issue is not None and (self.service_uid is not None or self.ready_endpoints is not None):
+            raise ValueError("an unavailable inventory cannot certify Service identity or endpoint count")
+        if self.http_issue is not None and (
+            self.http_healthy is not None or self.service_uid is None or self.ready_endpoints == 0
+        ):
+            raise ValueError("a probe issue requires an attempted HTTP read with unknown health")
+        return self
 
 
 class ServiceObservation(WireModel):

@@ -4,7 +4,7 @@ import httpx
 import pytest
 from pydantic import ValidationError
 
-from opsguard.bench.service_health import FIXTURE_HEALTH_HEADER, ServiceHealthProbe
+from opsguard.bench.service_health import FIXTURE_HEALTH_HEADER, ProbeReading, ServiceHealthProbe
 
 
 @pytest.mark.parametrize(("status", "health_header", "body", "expected"), [
@@ -33,9 +33,12 @@ def test_service_health_classifies_only_exact_fixture_response(status, health_he
 
     async def probe():
         async with httpx.AsyncClient(base_url="https://api", transport=httpx.MockTransport(handle)) as client:
-            return await ServiceHealthProbe("shop", "checkout", client).healthy(timeout_seconds=2)
+            probe = ServiceHealthProbe("shop", "checkout", client)
+            return await probe.healthy(timeout_seconds=2), await probe.check(timeout_seconds=2)
 
-    assert asyncio.run(probe()) is expected
+    health, reading = asyncio.run(probe())
+    assert health is expected
+    assert reading == ProbeReading(expected, "probe_unrecognized_response" if expected is None else None)
 
 
 def test_service_health_never_follows_redirects_even_if_client_enables_them():
@@ -54,16 +57,32 @@ def test_service_health_never_follows_redirects_even_if_client_enables_them():
     assert requests == ["/api/v1/namespaces/shop/services/checkout:http/proxy/health"]
 
 
-@pytest.mark.parametrize("failure", [httpx.ConnectError, httpx.ReadTimeout])
-def test_service_health_preserves_transport_failure_as_unknown(failure):
+@pytest.mark.parametrize(("failure", "issue"), [
+    (httpx.ConnectError, "probe_transport_error"),
+    (httpx.ReadTimeout, "probe_timeout"),
+    (httpx.DecodingError, "probe_unrecognized_response"),
+])
+def test_service_health_retains_only_the_failure_category(failure, issue):
     def handle(request):
         raise failure("observer unavailable", request=request)
 
     async def probe():
         async with httpx.AsyncClient(base_url="https://api", transport=httpx.MockTransport(handle)) as client:
-            return await ServiceHealthProbe("shop", "checkout", client).healthy(timeout_seconds=2)
+            return await ServiceHealthProbe("shop", "checkout", client).check(timeout_seconds=2)
 
-    assert asyncio.run(probe()) is None
+    assert asyncio.run(probe()) == ProbeReading(None, issue)
+
+
+@pytest.mark.parametrize("timeout", [0, -1, float("inf"), float("nan")])
+def test_invalid_timeout_does_not_issue_request(timeout):
+    def handle(request):
+        pytest.fail("an invalid deadline must not generate a request")
+
+    async def probe():
+        async with httpx.AsyncClient(base_url="https://api", transport=httpx.MockTransport(handle)) as client:
+            return await ServiceHealthProbe("shop", "checkout", client).check(timeout_seconds=timeout)
+
+    assert asyncio.run(probe()) == ProbeReading(None, "probe_invalid_timeout")
 
 
 def test_service_health_cancels_stalled_request_at_deadline():
@@ -77,8 +96,8 @@ def test_service_health_cancels_stalled_request_at_deadline():
                 stopped.set()
 
         async with httpx.AsyncClient(base_url="https://api", transport=httpx.MockTransport(handle)) as client:
-            result = await ServiceHealthProbe("shop", "checkout", client).healthy(timeout_seconds=0.05)
-            assert result is None
+            result = await ServiceHealthProbe("shop", "checkout", client).check(timeout_seconds=0.05)
+            assert result == ProbeReading(None, "probe_timeout")
             assert stopped.is_set()
 
     asyncio.run(probe())
