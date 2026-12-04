@@ -30,6 +30,8 @@
 
 **Application-level availability.** The independent probe distinguishes a marked application failure from an unknown observer response. The clean Checkout pair also passed when both ready endpoints and HTTP health were required. Confirm the probe contract and observation windows on the selected H3 fixtures before freezing the cohort. [Composite observer evidence](TESTING.md#observe-application-health-and-ready-endpoints)
 
+**4 December evidence review.** Both clean fixed-window Llama pairs verified Checkout scaling. Neither supplied complete paired Payments availability. The diagnostic repeat localized missed observations to timeouts in both read paths. First qualify the observer under controlled inference load, then validate the selected reference fixtures. A separate 45-archive review established prior local-model exposure for six development families. The historical selector archive and independent split review remain open. [Observer measurements](RESULTS_COST.md#checkout-observer-timeout-diagnosis) · [Family review](PREREGISTRATION.md#archive-reconciliation-4-december-2026)
+
 **Where we are.** The project has a Kubernetes safety prototype, a demo and development evidence. Stage 3 is the largest unfinished milestone. Checkout/payments has a 44-trial effect report. The three-tier pilot has three measured changes toward the second full topology report. Forty-five of the 200 new task definitions have documented kind validation. The final model experiment depends on the benchmark and protocol freezes. Use the [project checklist](PROJECT_CHECKLIST.md) to record completions and the [mentor ledger](MENTOR_REQUIREMENTS.md) for the detailed rationale.
 
 | Stage 3 measure | Verified | Target | Remaining |

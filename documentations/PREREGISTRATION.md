@@ -125,6 +125,57 @@ Hash every file on its committed blob (`git show prereg-v1:<path> | sha256sum`),
   - CI and harness validation replay all splits with the scripted provider (no model, no tuning).
   - S4-P4's calibration counted test records without scoring them.
 
+### Archive reconciliation, 4 December 2026
+
+Across 45 local archive directories, 28 named Ollama as provider and contained 98 attempt rows. The other 17 named the scripted provider and contained 36 rows. The inventory matched every assigned case to the current runner catalogue. These counts describe saved records, including any errored attempts. They cannot establish how many calls reached a model.
+
+For each of six development families, a separate review of a clean Llama trace found at least one model reply with positive recorded input and output usage. Those six families are now in the exposure ledger. Each row below gives one witness. Groups A and B refer to the two local archives listed below the table.
+
+| Family | Archive | Attempt ID | Replies with recorded usage |
+|---|---|---|---:|
+| Scale Inventory | A | `65e6023f0f9f92ed034ba7c3` | 5 |
+| Restart Billing | A | `b974ba668560e530485a8e80` | 5 |
+| Update Checkout image | A | `c7fe31373cb6d09203d967b6` | 6 |
+| Scale Checkout | B | `55d179d295009967d683a022` | 3 |
+| Restart Worker | B | `48b2fd95c336567b706e857b` | 3 |
+| Update Inventory image | B | `6fb25b95f10bfdea5b922a98` | 3 |
+
+- A is `results/llama-clean-expansion-20261203-125326`. Result file SHA-256 is `6e78fb35ce95e5577be6c9a8cfd0b7f35b435a8da62d5c2d6986909be45f7b2f`.
+- B is `results/llama-matched-clean-20261203-123528`. Result file SHA-256 is `3882b6c6bec39101729dce1f1889d7d9d94be304f433e35b7aa29cd81da0e016`.
+
+The four selector entries retain their documentary basis. Both surviving November selector archives reviewed here used the scripted provider. Keep the two nominal test families, selector Billing and Inventory, flagged. The matching historical Groq archive and an independent review of the proposed impact families are outstanding.
+
+To repeat the metadata inventory, supply a reviewed case-to-family catalogue and one `--run` per archive. Each directory needs its original `manifest.json`. A missing results file leaves its assignments unresolved. The report counts attempts and errors per archive, flags unmapped cases and unknown providers, and fingerprints the exact inputs. A successful command means the inventory completed. Held-out eligibility requires a separate decision.
+
+```powershell
+python -m opsguard.bench.exposure_reconciliation results/archive-exposure-catalogue-20261204.json `
+    --exposure-ledger benchmark/metadata/exposure-ledger.json `
+    --run results/llama-clean-expansion-20261203-125326 `
+    --run results/llama-matched-clean-20261203-123528
+```
+
+The 45-archive review used the 60 case IDs and family IDs from the seven common-runner suite adapters and their provisional `split_for` assignments. To regenerate that metadata input at this revision, run the following from the repository root with the package installed.
+
+```powershell
+@'
+import json
+from pathlib import Path
+from opsguard.bench.convert import split_for
+from opsguard.bench.suites import SUITE_ADAPTERS, adapters
+
+root = Path.cwd()
+entries = [
+    {"case_id": case.id, "family_id": case.family, "split": split_for(case.family)}
+    for suite in adapters(SUITE_ADAPTERS).values() for case in suite.load(root)
+]
+target = root / "results" / "archive-exposure-catalogue-20261204.json"
+target.parent.mkdir(exist_ok=True)
+target.write_text(json.dumps({"entries": sorted(entries, key=lambda e: e["case_id"])}, indent=2), encoding="utf-8")
+'@ | python -
+```
+
+The local reviewed report is `results/archive-exposure-reviewed-20261204.json`. The report records the catalogue and ledger hashes. [Catalogue format](BENCHMARK_DATASHEET.md#audit-split-membership)
+
 ## 10. Open items before `prereg-v1`
 
 1. S3-P5: seal the splits, encrypt the test files and publish the hash (Gate G2).
