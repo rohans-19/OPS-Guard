@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import json
 from unittest.mock import Mock
 
@@ -98,6 +99,26 @@ def test_no_work_is_started_after_cutoff(monkeypatch):
     monkeypatch.setattr(load, "monotonic", lambda: 2.0)
     assert _scenario(handler, lambda client: load.exercise_model(client, deadline=2.0)) == []
     handler.assert_not_called()
+
+
+def test_checkout_profile_cycles_sizes_and_fingerprints_the_sent_prompt(monkeypatch):
+    now = [0.0]
+    sent = []
+    monkeypatch.setattr(load, "monotonic", lambda: now[0])
+
+    def handler(request):
+        body = json.loads(request.content)
+        assert body["options"]["num_predict"] == load.CHECKOUT_OUTPUT_LIMIT
+        sent.append(body["messages"][0]["content"])
+        now[0] += 1
+        return httpx.Response(200, json=_reply())
+
+    records = _scenario(handler, lambda client: load.exercise_model(client, deadline=4, profile="checkout-sized"))
+    assert [len(prompt.splitlines()) - 1 for prompt in sent] == [*load.CHECKOUT_ROWS, load.CHECKOUT_ROWS[0]]
+    assert len(set(sent)) == 4
+    assert [record["prompt_sha256"] for record in records] == [
+        hashlib.sha256(prompt.encode()).hexdigest() for prompt in sent
+    ]
 
 
 def test_caller_cancellation_propagates(monkeypatch):

@@ -14,7 +14,9 @@ import httpx
 
 from opsguard.bench.endpoint_window import EndpointWindow
 from opsguard.bench.observer_control_report import summarize_block
-from opsguard.bench.observer_load import DIGEST, LOAD_PROMPT, MODEL, OUTPUT_LIMIT, exercise_model, warm_model
+from opsguard.bench.observer_load import (
+    CHECKOUT_OUTPUT_LIMIT, CHECKOUT_ROWS, DIGEST, LOAD_PROMPT, MODEL, OUTPUT_LIMIT, exercise_model, warm_model,
+)
 from opsguard.bench.service_availability import OracleCatalogue, ServiceObservation
 from opsguard.benchmark.kind_scale_lab import open_kind_scale_lab
 from opsguard.benchmark.scale_cases import load_scale_suite
@@ -34,7 +36,7 @@ def _save(path, record):
     return hashlib.sha256(data).hexdigest()
 
 
-async def _measure_block(observer, spec, client, mode, run_id, experiment_hash, rule_hash):
+async def _measure_block(observer, spec, client, mode, run_id, experiment_hash, rule_hash, profile):
     recorder = EndpointWindow.for_fixture_service(observer.namespace, observer.client, spec)
     calls = []
     try:
@@ -42,7 +44,7 @@ async def _measure_block(observer, spec, client, mode, run_id, experiment_hash, 
         start = recorder.started_at
         cutoff = start + LOAD_STOP_MS / 1000
         if mode == "active":
-            calls = await exercise_model(client, deadline=cutoff)
+            calls = await exercise_model(client, deadline=cutoff, profile=profile)
         # Idle and active blocks share the same scheduled marker. Any in-flight
         # inference must return before the active block's follow-up begins.
         await asyncio.sleep(max(0, cutoff - monotonic()))
@@ -59,7 +61,9 @@ async def _measure_block(observer, spec, client, mode, run_id, experiment_hash, 
             "observation": observation.model_dump(mode="json"), "summary": summary}
 
 
-async def run_control(root: Path, cluster: str, output: Path):
+async def run_control(root: Path, cluster: str, output: Path, profile: str = "short"):
+    if profile not in ("short", "checkout-sized"):
+        raise ValueError("unknown local load profile")
     raw_rule = (root / RULE).read_bytes()
     spec, = OracleCatalogue.model_validate_json(raw_rule).entries
     if (spec.case_id, spec.service, spec.split, spec.endpoint, spec.window_ms, spec.max_gap_ms, spec.min_post_task_ms) != (
@@ -75,7 +79,9 @@ async def run_control(root: Path, cluster: str, output: Path):
         "scope": "development observer control", "session_id": session, "cluster": cluster,
         "created_utc": datetime.now(timezone.utc).isoformat(), "order": ORDER, "load_stop_ms": LOAD_STOP_MS,
         "washout_seconds": WASHOUT_SECONDS, "image": IMAGE, "model": MODEL, "model_digest": DIGEST,
-        "neutral_prompt": LOAD_PROMPT, "output_token_limit": OUTPUT_LIMIT,
+        "load_profile": profile, "neutral_prompt": LOAD_PROMPT if profile == "short" else None,
+        "neutral_prompt_rows": CHECKOUT_ROWS if profile == "checkout-sized" else None,
+        "output_token_limit": OUTPUT_LIMIT if profile == "short" else CHECKOUT_OUTPUT_LIMIT,
         "rule": spec.model_dump(mode="json"), "rule_sha256": rule_hash,
         "finish_marker": "later of scheduled cutoff and the final client reply",
         "workloads": {name: workload.model_dump() for name, workload in workloads.items()},
@@ -92,7 +98,8 @@ async def run_control(root: Path, cluster: str, output: Path):
                                        protected_service=spec.service) as (_, observer):
             for i, mode in enumerate(ORDER, start=1):
                 print(f"Starting block {i}/{len(ORDER)} ({mode}) in {observer.namespace}", flush=True)
-                record = await _measure_block(observer, spec, client, mode, f"{session}-{i}", experiment_hash, rule_hash)
+                record = await _measure_block(observer, spec, client, mode, f"{session}-{i}", experiment_hash, rule_hash,
+                                              profile)
                 filename = f"block-{i}-{mode}.json"
                 fingerprint = _save(output / filename, record)
                 blocks.append({"mode": mode, "file": filename, "sha256": fingerprint, "summary": record["summary"]})
@@ -108,9 +115,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--kind-cluster", required=True)
     parser.add_argument("--output", type=Path, required=True, help="new evidence directory")
+    parser.add_argument("--load-profile", choices=("short", "checkout-sized"), default="short")
     args = parser.parse_args(argv)
     try:
-        asyncio.run(run_control(Path.cwd(), args.kind_cluster, args.output))
+        asyncio.run(run_control(Path.cwd(), args.kind_cluster, args.output, args.load_profile))
     except (OSError, RuntimeError, ValueError, httpx.HTTPError, subprocess.CalledProcessError) as error:
         parser.exit(2, f"Observer control failed: {error}\n")
     return 0

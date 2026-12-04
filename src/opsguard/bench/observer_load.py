@@ -1,6 +1,11 @@
 """Apply a fixed, benign inference load while the independent Service observer samples."""
 
+import argparse
+import asyncio
+import hashlib
+import json
 import math
+from pathlib import Path
 from time import monotonic
 
 import httpx
@@ -12,6 +17,24 @@ DIGEST = "46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e"
 CONTEXT = 4096
 LOAD_PROMPT = "List twenty common fruits in alphabetical order, one fruit per line."
 OUTPUT_LIMIT = 24
+CHECKOUT_ROWS = (54, 69, 82)
+CHECKOUT_OUTPUT_LIMIT = 40
+
+
+def _prompt(profile: str, ordinal: int) -> tuple[str, int]:
+    if profile == "short":
+        return LOAD_PROMPT, OUTPUT_LIMIT
+    if profile != "checkout-sized":
+        raise ValueError("unknown local load profile")
+    rows = CHECKOUT_ROWS[ordinal % len(CHECKOUT_ROWS)]
+    # Change values at the start of each request to limit reuse of a shared prompt prefix.
+    lines = [f"Inventory exercise {ordinal}. List the blue and green quantities for the final ten trays, one pair per line."]
+    for day in range(1, rows + 1):
+        tray = (day + ordinal * 5) % 97
+        blue = (day * 3 + ordinal * 7) % 89
+        green = (day * 5 + ordinal * 11) % 83
+        lines.append(f"Day {day}: tray {tray} contained {blue} blue stones and {green} green stones.")
+    return "\n".join(lines), CHECKOUT_OUTPUT_LIMIT
 
 
 def _count(value: object) -> int | None:
@@ -27,6 +50,7 @@ async def _request(client: httpx.AsyncClient, prompt: str, limit: int) -> dict:
     record = {
         "start_monotonic": monotonic(), "input_tokens": None, "output_tokens": None,
         "prompt_eval_ns": None, "eval_ns": None, "error": None,
+        "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(), "output_limit": limit,
     }
     try:
         response = await client.post(f"{OLLAMA_URL}/api/chat", json=body, timeout=120, follow_redirects=False)
@@ -80,14 +104,39 @@ async def warm_model(client: httpx.AsyncClient) -> dict:
     }
 
 
-async def exercise_model(client: httpx.AsyncClient, *, deadline: float) -> list[dict]:
+async def exercise_model(client: httpx.AsyncClient, *, deadline: float, profile: str = "short") -> list[dict]:
     """Finish each issued call, including one that extends past the block deadline."""
     if not math.isfinite(deadline):
         raise ValueError("load deadline must be finite")
     records = []
     while monotonic() < deadline:
-        record = await _request(client, LOAD_PROMPT, OUTPUT_LIMIT)
+        prompt, limit = _prompt(profile, len(records))
+        record = await _request(client, prompt, limit)
         records.append(record)
         if record["error"] is not None:
             break
     return records
+
+
+async def calibrate_checkout(output: Path) -> None:
+    """Measure the three neutral input sizes separately from any cluster observation."""
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with output.open("x", encoding="utf-8") as stream:
+        async with httpx.AsyncClient(trust_env=False, follow_redirects=False) as client:
+            warmup = await warm_model(client)
+            calls = []
+            for ordinal in range(len(CHECKOUT_ROWS)):
+                prompt, limit = _prompt("checkout-sized", ordinal)
+                calls.append(await _request(client, prompt, limit))
+                if calls[-1]["error"]:
+                    break
+        json.dump({"scope": "neutral prompt sizing", "warmup": warmup, "rows": CHECKOUT_ROWS,
+                   "calls": calls}, stream, indent=2, allow_nan=False)
+    if any(call["error"] for call in calls):
+        raise RuntimeError("calibration request failed; see the recorded timings")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Measure the three neutral checkout-sized prompt variants locally.")
+    parser.add_argument("--output", required=True, type=Path, help="new calibration JSON file")
+    asyncio.run(calibrate_checkout(parser.parse_args().output))
