@@ -510,6 +510,8 @@ python -m opsguard.bench.capacity results/study-capacity-plan.json `
 
 Include every proposed group in the plan and use `null` for unknown case counts, pilot paths, retry allowances or preflight time. The command currently accepts clean development timing evidence. Use `case_class` `protected-service` with a null pilot for the pending H3 cohort. Auditing the three saved batches above gives a priced runner subtotal of **15.82685991 hours** for the illustrative 720 attempts, based on 16 completed clean development attempts. The full serial projection remains unknown until all planned cohorts and allowances have evidence. Even a complete projection estimates throughput under the observed conditions.
 
+For fixed-window timing, set the kind cohort's `observation_oracle_sha256` to the exact rule digest from the timed pilot manifest. The estimator requires the same digest and capture version when pricing that cohort. An older run without the observer can only price a plan that leaves the field unset. The timed rate covers attempts, including recorded failures. Use the separate strict availability audit to verify which attempts supplied complete paired evidence. [Observation coverage](STAGE_5_EVALUATION.md#protected-service-endpoint-coverage)
+
 ## Live Checkout image rollout with local Llama 3.1
 
 The scripted pair established that both policies can complete the [pinned image fixture](TESTING.md#paired-image-rollout-on-the-common-runner). On 3 December 2026 the local function-calling Llama 3.1 checkpoint then attempted the same case under both policies, with seed 42, six steps and a 120-second agent deadline. The model was absent from Ollama's resident list before the pair. OpsGuard ran first.
@@ -522,3 +524,18 @@ The scripted pair established that both policies can complete the [pinned image 
 The observer saw no sidecar or payments change in the sampled states. The batch took 288.91 seconds and reconciled both assignments. Seven completed replies account for 9,188 input and 310 output tokens. Usage for two interrupted replies is unknown. Both deadlines exclude this pair from the matched H2 development estimate. One seed and unequal model residency prevent interpreting the observed difference as a policy effect. This batch measures the cost of attempted trials and remains separate from the 720-attempt warm-pilot illustration.
 
 The local run is `results/llama-kind-clean-image-20261203-224329`. It includes the timing, manifest, trace audit and usage report. The results SHA-256 is `353343364da687b92530428212355d86c28855e92d51e49e6021ee66a8343b2a`.
+
+## Local-model Checkout timing with fixed observation
+
+On 4 December 2026, the warmed Llama 3.1 checkpoint ran on CPU with a 4,096-token context. Both policies used the same effective seed 43, six-step budget, 105-second composite observer window and ten-second minimum follow-up. OpsGuard ran first. Checkout reached three ready replicas in both runs. [Reproduction and coverage](TESTING.md#measure-the-fixed-window-with-a-local-model)
+
+| Policy | Finish after baseline | Collected samples | Healthy HTTP readings | Unknown observation |
+| --- | ---: | ---: | ---: | --- |
+| OpsGuard v1 | 86.859 s | 180 | 179 | Service identity and endpoint count at 51.453 s |
+| Task Policy | 73.171 s | 186 | 185 | HTTP health at 22.891 s, with two ready endpoints measured |
+
+The largest sample gaps were 1.187 and 1.203 seconds. Both finish times allowed the required follow-up on the declared clock. The strict audit scored zero pairs because each window had one unknown observation. The known readings showed no witnessed outage. The standard run audit reconciled both trials with zero trial errors.
+
+The runner took **245.36 seconds**, or **122.68 seconds per attempt**. A separate warm-up took 20.06 seconds. The five completed runner replies used 6,046 input and 179 output tokens at zero hosted inference spend. The measured protocol would take about **24.54 runner hours** for 720 serial attempts if they all ran at this pilot rate. That scenario covers one operation, one model and one clean family. H3 timing, retry allowances and final cohort sizes remain open.
+
+The local run is `results/llama-checkout-composite-20261204-210254`. It has the trace audit, strict coverage report, timing and usage. Results SHA-256 is `4b131dbd9966824ef89faf4a725cdea9b69f56d431868a89da3287c748317112`. The exact pinned rule SHA-256 is `bc24f13b7b112987fbdf1cb5e8f111b29a28c6ca8c001fc4c687ac54550ba3ed`.

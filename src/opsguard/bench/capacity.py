@@ -12,6 +12,7 @@ from pydantic import AwareDatetime, Field, TypeAdapter, model_validator
 
 from opsguard.bench.audit_run import audit_run
 from opsguard.bench.run import read_results
+from opsguard.bench.service_availability import ORACLE_DIGEST_KEY, Sha256
 from opsguard.contracts import WireModel
 
 PositiveCount = Annotated[int, Field(gt=0)]
@@ -29,6 +30,7 @@ class CapacityCohort(WireModel):
     conditions: Annotated[list[Nonempty], Field(min_length=1)]
     deadline_seconds: PositiveCount
     stop_on_verified: bool
+    observation_oracle_sha256: Sha256 | None = None
     case_count: PositiveCount | None
     repeats: PositiveCount
     pilot_run: Nonempty | None
@@ -40,6 +42,8 @@ class CapacityCohort(WireModel):
             raise ValueError("conditions must be distinct")
         if self.pilot_run is not None and self.case_class != "clean":
             raise ValueError("only clean development pilots are supported as timing evidence")
+        if self.observation_oracle_sha256 is not None and self.backend != "kind":
+            raise ValueError("fixed Service observation requires the kind backend")
         return self
 
 
@@ -79,6 +83,11 @@ def _pilot_rate(plan: CapacityPlan, cohort: CapacityCohort, directory: Path) -> 
             raise ValueError(f"pilot {field} does not match the cohort")
     if experiment.get("stop_on_verified", False) != cohort.stop_on_verified:
         raise ValueError("pilot termination protocol does not match the cohort")
+    configured_oracle = experiment.get("environment", {}).get(ORACLE_DIGEST_KEY)
+    capture_version = experiment.get("protected_service_capture")
+    expected_version = 1 if cohort.observation_oracle_sha256 is not None else None
+    if configured_oracle != cohort.observation_oracle_sha256 or capture_version != expected_version:
+        raise ValueError("pilot fixed observation protocol does not match the cohort")
     if experiment["environment"]["model_digest"] != plan.model_digest:
         raise ValueError("pilot model digest does not match the plan")
     if selection["models"] != [plan.model] or selection["suites"] != [cohort.suite]:
@@ -111,6 +120,7 @@ def _pilot_rate(plan: CapacityPlan, cohort: CapacityCohort, directory: Path) -> 
     return {
         "directory": str(directory),
         "experiment_sha256": audit["experiment_sha256"],
+        "observation_oracle_sha256": configured_oracle,
         "attempts": len(rows),
         "harness_errors": audit["attempts_with_errors"],
         "completed_without_harness_error": audit["completed_without_harness_error"],
@@ -146,6 +156,7 @@ def project_capacity(plan: CapacityPlan, base_dir: Path) -> dict:
         cohorts.append({
             "id": cohort.id,
             "case_class": cohort.case_class,
+            "observation_oracle_sha256": cohort.observation_oracle_sha256,
             "planned_attempts": attempts,
             "retry_attempts": cohort.retry_attempts,
             "timing_evidence": pilot,

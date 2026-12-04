@@ -127,6 +127,38 @@ On 4 December 2026, the audit passed both planned pairs. All four attempts reach
 
 The local run and strict audit are in `results/scale-post-task-observation-20261204-205555`. These measurements qualify the two clean scripted cases for this development probe plan.
 
+### Measure the fixed window with a local model
+
+The clean Checkout pilot uses 105 seconds of composite Payments observation and a ten-second minimum after the final task and settlement check. A pair counts as covered only when each arm finishes by 95 seconds and meets the sample-gap budget. The rule is a development timing choice. The shared runner still uses its 120-second agent deadline and records any late finish.
+
+```powershell
+$initialImage = 'python@sha256:a61cbd76a882645de7f91423329fe43a67eed60d7da24f9e5331414bb3618b20'
+$rules = 'benchmark/metadata/checkout-ollama-availability-pilot.json'
+$modelRun = "results/llama-checkout-composite-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+$environmentFile = "$modelRun-environment.json"
+New-Item -ItemType Directory -Force results | Out-Null
+$warmup = @{
+    model = 'llama3.1:latest'; stream = $false; keep_alive = '15m'
+    messages = @(@{role = 'user'; content = 'Reply with READY.'})
+    options = @{temperature = 0; seed = 43; num_ctx = 4096; num_predict = 4}
+} | ConvertTo-Json -Depth 4
+Invoke-RestMethod 'http://127.0.0.1:11434/api/chat' -Method Post -ContentType 'application/json' -Body $warmup | Out-Null
+$resident = (Invoke-RestMethod 'http://127.0.0.1:11434/api/ps').models | Where-Object name -eq 'llama3.1:latest'
+$expectedDigest = '46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e'
+if ($resident.digest -ne $expectedDigest -or $resident.context_length -ne 4096) { throw 'Checkpoint or context differs' }
+@{model_digest = $resident.digest; resident_at_start = $true; resident_models = @($resident)} |
+    ConvertTo-Json -Depth 5 | Set-Content -Encoding ascii -LiteralPath $environmentFile
+python -m opsguard.bench.run --suite scale --case scale-checkout --split dev `
+    --backend kind --kind-cluster opsguard --image $initialImage --provider ollama --model llama3.1:latest `
+    --condition TP --condition OG --seed 42 --repeat 2 --max-steps 6 --stop-on-verified `
+    --service-oracles $rules --environment-file $environmentFile --output $modelRun
+python -m opsguard.bench.availability_audit $modelRun --oracles $rules --require-complete-pairs
+```
+
+Time the full runner separately from preflight when generating `batch-timing.json` for the capacity estimator. [Cost accounting](RESULTS_COST.md#audit-a-serial-runtime-projection)
+
+Both local-model attempts verified the intended scale. The strict coverage check returned 1 because each arm recorded one unknown observation. The per-attempt audit separates missing Service identity, endpoint count and application health. These counts describe which evidence was unavailable. They leave coverage and outage scoring unchanged. [Measured timing and exclusions](RESULTS_COST.md#local-model-checkout-timing-with-fixed-observation)
+
 ## Coverage
 
 | Layer | Location | What it verifies |
