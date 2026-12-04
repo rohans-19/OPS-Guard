@@ -31,6 +31,13 @@ class EndpointWindow:
         self._join: asyncio.Future | None = None
 
     @property
+    def started_at(self) -> float:
+        """Monotonic origin shared by this window's samples and external timing markers."""
+        if self._started_at is None:
+            raise RuntimeError("endpoint window has not started")
+        return self._started_at
+
+    @property
     def baseline_healthy(self) -> bool:
         return bool(self.samples and baseline_is_healthy(self.spec, self.samples[0]))
 

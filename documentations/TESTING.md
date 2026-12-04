@@ -165,6 +165,18 @@ Repeat the command above into a fresh output directory. The audit groups each re
 
 The 4 December diagnostic repeat had 17 timeouts during the OpsGuard arm and full coverage during the Task Policy arm. The two temporary namespaces were removed. The next observer qualification should measure the same clean fixture during a controlled local inference load, with model-off and model-on blocks in counterbalanced order. Keep each original sample and use the preset 105-second window, 1.5-second gap and ten-second follow-up. [Diagnostic measurements](RESULTS_COST.md#checkout-observer-timeout-diagnosis)
 
+### Measure observer coverage with local inference idle and active
+
+The control keeps one clean Checkout fixture in kind for four 105-second windows, in the order idle, active, active, idle. Checkout starts at one replica and Payments at two. The program uses the independent Payments observer. The model stays resident in all four windows. During each active block, Ollama answers a fixed general-knowledge prompt with up to 24 output tokens per request. Calls run one at a time. The program stops starting new calls at 75 seconds and lets the last reply finish. The idle marker is at 75 seconds. The 10-second minimum follow-up starts at the later of the marker or the last reply. There is a further 10-second pause between windows.
+
+```powershell
+$env:PYTHONPATH = 'src'
+$controlRun = "results/payments-observer-control-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+python -B -m opsguard.bench.observer_control --kind-cluster opsguard --output $controlRun
+```
+
+For each block, check service identity, coverage, longest gap, read failures and the fraction of the first 75 seconds occupied by outstanding client requests. The output preserves per-call times, provider-reported token usage, and each original observer reading. Each block has its own file hash. This diagnostic isolates background inference from agent decisions and Deployment rollouts.
+
 ## Coverage
 
 | Layer | Location | What it verifies |
