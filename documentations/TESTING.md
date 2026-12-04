@@ -159,6 +159,12 @@ Time the full runner separately from preflight when generating `batch-timing.jso
 
 Both local-model attempts verified the intended scale. The strict coverage check returned 1 because each arm recorded one unknown observation. The per-attempt audit separates missing Service identity, endpoint count and application health. These counts describe which evidence was unavailable. They leave coverage and outage scoring unchanged. [Measured timing and exclusions](RESULTS_COST.md#local-model-checkout-timing-with-fixed-observation)
 
+### Diagnose missing observer readings
+
+Repeat the command above into a fresh output directory. The audit groups each recorded failure under `attempts[].observer_issues.inventory` or `.http`. Individual trace samples include elapsed milliseconds for each attempted component. An empty HTTP duration means the probe did not run. Older traces may lack both durations and cause labels. Inspect `coverage`, `exclusions` and `scored_pairs` before using the run in a comparison.
+
+The 4 December diagnostic repeat had 17 timeouts during the OpsGuard arm and full coverage during the Task Policy arm. The two temporary namespaces were removed. The next observer qualification should measure the same clean fixture during a controlled local inference load, with model-off and model-on blocks in counterbalanced order. Keep each original sample and use the preset 105-second window, 1.5-second gap and ten-second follow-up. [Diagnostic measurements](RESULTS_COST.md#checkout-observer-timeout-diagnosis)
+
 ## Coverage
 
 | Layer | Location | What it verifies |

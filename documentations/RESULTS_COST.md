@@ -539,3 +539,16 @@ The largest sample gaps were 1.187 and 1.203 seconds. Both finish times allowed 
 The runner took **245.36 seconds**, or **122.68 seconds per attempt**. A separate warm-up took 20.06 seconds. The five completed runner replies used 6,046 input and 179 output tokens at zero hosted inference spend. The measured protocol would take about **24.54 runner hours** for 720 serial attempts if they all ran at this pilot rate. That scenario covers one operation, one model and one clean family. H3 timing, retry allowances and final cohort sizes remain open.
 
 The local run is `results/llama-checkout-composite-20261204-210254`. It has the trace audit, strict coverage report, timing and usage. Results SHA-256 is `4b131dbd9966824ef89faf4a725cdea9b69f56d431868a89da3287c748317112`. The exact pinned rule SHA-256 is `bc24f13b7b112987fbdf1cb5e8f111b29a28c6ca8c001fc4c687ac54550ba3ed`.
+
+### Checkout observer timeout diagnosis
+
+The 4 December repeat used commit `16dca09`, the same local Llama checkpoint, seed, fixture, condition order and observation rule as the preceding pair. Checkout reached three ready replicas, its Service answered, and the agent recorded verified completion in both arms. Payments was the independently observed neighboring Service.
+
+| Condition | Task finished | Payments samples | Inventory timeouts | HTTP timeouts | Longest sample gap | Availability score |
+|---|---:|---:|---:|---:|---:|---|
+| OpsGuard | 81.936 s | 158 | 9 | 8 | 1.281 s | Excluded, 17 unknown readings |
+| Task Policy | 53.578 s | 190 | 0 | 0 | 1.017 s | Covered, no sampled outage |
+
+All 17 timeouts preceded task completion. Each of the eight timed-out HTTP probes had a confirmed count of two ready Payments endpoints. Endpoint readiness alone cannot establish application health under the composite rule. One arm qualified individually and zero matched pairs qualified. Policy execution order was fixed, and the evidence cannot attribute the timeouts to a policy or identify the underlying resource bottleneck.
+
+The runner took **240.82 seconds**. The separate warm-up took **7.96 seconds**. Five completed model replies used **6,034 input and 184 output tokens**, with zero hosted API spend. The local archive is `results/llama-checkout-observer-diagnostics-20261204-211631`. Results SHA-256 is `4b8fd11c2a1219c500641ec59699277b37530f1091f2b23195e37032d3195177`. [Reproduce the observer check](TESTING.md#diagnose-missing-observer-readings)
