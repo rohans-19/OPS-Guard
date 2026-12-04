@@ -173,9 +173,14 @@ The control keeps one clean Checkout fixture in kind for four 105-second windows
 $env:PYTHONPATH = 'src'
 $controlRun = "results/payments-observer-control-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
 python -B -m opsguard.bench.observer_control --kind-cluster opsguard --output $controlRun
+python -B -m opsguard.bench.observer_control_audit $controlRun
 ```
 
 For each block, check service identity, coverage, longest gap, read failures and the fraction of the first 75 seconds occupied by outstanding client requests. The output preserves per-call times, provider-reported token usage, and each original observer reading. Each block has its own file hash. This diagnostic isolates background inference from agent decisions and Deployment rollouts.
+
+The offline audit verifies the four file hashes against the report, checks the interval between blocks, and recalculates coverage and timing from the saved measurements. A successful audit means the measurements replayed. Use `all_windows_qualified` for the coverage verdict and `shared_fixture` to check that the four baselines used the same Service identity and expected endpoint count.
+
+To measure longer neutral prompts, run `python -B -m opsguard.bench.observer_load --output results/checkout-sizing.json` into a new file. It sends three local requests after warm-up, records actual token counts and fingerprints the prompts. For a separate four-window experiment, pass `--load-profile checkout-sized` to `observer_control` and choose a fresh output directory. The profile cycles through 54, 69 and 82 rows of synthetic inventory text, varies the quantities by request and caps each reply at 40 tokens. The model has no tools or cluster access during either control.
 
 ## Coverage
 
