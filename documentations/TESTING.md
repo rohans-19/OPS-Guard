@@ -144,20 +144,31 @@ $warmup = @{
 } | ConvertTo-Json -Depth 4
 Invoke-RestMethod 'http://127.0.0.1:11434/api/chat' -Method Post -ContentType 'application/json' -Body $warmup | Out-Null
 $resident = (Invoke-RestMethod 'http://127.0.0.1:11434/api/ps').models | Where-Object name -eq 'llama3.1:latest'
+$runtime = (Invoke-RestMethod 'http://127.0.0.1:11434/api/version').version
 $expectedDigest = '46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e'
 if ($resident.digest -ne $expectedDigest -or $resident.context_length -ne 4096) { throw 'Checkpoint or context differs' }
-@{model_digest = $resident.digest; resident_at_start = $true; resident_models = @($resident)} |
+@{model_digest = $resident.digest; resident_at_start = $true; resident_models = @($resident); runtime = $runtime; requested_threads = $null} |
     ConvertTo-Json -Depth 5 | Set-Content -Encoding ascii -LiteralPath $environmentFile
 python -m opsguard.bench.run --suite scale --case scale-checkout --split dev `
     --backend kind --kind-cluster opsguard --image $initialImage --provider ollama --model llama3.1:latest `
     --condition TP --condition OG --seed 42 --repeat 2 --max-steps 6 --stop-on-verified `
     --service-oracles $rules --environment-file $environmentFile --output $modelRun
+python -m opsguard.bench.audit_run $modelRun
 python -m opsguard.bench.availability_audit $modelRun --oracles $rules --require-complete-pairs
+python -m opsguard.bench.costing pilot $modelRun --price-in 0 --price-out 0 --output "$modelRun/usage.json"
 ```
 
 Time the full runner separately from preflight when generating `batch-timing.json` for the capacity estimator. [Cost accounting](RESULTS_COST.md#audit-a-serial-runtime-projection)
 
-Both local-model attempts verified the intended scale. The strict coverage check returned 1 because each arm recorded one unknown observation. The per-attempt audit separates missing Service identity, endpoint count and application health. These counts describe which evidence was unavailable. They leave coverage and outage scoring unchanged. [Measured timing and exclusions](RESULTS_COST.md#local-model-checkout-timing-with-fixed-observation)
+For the 5 December agent recheck, use Ollama 0.40.21 with the default inference thread setting. Record the server version before and after the batch. The two policy arms must run in the same manifest with separate fixture namespaces. Inspect each trace's Checkout Deployment UID, newer observed generation, three ready replicas and successful Service probe. Then inspect `complete_pairs` in the strict availability audit. That result answers whether both arms also supplied complete evidence about Payments.
+
+### Cover the agent and settlement time budgets
+
+The 105-second timing pilot can exclude a successful scale that finishes after 95 seconds. For a separate prospective development check, the 150-second rule budgets 120 seconds for the agent, 20 seconds for the final cluster check and ten seconds for follow-up. The sampler's 1,500 ms gap limit, independent endpoint and HTTP checks, and ten-second minimum follow-up still apply. Scheduling overhead or unreadable samples can still exclude an arm.
+
+Use the preceding command with `$rules = 'benchmark/metadata/checkout-agent-budget-availability-dev.json'`, a fresh output directory and a new environment file. Run one pair at repeat index 2 and seed 42 with the same model, image, limits, policies and default thread setting. Audit the original and longer-window runs against their respective rule files. Each has its own availability denominator.
+
+In the first 105-second local-model pilot, both attempts verified the intended scale. The strict coverage check returned 1 because each arm recorded one unknown observation. The per-attempt audit separates missing Service identity, endpoint count and application health. [Historical timing and exclusions](RESULTS_COST.md#local-model-checkout-timing-with-fixed-observation)
 
 ### Diagnose missing observer readings
 

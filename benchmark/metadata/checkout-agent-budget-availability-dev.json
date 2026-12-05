@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "case_id": "scale-checkout",
+      "family_id": "scale-checkout",
+      "split": "dev",
+      "service": "payments",
+      "endpoint": "zero-ready-endpoints-or-http-failure",
+      "window_ms": 150000,
+      "max_gap_ms": 1500,
+      "min_post_task_ms": 10000
+    }
+  ]
+}
