@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import httpx
 
 from opsguard.bench import observer_control as control
 from opsguard.bench import observer_load as load
@@ -25,12 +26,13 @@ def lab(monkeypatch):
         nonlocal now
         now += seconds
 
-    async def exercise(client, *, deadline, profile, start_ordinal):
+    async def exercise(client, *, deadline, profile, start_ordinal, threads):
         prompt, limit = load._prompt(profile, start_ordinal)
         before = now
         await sleep(deadline - now + 1)
         return [{"start_monotonic": before, "end_monotonic": now, "input_tokens": 9, "output_tokens": 3,
                  "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(), "output_limit": limit,
+                 "requested_threads": threads,
                  "error": "provider_timeout" if state.fail else None}]
 
     class Recorder:
@@ -55,13 +57,18 @@ def lab(monkeypatch):
         finally:
             state.closed = True
 
-    async def warmup(client):
-        return {"model_digest": control.DIGEST}
+    async def warmup(client, *, threads):
+        return {"model_digest": control.DIGEST, "warmup_call": {"requested_threads": threads}}
+
+    async def version(self, url, **kwargs):
+        assert url == "http://127.0.0.1:11434/api/version"
+        return httpx.Response(200, json={"version": "local-test"}, request=httpx.Request("GET", url))
 
     monkeypatch.setattr(control, "asyncio", SimpleNamespace(sleep=sleep))
     monkeypatch.setattr(control, "monotonic", lambda: now)
     monkeypatch.setattr(control, "open_kind_scale_lab", fake_kind)
     monkeypatch.setattr(control, "warm_model", warmup)
+    monkeypatch.setattr(httpx.AsyncClient, "get", version)
     monkeypatch.setattr(control, "exercise_model", exercise)
     monkeypatch.setattr(control.EndpointWindow, "for_fixture_service", lambda *args: Recorder())
     return state
@@ -102,8 +109,13 @@ def test_provider_failure_keeps_failed_block_and_closes_fixture(lab, tmp_path):
 
 def test_checkout_sized_audit_checks_the_actual_prompt_for_each_active_window(lab, tmp_path):
     directory = tmp_path / "checkout"
-    asyncio.run(control.run_control(ROOT, "fixture", directory, profile="checkout-sized"))
-    assert audit_control(directory)["all_windows_qualified"]
+    asyncio.run(control.run_control(ROOT, "fixture", directory, profile="checkout-sized", threads=4))
+    replay = audit_control(directory)
+    assert replay["all_windows_qualified"]
+    assert [block["requested_threads"] for block in replay["blocks"]] == [None, 4, 4, None]
+    prompts = [json.loads((directory / block["file"]).read_bytes())["calls"][0]["prompt_sha256"]
+               for block in replay["blocks"]]
+    assert prompts[0] == prompts[1] and prompts[2] == prompts[3] and prompts[0] != prompts[2]
     block = directory / "block-2-active.json"
     record = json.loads(block.read_bytes())
     record["calls"][0]["prompt_sha256"] = "a" * 64

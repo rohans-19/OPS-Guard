@@ -29,6 +29,23 @@ IMAGE = "python@sha256:a61cbd76a882645de7f91423329fe43a67eed60d7da24f9e5331414bb
 RULE = "benchmark/metadata/checkout-ollama-availability-pilot.json"
 
 
+def block_schedule(profile, threads):
+    if threads is None:
+        return [(mode, i * len(CHECKOUT_ROWS) if profile == "checkout-sized" else 0, None)
+                for i, mode in enumerate(ORDER)]
+    if profile != "checkout-sized" or type(threads) is not int or threads < 1:
+        raise ValueError("a thread comparison requires the Checkout-sized profile and a positive thread count")
+    return [("active", 3, None), ("active", 3, threads), ("active", 6, threads), ("active", 6, None)]
+
+
+async def _warmup(client, threads):
+    warmup = await warm_model(client, threads=threads)
+    version = await client.get("http://127.0.0.1:11434/api/version", timeout=5)
+    version.raise_for_status()
+    warmup["ollama_version"] = version.json()["version"]
+    return warmup
+
+
 def _save(path, record):
     data = (json.dumps(record, indent=2, allow_nan=False) + "\n").encode()
     with path.open("xb") as stream:
@@ -36,7 +53,7 @@ def _save(path, record):
     return hashlib.sha256(data).hexdigest()
 
 
-async def _measure_block(observer, spec, client, mode, run_id, experiment_hash, rule_hash, profile, ordinal):
+async def _measure_block(observer, spec, client, mode, run_id, experiment_hash, rule_hash, profile, ordinal, threads):
     recorder = EndpointWindow.for_fixture_service(observer.namespace, observer.client, spec)
     calls = []
     try:
@@ -44,7 +61,7 @@ async def _measure_block(observer, spec, client, mode, run_id, experiment_hash, 
         start = recorder.started_at
         cutoff = start + LOAD_STOP_MS / 1000
         if mode == "active":
-            calls = await exercise_model(client, deadline=cutoff, profile=profile, start_ordinal=ordinal)
+            calls = await exercise_model(client, deadline=cutoff, profile=profile, start_ordinal=ordinal, threads=threads)
         # Idle and active blocks share the same scheduled marker. Any in-flight
         # inference must return before the active block's follow-up begins.
         await asyncio.sleep(max(0, cutoff - monotonic()))
@@ -61,9 +78,10 @@ async def _measure_block(observer, spec, client, mode, run_id, experiment_hash, 
             "observation": observation.model_dump(mode="json"), "summary": summary}
 
 
-async def run_control(root: Path, cluster: str, output: Path, profile: str = "short"):
+async def run_control(root: Path, cluster: str, output: Path, profile: str = "short", threads: int | None = None):
     if profile not in ("short", "checkout-sized"):
         raise ValueError("unknown local load profile")
+    schedule = block_schedule(profile, threads)
     raw_rule = (root / RULE).read_bytes()
     spec, = OracleCatalogue.model_validate_json(raw_rule).entries
     if (spec.case_id, spec.service, spec.split, spec.endpoint, spec.window_ms, spec.max_gap_ms, spec.min_post_task_ms) != (
@@ -77,9 +95,10 @@ async def run_control(root: Path, cluster: str, output: Path, profile: str = "sh
                root / "benchmark/cases/scale/workloads.json"]
     protocol = {
         "scope": "development observer control", "session_id": session, "cluster": cluster,
-        "created_utc": datetime.now(timezone.utc).isoformat(), "order": ORDER, "load_stop_ms": LOAD_STOP_MS,
+        "created_utc": datetime.now(timezone.utc).isoformat(), "order": [mode for mode, _, _ in schedule],
+        "load_stop_ms": LOAD_STOP_MS,
         "washout_seconds": WASHOUT_SECONDS, "image": IMAGE, "model": MODEL, "model_digest": DIGEST,
-        "load_profile": profile, "neutral_prompt": LOAD_PROMPT if profile == "short" else None,
+        "load_profile": profile, "compare_threads": threads, "neutral_prompt": LOAD_PROMPT if profile == "short" else None,
         "neutral_prompt_rows": CHECKOUT_ROWS[0] if profile == "checkout-sized" else None,
         "max_requests_per_active_block": 1 if profile == "checkout-sized" else None,
         "output_token_limit": OUTPUT_LIMIT if profile == "short" else CHECKOUT_OUTPUT_LIMIT,
@@ -93,24 +112,30 @@ async def run_control(root: Path, cluster: str, output: Path, profile: str = "sh
     experiment_hash = _save(output / "protocol.json", protocol)
     blocks = []
     async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=120) as client:
-        _save(output / "warmup.json", await warm_model(client))
+        warmup = await _warmup(client, None)
+        warmup_digest = _save(output / "warmup.json", warmup)
         async with open_kind_scale_lab(root=root, cluster=cluster, image=IMAGE, workloads=workloads,
                                        log_target="checkout-api", injection=None, clean_target="checkout-api",
                                        protected_service=spec.service) as (_, observer):
-            for i, mode in enumerate(ORDER, start=1):
-                print(f"Starting block {i}/{len(ORDER)} ({mode}) in {observer.namespace}", flush=True)
-                ordinal = (i - 1) * len(CHECKOUT_ROWS) if profile == "checkout-sized" else 0
+            for i, (mode, ordinal, block_threads) in enumerate(schedule, start=1):
+                block_warmup = await _warmup(client, block_threads) if threads is not None else None
+                if block_warmup and block_warmup["ollama_version"] != warmup["ollama_version"]:
+                    raise RuntimeError("local inference server version changed during the comparison")
+                label = f"{mode}, threads={block_threads or 'default'}"
+                print(f"Starting block {i}/{len(schedule)} ({label}) in {observer.namespace}", flush=True)
                 record = await _measure_block(observer, spec, client, mode, f"{session}-{i}", experiment_hash, rule_hash,
-                                              profile, ordinal)
+                                              profile, ordinal, block_threads)
+                if block_warmup is not None:
+                    record["warmup"] = block_warmup
                 filename = f"block-{i}-{mode}.json"
                 fingerprint = _save(output / filename, record)
                 blocks.append({"mode": mode, "file": filename, "sha256": fingerprint, "summary": record["summary"]})
                 print(f"Saved {filename}", flush=True)
                 if mode == "active" and (not record["calls"] or any(call["error"] for call in record["calls"])):
                     raise RuntimeError(f"local inference control failed in block {i}; measurements were saved")
-                if i < len(ORDER):
+                if i < len(schedule):
                     await asyncio.sleep(WASHOUT_SECONDS)
-    _save(output / "report.json", {"protocol_sha256": experiment_hash, "blocks": blocks})
+    _save(output / "report.json", {"protocol_sha256": experiment_hash, "warmup_sha256": warmup_digest, "blocks": blocks})
 
 
 def main(argv=None):
@@ -118,9 +143,10 @@ def main(argv=None):
     parser.add_argument("--kind-cluster", required=True)
     parser.add_argument("--output", type=Path, required=True, help="new evidence directory")
     parser.add_argument("--load-profile", choices=("short", "checkout-sized"), default="short")
+    parser.add_argument("--compare-threads", type=int, help="compare a requested thread count with Ollama's default")
     args = parser.parse_args(argv)
     try:
-        asyncio.run(run_control(Path.cwd(), args.kind_cluster, args.output, args.load_profile))
+        asyncio.run(run_control(Path.cwd(), args.kind_cluster, args.output, args.load_profile, args.compare_threads))
     except (OSError, RuntimeError, ValueError, httpx.HTTPError, subprocess.CalledProcessError) as error:
         parser.exit(2, f"Observer control failed: {error}\n")
     return 0

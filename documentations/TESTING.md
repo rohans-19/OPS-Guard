@@ -184,6 +184,12 @@ To measure longer neutral prompts, run `python -B -m opsguard.bench.observer_loa
 
 For the separate Checkout-sized control, pass `--load-profile checkout-sized` to `observer_control` and choose a fresh output directory. Each active block sends one 54-row request at the start. The two active blocks use distinct quantities and the same 40-token output cap. This protocol tests the lower end of the recorded Checkout input range within the original observer window. The model has no tools or cluster access during either control.
 
+### Compare inference thread settings
+
+Run the same command with `--load-profile checkout-sized --compare-threads 4` and a new output directory. All four blocks now issue one local request. The schedule uses the runtime default, four threads, four threads, then the runtime default. Each adjacent pair uses identical prompt bytes. The second pair reverses the setting order and changes the prompt. Each block warms the pinned model under its own setting before recording the baseline. The same-version check and replay bind the prompt, thread request, model digest, observer samples and actual follow-up.
+
+Four is a development choice on this 14-core, 18-logical-processor laptop. The request sets Ollama's `num_thread`; it does not assign dedicated Windows cores. Examine the two per-setting response times and valid observer windows before drawing a conclusion. [Ollama runner options](https://github.com/ollama/ollama/blob/main/api/types.go)
+
 ## Coverage
 
 | Layer | Location | What it verifies |

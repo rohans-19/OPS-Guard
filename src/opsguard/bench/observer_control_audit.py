@@ -5,9 +5,9 @@ import hashlib
 import json
 from pathlib import Path
 
-from opsguard.bench.observer_control import ORDER
+from opsguard.bench.observer_control import block_schedule
 from opsguard.bench.observer_control_report import summarize_block
-from opsguard.bench.observer_load import CHECKOUT_ROWS, _prompt
+from opsguard.bench.observer_load import _prompt
 from opsguard.bench.service_availability import ServiceObservation, ServiceOracleSpec
 
 
@@ -18,14 +18,22 @@ def audit_control(directory: Path) -> dict:
     report = json.loads((directory / "report.json").read_bytes())
     if report["protocol_sha256"] != fingerprint:
         raise ValueError("protocol hash differs from the saved report")
-    if tuple(protocol["order"]) != ORDER or len(report["blocks"]) != len(ORDER):
-        raise ValueError("expected both idle and active blocks in the planned order")
+    if "compare_threads" in protocol:
+        warm_bytes = (directory / "warmup.json").read_bytes()
+        warmup = json.loads(warm_bytes)
+        if (report.get("warmup_sha256") != hashlib.sha256(warm_bytes).hexdigest()
+                or warmup["model_digest"] != protocol["model_digest"]
+                or warmup["warmup_call"]["requested_threads"] is not None):
+            raise ValueError("warm-up request differs from the saved protocol")
+    schedule = block_schedule(protocol.get("load_profile", "short"), protocol.get("compare_threads"))
+    if protocol["order"] != [mode for mode, _, _ in schedule] or len(report["blocks"]) != len(schedule):
+        raise ValueError("expected four blocks in the planned order")
     spec = ServiceOracleSpec.model_validate(protocol["rule"])
     expected_replicas = protocol["workloads"]["payments-api"]["initial_replicas"]
     namespaces, uids = set(), set()
     blocks = []
     previous_boundary = None
-    for i, (mode, entry) in enumerate(zip(ORDER, report["blocks"]), start=1):
+    for i, ((mode, ordinal, threads), entry) in enumerate(zip(schedule, report["blocks"]), start=1):
         name = f"block-{i}-{mode}.json"
         if entry["file"] != name or entry["mode"] != mode:
             raise ValueError("unexpected block file or order")
@@ -43,6 +51,14 @@ def audit_control(directory: Path) -> dict:
         if previous_boundary is not None and start + 0.001 < previous_boundary + protocol["washout_seconds"]:
             raise ValueError(f"insufficient pause before {name}")
         calls = record["calls"]
+        if "compare_threads" in protocol and any(call["requested_threads"] != threads for call in calls):
+            raise ValueError(f"unexpected requested model threads: {name}")
+        if protocol.get("compare_threads") is not None:
+            preflight = record["warmup"]
+            if (preflight["model_digest"] != protocol["model_digest"]
+                    or preflight["warmup_call"]["requested_threads"] != threads
+                    or preflight["ollama_version"] != warmup["ollama_version"]):
+                raise ValueError(f"block warm-up differs from the thread comparison protocol: {name}")
         summary = summarize_block(spec, observation, calls, start_monotonic=start,
                                   load_stop_ms=protocol["load_stop_ms"], mode=mode)
         if summary != entry["summary"] or summary != record["summary"]:
@@ -50,7 +66,7 @@ def audit_control(directory: Path) -> dict:
         if mode == "active" and (not calls or any(call["error"] is not None for call in calls)):
             raise ValueError(f"inference load incomplete: {name}")
         if mode == "active" and protocol.get("load_profile") == "checkout-sized":
-            prompt, limit = _prompt("checkout-sized", (i - 1) * len(CHECKOUT_ROWS))
+            prompt, limit = _prompt("checkout-sized", ordinal)
             if (len(calls) != 1 or calls[0]["prompt_sha256"] != hashlib.sha256(prompt.encode()).hexdigest()
                     or calls[0]["output_limit"] != limit):
                 raise ValueError(f"unexpected Checkout-sized load: {name}")
@@ -60,7 +76,8 @@ def audit_control(directory: Path) -> dict:
         namespaces.add(observation.namespace)
         baseline = observation.samples[0]
         uids.add(baseline.service_uid)
-        blocks.append({"file": name, "baseline_ready_endpoints": baseline.ready_endpoints, **summary})
+        blocks.append({"file": name, "baseline_ready_endpoints": baseline.ready_endpoints,
+                       "requested_threads": threads, **summary})
     shared_fixture = (len(namespaces) == len(uids) == 1 and None not in uids
                       and all(b["baseline_ready_endpoints"] == expected_replicas for b in blocks))
     return {

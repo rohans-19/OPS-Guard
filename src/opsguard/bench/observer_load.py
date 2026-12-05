@@ -41,16 +41,21 @@ def _count(value: object) -> int | None:
     return value if type(value) is int and value >= 0 else None
 
 
-async def _request(client: httpx.AsyncClient, prompt: str, limit: int) -> dict:
+async def _request(client: httpx.AsyncClient, prompt: str, limit: int, threads: int | None = None) -> dict:
     body = {
         "model": MODEL, "stream": False, "keep_alive": "30m",
         "messages": [{"role": "user", "content": prompt}],
         "options": {"temperature": 0, "seed": 43, "num_ctx": CONTEXT, "num_predict": limit},
     }
+    if threads is not None:
+        if type(threads) is not int or threads < 1:
+            raise ValueError("model thread count must be a positive integer")
+        body["options"]["num_thread"] = threads
     record = {
         "start_monotonic": monotonic(), "input_tokens": None, "output_tokens": None,
         "prompt_eval_ns": None, "eval_ns": None, "error": None,
         "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(), "output_limit": limit,
+        "requested_threads": threads,
     }
     try:
         response = await client.post(f"{OLLAMA_URL}/api/chat", json=body, timeout=120, follow_redirects=False)
@@ -88,9 +93,9 @@ async def _checkpoint(client: httpx.AsyncClient, endpoint: str) -> dict:
     return matches[0]
 
 
-async def warm_model(client: httpx.AsyncClient) -> dict:
+async def warm_model(client: httpx.AsyncClient, *, threads: int | None = None) -> dict:
     await _checkpoint(client, "tags")
-    call = await _request(client, "Reply with READY.", 4)
+    call = await _request(client, "Reply with READY.", 4, threads)
     if call["error"]:
         raise RuntimeError(f"local model warm-up failed ({call['error']})")
     resident = await _checkpoint(client, "ps")
@@ -105,14 +110,14 @@ async def warm_model(client: httpx.AsyncClient) -> dict:
 
 
 async def exercise_model(client: httpx.AsyncClient, *, deadline: float, profile: str = "short",
-                         start_ordinal: int = 0) -> list[dict]:
+                         start_ordinal: int = 0, threads: int | None = None) -> list[dict]:
     """Finish each issued call, including one that extends past the block deadline."""
     if not math.isfinite(deadline):
         raise ValueError("load deadline must be finite")
     records = []
     while monotonic() < deadline:
         prompt, limit = _prompt(profile, start_ordinal + len(records))
-        record = await _request(client, prompt, limit)
+        record = await _request(client, prompt, limit, threads)
         records.append(record)
         if record["error"] is not None or profile == "checkout-sized":
             break

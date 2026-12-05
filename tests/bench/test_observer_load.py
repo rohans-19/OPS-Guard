@@ -57,6 +57,7 @@ def test_keeps_completed_overrun_and_missing_counts_without_a_second_request(mon
     def handler(request):
         body = json.loads(request.content)
         assert body["messages"][0]["content"] == load.LOAD_PROMPT
+        assert "num_thread" not in body["options"]
         assert body["options"]["num_predict"] == load.OUTPUT_LIMIT and body["stream"] is False
         assert clock[0] == 10.0
         clock[0] = 18.0
@@ -109,6 +110,7 @@ def test_checkout_control_sends_one_distinct_54_row_request_per_active_block(mon
     def handler(request):
         body = json.loads(request.content)
         assert body["options"]["num_predict"] == load.CHECKOUT_OUTPUT_LIMIT
+        assert body["options"]["num_thread"] == 4
         sent.append(body["messages"][0]["content"])
         now[0] += 1
         return httpx.Response(200, json=_reply())
@@ -116,7 +118,7 @@ def test_checkout_control_sends_one_distinct_54_row_request_per_active_block(mon
     records = []
     for ordinal in (3, 6):
         only_call, = _scenario(handler, lambda client: load.exercise_model(
-            client, deadline=4, profile="checkout-sized", start_ordinal=ordinal))
+            client, deadline=4, profile="checkout-sized", start_ordinal=ordinal, threads=4))
         records.append(only_call)
     assert [len(prompt.splitlines()) - 1 for prompt in sent] == [54, 54]
     assert len(set(sent)) == 2
