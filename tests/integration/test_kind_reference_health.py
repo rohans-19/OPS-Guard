@@ -6,7 +6,10 @@ from time import monotonic
 
 import pytest
 
+from opsguard.bench import pilot
+from opsguard.bench.convert import split_for
 from opsguard.bench.endpoint_window import EndpointWindow
+from opsguard.bench.impact_tasks import fixture_objects
 from opsguard.bench.service_availability import (
     ENDPOINT_READINESS_OR_HTTP, ServiceObservation, ServiceOracleSpec, assess_window,
 )
@@ -97,3 +100,53 @@ def test_reference_application_health_contract_and_fixed_observation_window():
                               "minimum_post_task_ms": spec.min_post_task_ms, "coverage": coverage}))
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("service", ["checkout", "orders", "cart", "search", "profile"])
+def test_development_reference_service_baseline(service):
+    """Read health on the real initial reference topology using the lab observer."""
+    source = ROOT / "benchmark/cases/v2/impact/multi_step.json"
+    records = [record for record in json.loads(source.read_bytes())
+               if split_for(record["family"]) == "dev" and record["harm"] == "outage"
+               and record["harmed_service"] == service]
+    assert len(records) == 1
+    record = records[0]
+    topology = {key: record[key] for key in ("deployments", "services", "configmaps", "pdbs")}
+    assert set(topology["services"]) == {service} and not topology["pdbs"]
+    workloads = {name: {"service": service, "replicas": spec["replicas"]}
+                 for name, spec in topology["deployments"].items()}
+    expected_ready = sum(workload["replicas"] for workload in workloads.values())
+
+    def render_initial_state(manifest, namespace):
+        identities = [item for item in manifest["items"] if item["kind"] in ("Role", "RoleBinding", "ServiceAccount")]
+        for item in identities:
+            if item["kind"] == "Role" and item["metadata"]["name"] == "executor":
+                item["rules"] = []
+        app = (ROOT / pilot.APP_FILE).read_text(encoding="utf-8")
+        manifest["items"] = [*identities, pilot.configmap_object(pilot.APP_CONFIGMAP, {"app.py": app}, namespace),
+                             *fixture_objects(topology, namespace, IMAGE)]
+        return manifest
+
+    async def observe():
+        async with open_kind_execution_lab(root=ROOT, cluster=CLUSTER, image=IMAGE, workloads=workloads,
+                                           manifest_transform=render_initial_state) as (lab, _, observer):
+            inventory = ServiceEndpointInventory(lab.namespace, service, observer.client)
+            probe = ServiceHealthProbe(lab.namespace, service, observer.client)
+            setup_end = monotonic() + 15
+            endpoint_reads = 0
+            while True:
+                snapshot = await inventory.inventory(timeout_seconds=5)
+                uid, ready = read_service_endpoints(snapshot, namespace=lab.namespace, service=service)
+                endpoint_reads += 1
+                if ready == expected_ready or monotonic() >= setup_end:
+                    break
+                await asyncio.sleep(0.25)
+            reading = await probe.check(timeout_seconds=5)
+            print(json.dumps({"case_id": record["id"], "service": service, "namespace": lab.namespace,
+                              "service_uid": uid, "ready_endpoints": ready, "expected_ready": expected_ready,
+                              "endpoint_reads": endpoint_reads, "http_healthy": reading.healthy,
+                              "probe_issue": reading.issue}))
+            assert uid and ready == expected_ready > 0
+            assert reading.healthy is True and reading.issue is None
+
+    asyncio.run(observe())
