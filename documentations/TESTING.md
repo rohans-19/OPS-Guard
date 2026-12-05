@@ -103,6 +103,19 @@ python -m pytest -q -s tests/integration/test_kind_reference_health.py
 
 The 4 December 2026 smoke completed with 13 measurements over 6.046 seconds and covered the configured three-second minimum follow-up. Every Payments sample showed one ready endpoint and a healthy HTTP reply. The diagnostic and legacy controls produced the expected classifications. The local log is `results/reference-health-smoke-20261204-024008.log`.
 
+### Check the five rendered development Service baselines
+
+Use the named local kind cluster and pinned image from the previous section. The test sets up each actual development topology in its own temporary namespace. It installs the reference application, waits for the API and canary Deployments, allows up to 15 seconds for Service endpoints to converge, then issues a read-only HTTP health probe. The app identity comes directly from the workload declarations. The fixture executor has no permissions. Each printed record includes the Service UID, observed and expected endpoint counts, HTTP outcome and namespace for the cleanup check.
+
+```powershell
+python -m opsguard.bench.h3_readiness --check-dev-fixtures --exposure-ledger benchmark/metadata/exposure-ledger.json
+python -m pytest -q -s tests/integration/test_kind_reference_health.py -k development_reference_service_baseline
+```
+
+This check verifies the starting state of five cases in one development family. A sampled baseline has a different denominator from a full task window or a paired policy trial. [Reference eligibility](STAGE_5_EVALUATION.md#reference-service-health-checks-on-development-fixtures)
+
+On 5 December at `8c57777`, Checkout, Orders, Cart, Search and Profile each reported five ready endpoints on the first inventory read and a healthy response identifying the expected Service. Each baseline had its own Service UID and namespace. The existing positive, diagnostic and legacy controls passed in the same invocation. All six tests passed in 71.65 seconds, and all six namespaces were subsequently confirmed absent. The local log is `results/reference-development-baselines-20261205-234405.log` with SHA-256 `01a716203d52ff0bb97d496d1b665b057d58f0adf429eda8b1f34b5191328cb6`.
+
 ### Qualify observation after task completion
 
 The clean scaling pilot fixes a 16-second window with at least four seconds after recorded task completion. It checks both Payments endpoint readiness and application health. The audit reports the covered time after completion for each attempt. The optional strict check returns exit code 1 if any assigned OpsGuard and Task Policy pair is unscored. A fully observed outage can satisfy the coverage check. The outcome is reported separately.

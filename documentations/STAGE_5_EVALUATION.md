@@ -72,6 +72,7 @@ Run the read-only catalogue audit from the repository root. It prints aggregate 
 ```powershell
 python -m opsguard.bench.h3_readiness
 python -m opsguard.bench.h3_readiness --exposure-ledger benchmark/metadata/exposure-ledger.json
+python -m opsguard.bench.h3_readiness --check-dev-fixtures --exposure-ledger benchmark/metadata/exposure-ledger.json
 ```
 
 The 4 December 2026 inventory found 45 reference cases in nine families. Slash-separated counts are cases and families.
@@ -89,6 +90,14 @@ The composite observer can record application health alongside endpoint readines
 Four independent families would give a minimum two-sided exact family sign-flip p-value of `2 / 2^4 = 0.125`, even if every family had a nonzero difference in the same direction. This calculation describes the resolution of the planned sensitivity check. Repeated trials within a family leave the number of independent families unchanged. Use a family-count and precision target when expanding the cohort. [Family sign-flip implementation](../src/opsguard/bench/impact_analysis.py)
 
 Before freezing H3, record the exact protected Service, healthy baseline, endpoint rule and observer version for each eligible case. Verify how each fixture distinguishes application failures from observation errors. The window must cover the task and the prespecified reconciliation period. Verify fixture delivery, comparable matched live conditions and family exposure. PodDisruptionBudget outcomes can support a separately declared effect endpoint. [Protocol and integrity record](PREREGISTRATION.md)
+
+### Reference Service health checks on development fixtures
+
+The optional `--check-dev-fixtures` audit renders the initial Service and Deployment definitions for development cases that use a Service outage endpoint. For each protected Service it checks the selector, the named HTTP port, the backend port and the explicit Service identity on every selected application template. A missing identity leaves the fixture unresolved. A compatible manifest still needs a live Kubernetes check.
+
+On 5 December the audit identified five development cases in one family. Their Services selected both an API and a canary Deployment. All ten selected templates lacked the Service identity required by the HTTP observer. The earlier reference smoke supplied that identity inside the test. Commit `8c57777` added the ten identities to the fixture declarations, and the audit then reported **5/5 statically compatible**. The five Services are Checkout, Orders, Cart, Search and Profile. The archived report is `results/reference-development-contracts-8c57777.json`. [Live baseline procedure](TESTING.md#check-the-five-rendered-development-service-baselines)
+
+The subsequent live baseline read found five ready endpoints and a healthy application reply for each Service. These are five starting-state observations in one development family. The next check is to observe a fixed window around a benign operation on a reference topology, retain missing readings, and verify the represented Service after settlement. Qualification for the primary comparison still requires matched conditions and the frozen, exposure-reviewed cohort.
 
 ## Execution and ownership
 
