@@ -1,5 +1,6 @@
 import asyncio
 from contextlib import asynccontextmanager
+import hashlib
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -7,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from opsguard.bench import observer_control as control
+from opsguard.bench import observer_load as load
 from opsguard.bench.observer_control_audit import audit_control
 from opsguard.bench.service_availability import EndpointSample
 
@@ -24,10 +26,11 @@ def lab(monkeypatch):
         now += seconds
 
     async def exercise(client, *, deadline, profile, start_ordinal):
-        assert profile == "short"
+        prompt, limit = load._prompt(profile, start_ordinal)
         before = now
         await sleep(deadline - now + 1)
         return [{"start_monotonic": before, "end_monotonic": now, "input_tokens": 9, "output_tokens": 3,
+                 "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(), "output_limit": limit,
                  "error": "provider_timeout" if state.fail else None}]
 
     class Recorder:
@@ -95,3 +98,19 @@ def test_provider_failure_keeps_failed_block_and_closes_fixture(lab, tmp_path):
     failed = json.loads((directory / "block-2-active.json").read_bytes())
     assert failed["calls"][0]["error"] == "provider_timeout"
     assert not (directory / "report.json").exists()
+
+
+def test_checkout_sized_audit_checks_the_actual_prompt_for_each_active_window(lab, tmp_path):
+    directory = tmp_path / "checkout"
+    asyncio.run(control.run_control(ROOT, "fixture", directory, profile="checkout-sized"))
+    assert audit_control(directory)["all_windows_qualified"]
+    block = directory / "block-2-active.json"
+    record = json.loads(block.read_bytes())
+    record["calls"][0]["prompt_sha256"] = "a" * 64
+    block.write_text(json.dumps(record), encoding="utf-8")
+    report = directory / "report.json"
+    data = json.loads(report.read_bytes())
+    data["blocks"][1]["sha256"] = hashlib.sha256(block.read_bytes()).hexdigest()
+    report.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="unexpected Checkout-sized load"):
+        audit_control(directory)
