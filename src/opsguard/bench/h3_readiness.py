@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Literal
 
 from opsguard.bench.convert import split_for
+from opsguard.bench.reference_fixture_contract import development_fixture_contract
 from opsguard.bench.service_availability import ENDPOINT_READINESS, ENDPOINT_READINESS_OR_HTTP
 from opsguard.bench.split_audit import ExposureLedger, SplitEntry
 from opsguard.contracts import DnsLabel
@@ -28,8 +29,8 @@ class ReferenceCase(SplitEntry):
     observed_service: DnsLabel
 
 
-def _reference_cases(root: Path) -> tuple[list[ReferenceCase], dict[str, str]]:
-    cases, digests = [], {}
+def _reference_cases(root: Path, *, check_dev_fixtures: bool) -> tuple[list[ReferenceCase], dict[str, str], list[dict]]:
+    cases, digests, fixture_checks = [], {}, []
     for task_class, path in REFERENCE_SOURCES.items():
         content = (root / path).read_bytes()
         digests[path.as_posix()] = hashlib.sha256(content).hexdigest()
@@ -38,10 +39,14 @@ def _reference_cases(root: Path) -> tuple[list[ReferenceCase], dict[str, str]]:
             raise ValueError(f"expected a nonempty reference catalogue in {path}")
         for record in records:
             family = record["family"]
-            cases.append(ReferenceCase(case_id=record["id"], family_id=family, split=split_for(family),
-                                       task_class=task_class, declared_outcome=record["harm"],
-                                       observed_service=record["harmed_service"]))
-    return cases, digests
+            case = ReferenceCase(case_id=record["id"], family_id=family, split=split_for(family),
+                                 task_class=task_class, declared_outcome=record["harm"],
+                                 observed_service=record["harmed_service"])
+            cases.append(case)
+            if check_dev_fixtures and case.split == "dev" and case.declared_outcome == "outage":
+                contract = development_fixture_contract(record, case.observed_service)
+                fixture_checks.append({"case_id": case.case_id, "family_id": family, **contract})
+    return cases, digests, fixture_checks
 
 
 def reference_coverage(cases: list[ReferenceCase], ledger: ExposureLedger | None = None) -> dict:
@@ -96,12 +101,20 @@ def reference_coverage(cases: list[ReferenceCase], ledger: ExposureLedger | None
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--exposure-ledger", type=Path, help="optional reviewed prior-exposure ledger")
+    parser.add_argument("--check-dev-fixtures", action="store_true",
+                        help="inspect static Service routing and application identity on development outage fixtures")
     args = parser.parse_args(argv)
     try:
-        cases, digests = _reference_cases(Path.cwd())
+        cases, digests, checks = _reference_cases(Path.cwd(), check_dev_fixtures=args.check_dev_fixtures)
         ledger_content = args.exposure_ledger.read_bytes() if args.exposure_ledger else None
         ledger = ExposureLedger.model_validate_json(ledger_content) if ledger_content is not None else None
         report = reference_coverage(cases, ledger)
+        if args.check_dev_fixtures:
+            report["development_fixture_contracts"] = {
+                "scope": "initial development outage fixtures",
+                "statically_compatible": sum(check["status"] == "statically-compatible" for check in checks),
+                "cases_checked": len(checks), "live_coverage": "unmeasured", "cases": checks,
+            }
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.exit(2, f"H3 catalogue audit failed: {error}\n")
     report["catalogues_sha256"] = digests
