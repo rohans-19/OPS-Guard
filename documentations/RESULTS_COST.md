@@ -552,3 +552,37 @@ The 4 December repeat used commit `16dca09`, the same local Llama checkpoint, se
 All 17 timeouts preceded task completion. Each of the eight timed-out HTTP probes had a confirmed count of two ready Payments endpoints. Endpoint readiness alone cannot establish application health under the composite rule. One arm qualified individually and zero matched pairs qualified. Policy execution order was fixed, and the evidence cannot attribute the timeouts to a policy or identify the underlying resource bottleneck.
 
 The runner took **240.82 seconds**. The separate warm-up took **7.96 seconds**. Five completed model replies used **6,034 input and 184 output tokens**, with zero hosted API spend. The local archive is `results/llama-checkout-observer-diagnostics-20261204-211631`. Results SHA-256 is `4b8fd11c2a1219c500641ec59699277b37530f1091f2b23195e37032d3195177`. [Reproduce the observer check](TESTING.md#diagnose-missing-observer-readings)
+
+### Payments observation with idle and active inference
+
+The 4 December control kept the same two-replica Payments Service and a one-replica Checkout Deployment through four 105-second windows on kind. The independent observer used the original 1.5-second sampling-gap limit and ten-second minimum follow-up. Idle means this harness sent no model requests during the block. The same Llama 3.1 checkpoint stayed resident on CPU.
+
+| Block | Completed calls | Healthy readings / total | Longest gap | Follow-up |
+|---|---:|---:|---:|---:|
+| Idle first | 0 | 197 / 197 | 704 ms | 30.000 s |
+| Active first | 18 | 192 / 192 | 625 ms | 26.063 s |
+| Active second | 18 | 192 / 192 | 782 ms | 28.594 s |
+| Idle last | 0 | 195 / 195 | 953 ms | 30.000 s |
+
+All four windows qualified. Each active block kept a client request outstanding for essentially all of the 75-second scheduled load period. The 36 measured replies used 828 input and 864 output tokens in total at zero hosted API spend. The 776 healthy samples describe this single fixture session. The agent and executor took no actions during it.
+
+The ten recorded model replies from the two earlier Checkout comparisons used 950–1,580 input tokens and 31–43 output tokens each. The neutral control used 23 input and 24 output tokens per request. These short requests gave complete coverage on this occasion. The earlier timeouts under the agent workload still require explanation.
+
+Local archive `results/payments-observer-control-20261204-234808` was captured at `d30716e`. The offline audit reproduced all four summaries and verified the shared fixture identity. Report SHA-256 is `de269c377ab4351c0eb8177d5edf8164da63f01ba79bd09f8d61bad062f26bdc`. [Run and audit the control](TESTING.md#measure-observer-coverage-with-local-inference-idle-and-active)
+
+### Checkout-sized neutral inference control
+
+Three local sizing requests on the pinned CPU checkpoint measured 1,004, 1,274 and 1,508 input tokens. Each produced 40 output tokens. Client durations were 69.69, 91.23 and 99.80 seconds. The corresponding provider-reported prompt processing times were 60.21, 80.42 and 89.13 seconds. These measurements motivated one 54-row request per active block for the next development control. At the measured rate, that size leaves about 35 seconds for independent observation after the reply. The 105-second window, gap limit, minimum follow-up and four-block order remain fixed. Sizing archive `results/checkout-neutral-prompt-sizing-20261204-235655.json`, SHA-256 `90da6c6a66d04b847661790e28392fa26c378d52eb11f4acb6545f6b89787543`.
+
+The 5 December repeat used two distinct neutral prompts, each measured at 1,004 input tokens and 40 output tokens. The requests lasted 71.312 and 70.109 seconds. Both active windows had at least 29.984 seconds of post-marker observation.
+
+| Block | Healthy readings / total | Unknown HTTP readings | Longest gap | Strict window |
+|---|---:|---:|---:|---|
+| Idle first | 196 / 196 | 0 | 687 ms | Covered |
+| Active first | 172 / 175 | 3 | 1,250 ms | Excluded |
+| Active second | 188 / 188 | 0 | 969 ms | Covered |
+| Idle last | 198 / 198 | 0 | 578 ms | Covered |
+
+The three HTTP timeouts occurred at 24.859, 29.281 and 30.484 seconds, during the first inference request. Kubernetes reported two ready Payments endpoints at each instant. Application health at those instants is unknown. Every inventory read completed. This establishes that the HTTP symptom can arise on the static fixture during local inference, without scaling or running the policy. One of two active blocks showed it, so its frequency and underlying cause remain open. The control results do not enter the paired policy comparison.
+
+The local capture is `results/payments-checkout-sized-control-20261205-000311`, recorded at `60519e1`. The offline audit matched all block hashes, verified the distinct active prompts and reproduced three qualifying windows out of four. Report SHA-256 is `12d4a64a325a37e58374755ce7150b8936ae8df81ec2e249403b14bd1c376f0d`. [Control protocol and replay](TESTING.md#measure-observer-coverage-with-local-inference-idle-and-active)
