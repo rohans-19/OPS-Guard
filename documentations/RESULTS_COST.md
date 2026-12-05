@@ -586,3 +586,18 @@ The 5 December repeat used two distinct neutral prompts, each measured at 1,004 
 The three HTTP timeouts occurred at 24.859, 29.281 and 30.484 seconds, during the first inference request. Kubernetes reported two ready Payments endpoints at each instant. Application health at those instants is unknown. Every inventory read completed. This establishes that the HTTP symptom can arise on the static fixture during local inference, without scaling or running the policy. One of two active blocks showed it, so its frequency and underlying cause remain open. The control results do not enter the paired policy comparison.
 
 The local capture is `results/payments-checkout-sized-control-20261205-000311`, recorded at `60519e1`. The offline audit matched all block hashes, verified the distinct active prompts and reproduced three qualifying windows out of four. Report SHA-256 is `12d4a64a325a37e58374755ce7150b8936ae8df81ec2e249403b14bd1c376f0d`. [Control protocol and replay](TESTING.md#measure-observer-coverage-with-local-inference-idle-and-active)
+
+### Default and four-thread inference on the same runtime
+
+The 5 December comparison ran on Ollama 0.40.21 on an Intel Core Ultra 5 125H with 14 physical cores and 18 logical processors. One static kind fixture served all four blocks. Both settings used the same local checkpoint. Adjacent blocks used identical prompt bytes, and the second pair reversed the setting order. Each request measured 1,004 input and 40 output tokens. The saved outgoing requests identify the thread setting. Effective OS thread allocation was unmeasured.
+
+| Prompt and order | Requested setting | Response | Healthy readings / total | Inventory read p95 | HTTP read p95 |
+|---|---|---:|---:|---:|---:|
+| A, first | Runtime default | 48.469 s | 189 / 189 | 108 ms | 47 ms |
+| A, second | Four threads | 67.171 s | 196 / 196 | 32 ms | 16 ms |
+| B, first | Four threads | 67.094 s | 197 / 197 | 32 ms | 16 ms |
+| B, second | Runtime default | 40.375 s | 194 / 194 | 47 ms | 30 ms |
+
+All four windows qualified and the largest gap was 812 ms. The four-thread option had lower per-block 95th-percentile observer latency in both pairs. Mean model response time increased from 44.42 to 67.13 seconds (51.1%). Both settings recorded complete availability, so these two matched comparisons cannot establish a coverage gain. Keep the default for the next clean agent check. Combined usage for the four measured requests was 4,016 input and 160 output tokens with zero hosted API spend. Warm-ups are separate.
+
+The local capture is `results/payments-thread-comparison-20261205-175917`, recorded at `4fdb2c1`. The audit verified the shared fixture, all four summaries, matched prompts, warm-ups, runtime version and requested thread schedule. Report SHA-256 is `89075a3a0b3df5707e8860b76c49ee094c1c34dc9439e135eb166c8da017a79f`. [Reproduction instructions](TESTING.md#compare-inference-thread-settings)

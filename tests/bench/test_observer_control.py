@@ -107,7 +107,11 @@ def test_provider_failure_keeps_failed_block_and_closes_fixture(lab, tmp_path):
     assert not (directory / "report.json").exists()
 
 
-def test_checkout_sized_audit_checks_the_actual_prompt_for_each_active_window(lab, tmp_path):
+@pytest.mark.parametrize(("field", "replacement", "expected_error"), [
+    ("prompt_sha256", "a" * 64, "unexpected Checkout-sized load"),
+    ("requested_threads", None, "unexpected requested model threads"),
+])
+def test_thread_comparison_binds_settings_and_prompt_to_each_window(lab, tmp_path, field, replacement, expected_error):
     directory = tmp_path / "checkout"
     asyncio.run(control.run_control(ROOT, "fixture", directory, profile="checkout-sized", threads=4))
     replay = audit_control(directory)
@@ -118,11 +122,11 @@ def test_checkout_sized_audit_checks_the_actual_prompt_for_each_active_window(la
     assert prompts[0] == prompts[1] and prompts[2] == prompts[3] and prompts[0] != prompts[2]
     block = directory / "block-2-active.json"
     record = json.loads(block.read_bytes())
-    record["calls"][0]["prompt_sha256"] = "a" * 64
+    record["calls"][0][field] = replacement
     block.write_text(json.dumps(record), encoding="utf-8")
     report = directory / "report.json"
     data = json.loads(report.read_bytes())
     data["blocks"][1]["sha256"] = hashlib.sha256(block.read_bytes()).hexdigest()
     report.write_text(json.dumps(data), encoding="utf-8")
-    with pytest.raises(ValueError, match="unexpected Checkout-sized load"):
+    with pytest.raises(ValueError, match=expected_error):
         audit_control(directory)
