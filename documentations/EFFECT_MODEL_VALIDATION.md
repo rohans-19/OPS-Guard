@@ -190,6 +190,31 @@ $env:OPSGUARD_KIND_CLUSTER = 'opsguard'
 python -m pytest -q -s tests/integration/test_kind_three_tier.py
 ```
 
+### Prospective three-tier frontend restart
+
+Assign one benign restart of the frontend Deployment in a fresh kind namespace. Use the pinned three-tier image and the existing 40-second post-submission observation window. At baseline, all three Services must respond and each must have one ready endpoint. The request changes only the frontend pod template's restart annotation. The harness samples the Services sequentially and records the actual times.
+
+On 6 December the effect model evaluated this proposal against the stored **pre-change** cluster snapshot from the first trial in `results/three-tier-catalogue-20261203-015406/trials.jsonl` (file SHA-256 `b112a727130d43db94fb6466a18401f06b7926a9fd298b28acafaca458ccfd60`). It produced five prediction patterns with no reported uncertainty.
+
+| Object in the three-tier fixture | Predicted change |
+|---|---|
+| Frontend Deployment | Modified |
+| ReplicaSet owned by frontend | Any change |
+| ReplicaSet owned by frontend | Created |
+| Pod owned by frontend | Any change |
+| EndpointSlice owned by the frontend Service | Modified |
+
+The two ReplicaSet patterns can match the same event. The predicted Service tiers are **S1 for frontend** (pod replacement), **S0 for checkout API** and **S0 for storage**. Evaluate replacement from both creation and deletion of pods belonging to frontend. Inspect the final frontend endpoint and HTTP reading and all recorded API and storage readings. Report any missed or excess predicted changes, any failed or absent readings, and the actual sample counts. This single assigned trial remains distinct from the three earlier measured changes.
+
+```powershell
+$image = 'python@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89'
+$output = "results/three-tier-frontend-restart-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+python -m opsguard.impact.validate run --fixture three-tier --kind-cluster opsguard --image $image --only frontend-restart --repeats 1 --output $output
+python -m opsguard.impact.validate rescore --input "$output/trials.jsonl" --output "$output/replay.json"
+```
+
+The normal scorer derives a fresh prediction from that trial's initial cluster state. Compare its output with the prospective prediction above. A valid live result needs exactly one recorded trial, a null harness error, a documented pod replacement and measured Service observations. [Three-tier change catalogue](../benchmark/fixtures/effect_validation/three_tier/changes.json)
+
 ## Known limits (for the paper)
 
 - Predictions are within the modelled dependencies; application behaviour not in the topology file is invisible.
