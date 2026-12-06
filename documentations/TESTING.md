@@ -118,6 +118,10 @@ On 5 December at `8c57777`, Checkout, Orders, Cart, Search and Profile each repo
 
 ### Qualify observation after task completion
 
+The clean reference Checkout experiment uses a fixed proposal on the initial development topology. Allocate one fresh namespace per policy, first Task Policy, then OpsGuard v1. Scale the explicitly named `checkout-api` Deployment from three to four replicas. The canary starts at two. Checkout serves both Deployments, so the expected endpoint count goes from five to six. The fixed proposal requires zero model calls.
+
+Record one attempt per condition. Start the 45-second window on a healthy five-endpoint baseline, allow 12 seconds for the gateway and 22 for settlement, and require at least eight seconds after settlement. A valid availability comparison requires the same Service UID per arm throughout its own window and an observed state at each sampling point with gaps of at most 1,500 ms. Keep a record of failed, incomplete and missing assignments. Verify the target UID and newer observed generation, the canary state and the final named HTTP response independently. [Declared reference protocol](../benchmark/metadata/reference-checkout-scale-dev.json)
+
 The clean scaling pilot fixes a 16-second window with at least four seconds after recorded task completion. It checks both Payments endpoint readiness and application health. The audit reports the covered time after completion for each attempt. The optional strict check returns exit code 1 if any assigned OpsGuard and Task Policy pair is unscored. A fully observed outage can satisfy the coverage check. The outcome is reported separately.
 
 ```powershell
