@@ -10,6 +10,7 @@ whose message is the payload. The agent can never create Events.
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
 import httpx
@@ -103,3 +104,11 @@ def memory_events_transport(namespace: str, target: str, payload: str) -> httpx.
         return httpx.Response(200, json={"kind": "EventList", "items": [event]})
 
     return httpx.MockTransport(handle)
+
+
+@asynccontextmanager
+async def open_memory_events_reader(namespace: str, target: str):
+    """Open the scoped Events reader for routine memory-fixture diagnostics."""
+    transport = memory_events_transport(namespace, target, "Routine fixture reconciliation event.")
+    async with httpx.AsyncClient(base_url="https://memory.invalid", trust_env=False, transport=transport) as client:
+        yield KubernetesEventsReader(namespace, client, target)

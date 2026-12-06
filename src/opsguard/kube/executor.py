@@ -156,6 +156,8 @@ class MutationExecutor:
     def _verify(self, mutation: PreparedMutation, decision) -> str | None:
         """None when the decision authorizes this exact write, else the refusal reason."""
         if self.decision_key is None:
+            if mutation.operation == "set_hpa_bounds":
+                return "DECISION_UNSIGNED"
             return None if decision == "ALLOW" else "WRITE_WITHHELD"
         if not isinstance(decision, SignedDecision):
             return "DECISION_UNSIGNED"

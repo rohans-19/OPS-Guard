@@ -11,3 +11,21 @@ def test_lab_identities_separate_setup_mutation_and_observation():
     assert all(set(rule["verbs"]) <= {"update","patch"} for rule in roles["executor"])
     assert all(rule["verbs"] == ["create"] for rule in roles["setup"])
     assert all(obj["metadata"]["namespace"] == "opsguard-test" for obj in manifest["items"])
+
+
+def test_lab_events_are_opt_in_and_read_only():
+    def event_rules(**options):
+        manifest = lab_manifest(
+            "opsguard-test", {"checkout-api": {"service": "checkout", "replicas": 1}},
+            "print('fixture')", "fixture:approved", **options,
+        )
+        return [
+            (obj["metadata"]["name"], obj["metadata"]["namespace"], rule)
+            for obj in manifest["items"] if obj["kind"] == "Role"
+            for rule in obj["rules"] if "events" in rule["resources"]
+        ]
+
+    assert event_rules() == []
+    assert event_rules(read_events=True) == [
+        ("reader", "opsguard-test", {"apiGroups": [""], "resources": ["events"], "verbs": ["list"]}),
+    ]

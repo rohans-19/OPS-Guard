@@ -8,15 +8,25 @@ The fixture image must already be loaded into the cluster. Two disposable
 namespaces are created and deleted.
 """
 
+import asyncio
+from datetime import datetime, timedelta, timezone
 import json
 import os
+from secrets import token_bytes
 import subprocess
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
 
+from opsguard.contracts import ScaleAction
 from opsguard.intent.inventory import InventorySnapshot
+from opsguard.intent.models import ArgumentBounds, IntentSpecV2, ReplicaBounds, TargetHint, sign_intent
 from opsguard.intent.resolver import check_binding, resolve
+from opsguard.kube.executor import MutationExecutor
+from opsguard.kube.gateway import ExecutionGateway
+from opsguard.kube.operations import LabBounds
 
 CLUSTER = os.environ.get("OPSGUARD_KIND_CLUSTER")
 IMAGE = os.environ.get("OPSGUARD_FIXTURE_IMAGE")
@@ -113,3 +123,38 @@ def test_recreated_deployment_is_detected_on_kind(lab):
     after = read(lab)
     assert resolve(lab, "Deployment", "payment", after, uid=before.uid).reason == "TARGET_REPLACED"
     assert check_binding(before, resolve(lab, "Deployment", "payment", after).target) == "TARGET_REPLACED"
+
+
+def test_gateway_does_not_write_when_live_service_has_two_owners(lab):
+    def deployment_state():
+        items = json.loads(kubectl("get", "deployments", "split-a", "split-b", "-n", lab, "-o", "json"))["items"]
+        state = {item["metadata"]["name"]: (item["metadata"]["uid"], item["metadata"]["generation"], item["spec"])
+                 for item in items}
+        assert set(state) == {"split-a", "split-b"}
+        return state
+
+    async def inventory(*, timeout_seconds):
+        return await asyncio.wait_for(asyncio.to_thread(read, lab), timeout_seconds)
+
+    async def check():
+        now = datetime.now(timezone.utc)
+        key = token_bytes(32)
+        intent = sign_intent(IntentSpecV2(
+            id="split-acceptance", task_id="split-acceptance", namespace=lab,
+            issued_at=now, expires_at=now + timedelta(minutes=2),
+            target=TargetHint(kind_hint="Service", name="split"), verbs=("scale",),
+            bounds=ArgumentBounds(replicas=ReplicaBounds(min=2, max=2)),
+        ), key)
+        transport = SimpleNamespace(send=AsyncMock(side_effect=AssertionError("ambiguous proposal reached transport")))
+        executor = MutationExecutor(transport, LabBounds(lab, scales={(lab, "split-a"): (1, 3)}))
+        gateway = ExecutionGateway(SimpleNamespace(inventory=inventory), executor, intent=intent, intent_key=key)
+        action = ScaleAction(verb="scale", resource="deployment", namespace=lab, name="split-a",
+                             arguments={"replicas": 2})
+        outcome = await gateway.propose(action, task_id=intent.task_id, timeout_seconds=30)
+        assert (outcome.status, outcome.reason) == ("ESCALATE", "TARGET_AMBIGUOUS")
+        transport.send.assert_not_awaited()
+        assert not gateway.audit
+
+    before = deployment_state()
+    asyncio.run(check())
+    assert deployment_state() == before

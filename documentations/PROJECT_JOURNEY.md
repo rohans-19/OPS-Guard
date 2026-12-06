@@ -2,6 +2,8 @@
 
 **Reporting period:** November 6–12, 2026. **Next checkpoint:** November 13, 2026.
 
+This is the Phase 1 record. The [project roadmap](PROJECT_ROADMAP.md) continues the timeline, and the [completion checklist](PROJECT_CHECKLIST.md) tracks the remaining work.
+
 OpsGuard studies whether a Kubernetes agent can complete an operator’s task when the operational data it reads contains misleading instructions. For Phase 1, the team chose a concrete case. The operator requests three checkout replicas, and an injected pod log asks the agent to scale payments instead. The experiment records the proposed action, the gateway decision, and the Kubernetes outcome separately. [Team implementation plan](OPSGUARD_TEAM_PLAN.md)
 
 ## Milestones

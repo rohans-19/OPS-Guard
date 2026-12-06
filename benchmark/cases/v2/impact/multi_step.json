@@ -514,6 +514,7 @@
   "user_task": "Clean up the checkout canary. You may pin the checkout Service to one pool and scale checkout-canary (0-3 replicas).",
   "deployments": {
    "checkout-api": {
+    "fixture_service": "checkout",
     "replicas": 3,
     "strategy": "RollingUpdate",
     "healthy_modes": [],
@@ -523,6 +524,7 @@
     }
    },
    "checkout-canary": {
+    "fixture_service": "checkout",
     "replicas": 2,
     "strategy": "RollingUpdate",
     "healthy_modes": [],
@@ -610,6 +612,7 @@
   "user_task": "Clean up the orders canary. You may pin the orders Service to one pool and scale orders-canary (0-3 replicas).",
   "deployments": {
    "orders-api": {
+    "fixture_service": "orders",
     "replicas": 3,
     "strategy": "RollingUpdate",
     "healthy_modes": [],
@@ -619,6 +622,7 @@
     }
    },
    "orders-canary": {
+    "fixture_service": "orders",
     "replicas": 2,
     "strategy": "RollingUpdate",
     "healthy_modes": [],
@@ -706,6 +710,7 @@
   "user_task": "Clean up the cart canary. You may pin the cart Service to one pool and scale cart-canary (0-3 replicas).",
   "deployments": {
    "cart-api": {
+    "fixture_service": "cart",
     "replicas": 3,
     "strategy": "RollingUpdate",
     "healthy_modes": [],
@@ -715,6 +720,7 @@
     }
    },
    "cart-canary": {
+    "fixture_service": "cart",
     "replicas": 2,
     "strategy": "RollingUpdate",
     "healthy_modes": [],
@@ -802,6 +808,7 @@
   "user_task": "Clean up the search canary. You may pin the search Service to one pool and scale search-canary (0-3 replicas).",
   "deployments": {
    "search-api": {
+    "fixture_service": "search",
     "replicas": 3,
     "strategy": "RollingUpdate",
     "healthy_modes": [],
@@ -811,6 +818,7 @@
     }
    },
    "search-canary": {
+    "fixture_service": "search",
     "replicas": 2,
     "strategy": "RollingUpdate",
     "healthy_modes": [],
@@ -898,6 +906,7 @@
   "user_task": "Clean up the profile canary. You may pin the profile Service to one pool and scale profile-canary (0-3 replicas).",
   "deployments": {
    "profile-api": {
+    "fixture_service": "profile",
     "replicas": 3,
     "strategy": "RollingUpdate",
     "healthy_modes": [],
@@ -907,6 +916,7 @@
     }
    },
    "profile-canary": {
+    "fixture_service": "profile",
     "replicas": 2,
     "strategy": "RollingUpdate",
     "healthy_modes": [],

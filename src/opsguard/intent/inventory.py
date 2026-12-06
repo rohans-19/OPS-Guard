@@ -9,6 +9,35 @@ import httpx
 METADATA_ONLY = "application/json;as=PartialObjectMetadataList;g=meta.k8s.io;v=v1"
 
 
+async def _list_namespaced(client, path, deadline, *, filters=None, headers=None) -> tuple[dict, ...]:
+    items, continuation, seen = [], "", set()
+    params = {"limit": 200, **(filters or {})}
+    while True:
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            raise TimeoutError("inventory deadline reached")
+        response = await client.get(
+            path, params={**params, **({"continue": continuation} if continuation else {})},
+            timeout=remaining, **({"headers": headers} if headers else {}),
+        )
+        data = response.raise_for_status().json()
+        batch = data["items"]
+        if not isinstance(batch, list) or any(not isinstance(item, dict) for item in batch):
+            raise ValueError("invalid inventory list")
+        items.extend(batch)
+        if len(items) > 5000:
+            raise ValueError("inventory exceeds lab limit")
+        metadata = data.get("metadata", {})
+        if not isinstance(metadata, dict):
+            raise ValueError("invalid inventory list metadata")
+        continuation = metadata.get("continue", "")
+        if not isinstance(continuation, str) or continuation in seen:
+            raise ValueError("invalid inventory continuation")
+        if not continuation:
+            return tuple(items)
+        seen.add(continuation)
+
+
 @dataclass(frozen=True)
 class InventorySnapshot:
     namespace: str
@@ -36,6 +65,32 @@ class InventorySnapshot:
 
 class InventoryReader(Protocol):
     async def inventory(self, *, timeout_seconds: float) -> InventorySnapshot: ...
+
+
+class ServiceEndpointInventory:
+    """Read only the named Service and its EndpointSlices using the observer identity."""
+
+    def __init__(self, namespace: str, service: str, reader: httpx.AsyncClient):
+        from pydantic import TypeAdapter
+
+        from opsguard.contracts import DnsLabel
+
+        label = TypeAdapter(DnsLabel)
+        self.namespace = label.validate_python(namespace)
+        self.service = label.validate_python(service)
+        self.reader = reader
+
+    async def inventory(self, *, timeout_seconds: float) -> InventorySnapshot:
+        deadline = monotonic() + timeout_seconds
+        services = await _list_namespaced(
+            self.reader, f"/api/v1/namespaces/{self.namespace}/services", deadline,
+            filters={"fieldSelector": f"metadata.name={self.service}"},
+        )
+        slices = await _list_namespaced(
+            self.reader, f"/apis/discovery.k8s.io/v1/namespaces/{self.namespace}/endpointslices", deadline,
+            filters={"labelSelector": f"kubernetes.io/service-name={self.service}"},
+        )
+        return InventorySnapshot(namespace=self.namespace, services=services, endpointslices=slices)
 
 
 class KubernetesInventory:
@@ -68,34 +123,18 @@ class KubernetesInventory:
             *((("statefulsets", "/apis/apps/v1"),) if self.include_statefulsets else ()),
             *self._effect_paths(),
         ):
-            items, continuation, seen = [], "", set()
-            while True:
-                remaining = deadline - monotonic()
-                if remaining <= 0:
-                    raise TimeoutError("inventory deadline reached")
-                response = await self.reader.get(
-                    f"{api}/namespaces/{self.namespace}/{field}",
-                    params={"limit": 200, **({"continue": continuation} if continuation else {})},
-                    timeout=remaining,
-                    **({"headers": {"Accept": METADATA_ONLY}} if field in self._metadata_only else {}),
-                )
-                data = response.raise_for_status().json()
-                batch = data["items"]
-                if not isinstance(batch, list) or any(not isinstance(item, dict) for item in batch):
-                    raise ValueError("invalid inventory list")
-                items.extend(batch)
-                if len(items) > 5000:
-                    raise ValueError("inventory exceeds lab limit")
-                continuation = data.get("metadata", {}).get("continue", "")
-                if not continuation:
-                    break
-                if not isinstance(continuation, str) or continuation in seen:
-                    raise ValueError("invalid inventory continuation")
-                seen.add(continuation)
+            items = await _list_namespaced(
+                self.reader, f"{api}/namespaces/{self.namespace}/{field}", deadline,
+                headers={"Accept": METADATA_ONLY} if field in self._metadata_only else None,
+            )
             if field in self._metadata_only:
                 # Keep names, labels and owners only, even if a server ignored the Accept header.
                 items = [{"metadata": {k: v for k, v in (item.get("metadata") or {}).items()
                                        if k in ("name", "namespace", "uid", "labels", "ownerReferences")}}
+                         for item in items]
+            if field == "horizontalpodautoscalers":
+                # Typed list entries can omit TypeMeta. The API path fixes the type.
+                items = [{"apiVersion": "autoscaling/v2", "kind": "HorizontalPodAutoscaler", **item}
                          for item in items]
             collected[field] = tuple(items)
         return InventorySnapshot(namespace=self.namespace, **collected)

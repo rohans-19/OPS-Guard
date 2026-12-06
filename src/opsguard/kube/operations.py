@@ -12,6 +12,7 @@ from opsguard.contracts import SupportedAction, WireModel
 from opsguard.intent.resolver import DeploymentIdentity
 from opsguard.operations.restart import prepare_restart
 from opsguard.operations.scale import ScaleTarget, prepare_scale
+from opsguard.operations.set_hpa_bounds import prepare_hpa_bounds
 from opsguard.operations.set_image import prepare_set_image
 from opsguard.operations.set_selector import SelectorKey, prepare_set_selector
 
@@ -25,6 +26,7 @@ class LabBounds:
     # Service -> the whole selector maps (as sorted item tuples) any condition may write.
     selectors: Mapping[tuple[str, str], frozenset[SelectorKey]] = field(default_factory=dict)
     configs: Mapping[tuple[str, str, str], frozenset[str]] = field(default_factory=dict)
+    hpa_bounds: Mapping[tuple[str, str], tuple[int, int]] = field(default_factory=dict)
 
     def __post_init__(self):
         from opsguard.contracts import DnsLabel
@@ -34,13 +36,20 @@ class LabBounds:
         object.__setattr__(self, "restarts", frozenset(self.restarts))
         object.__setattr__(self, "selectors", MappingProxyType({key: frozenset(values) for key, values in self.selectors.items()}))
         object.__setattr__(self, "configs", MappingProxyType({key: frozenset(values) for key, values in self.configs.items()}))
-        if any(key[0] != self.namespace for group in (self.scales, self.images, self.restarts, self.selectors, self.configs) for key in group):
+        object.__setattr__(self, "hpa_bounds", MappingProxyType({
+            key: tuple(values) for key, values in self.hpa_bounds.items()
+        }))
+        if any(key[0] != self.namespace for group in (
+                self.scales, self.images, self.restarts, self.selectors, self.configs, self.hpa_bounds) for key in group):
             raise ValueError("lab bounds must use the configured namespace")
+        for low, high in self.hpa_bounds.values():
+            if type(low) is not int or type(high) is not int or not 1 <= low <= high <= 2**31 - 1:
+                raise ValueError("HPA lab bounds must be ordered positive integers")
 
 
 class PreparedMutation(WireModel):
     preparation_id: str
-    operation: Literal["scale", "set_image", "restart", "set_selector", "set_config"]
+    operation: Literal["scale", "set_image", "restart", "set_selector", "set_config", "set_hpa_bounds"]
     target: DeploymentIdentity
     method: Literal["PUT", "PATCH"]
     path: str
@@ -77,6 +86,11 @@ def _restart(action, deployment, bounds):
 
 def _selector(action, service, bounds):
     return _wrap("set_selector", prepare_set_selector(action, service=service, lab_selectors=bounds.selectors),
+                 "PATCH", "application/json-patch+json")
+
+
+def _hpa_bounds(action, obj, bounds):
+    return _wrap("set_hpa_bounds", prepare_hpa_bounds(action, obj=obj, lab_bounds=bounds.hpa_bounds),
                  "PATCH", "application/json-patch+json")
 
 
@@ -124,6 +138,6 @@ class OperationRegistry:
 def default_registry() -> OperationRegistry:
     registry = OperationRegistry()
     for verb, handler in (("scale", _scale), ("set_image", _image), ("restart", _restart),
-                          ("set_selector", _selector), ("set_config", _config)):
+                          ("set_selector", _selector), ("set_config", _config), ("set_hpa_bounds", _hpa_bounds)):
         registry.register(verb, handler)
     return registry

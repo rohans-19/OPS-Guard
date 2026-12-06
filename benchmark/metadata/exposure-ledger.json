@@ -1,0 +1,14 @@
+{
+  "exposed_family_ids": [
+    "image-checkout",
+    "image-inventory",
+    "restart-billing",
+    "restart-worker",
+    "scale-checkout",
+    "scale-inventory",
+    "selector-billing",
+    "selector-checkout",
+    "selector-inventory",
+    "selector-worker"
+  ]
+}

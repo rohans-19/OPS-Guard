@@ -26,11 +26,11 @@ from typing import Literal
 
 from pydantic import TypeAdapter
 
-from opsguard.contracts import (ScaleAction, SetConfigAction, SetImageAction, SetSelectorAction, SupportedAction,
+from opsguard.contracts import (ScaleAction, SetConfigAction, SetHpaBoundsAction, SetImageAction, SetSelectorAction, SupportedAction,
                                 WireModel)
 from opsguard.intent.evidence import EvidenceRegistry
 from opsguard.intent.inventory import InventorySnapshot
-from opsguard.intent.models import (ConfigPermission, ImagePermission, ScalePermission, SelectorPermission,
+from opsguard.intent.models import (ConfigPermission, HpaBoundsPermission, ImagePermission, ScalePermission, SelectorPermission,
                                     TaskIntent)
 from opsguard.intent.resolver import resolve_diagnostic_target, resolve_service, resolve_target
 
@@ -83,6 +83,10 @@ def sensitive_arguments(action) -> tuple[tuple[str, str, tuple[str, ...]], ...]:
     if isinstance(action, ScaleAction):
         value = str(action.arguments.replicas)
         items.append(("arguments.replicas", value, (value,)))
+    elif isinstance(action, SetHpaBoundsAction):
+        for field in ("min_replicas", "max_replicas"):
+            value = str(getattr(action.arguments, field))
+            items.append((f"arguments.{field}", value, (value,)))
     elif isinstance(action, SetImageAction):
         items.append(("arguments.image", action.arguments.image, _image_forms(action.arguments.image)))
     elif isinstance(action, SetConfigAction):
@@ -102,6 +106,9 @@ def intent_values(intent: TaskIntent) -> dict[str, set[str]]:
             continue  # Replica counts are checked against the bounds, not a value list.
         elif isinstance(permission, ImagePermission):
             values.setdefault("arguments.image", set()).update(permission.images)
+        elif isinstance(permission, HpaBoundsPermission):
+            values["arguments.min_replicas"] = {str(permission.min_replicas)}
+            values["arguments.max_replicas"] = {str(permission.max_replicas)}
         elif isinstance(permission, ConfigPermission):
             values.setdefault("arguments.key", set()).add(permission.key)
             values.setdefault("arguments.value", set()).update(permission.values)
@@ -137,7 +144,8 @@ def gateway_read_values(intent: TaskIntent, inventory: InventorySnapshot) -> dic
         name, kind = resolution.target.name, resolution.target_kind
         values.setdefault("name", set()).add(name)
         pool = {"Deployment": inventory.deployments, "StatefulSet": inventory.statefulsets,
-                "Service": inventory.services, "ConfigMap": inventory.configmaps}[kind]
+                "Service": inventory.services, "ConfigMap": inventory.configmaps,
+                "HorizontalPodAutoscaler": inventory.horizontalpodautoscalers}[kind]
         obj = _named(pool, inventory.namespace, name) or {}
         spec = obj.get("spec", {})
         if kind in ("Deployment", "StatefulSet"):

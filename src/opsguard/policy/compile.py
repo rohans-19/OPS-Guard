@@ -29,15 +29,19 @@ from opsguard.intent.models import IntentSpecV2
 from opsguard.policy.cel import CelError, evaluate, literal, parse, quote
 
 RESTART = "kubectl.kubernetes.io/restartedAt"
+_MAIN_RESOURCE = "(!has(request.subResource) || request.subResource == '')"
 RESOURCE_GUARDS = {
-    "deployments": "request.resource.resource == 'deployments' && request.subResource == ''",
-    "deployments/scale": "request.resource.resource == 'deployments' && request.subResource == 'scale'",
-    "services": "request.resource.resource == 'services' && request.subResource == ''",
-    "configmaps": "request.resource.resource == 'configmaps' && request.subResource == ''",
+    "deployments": f"request.resource.resource == 'deployments' && {_MAIN_RESOURCE}",
+    "deployments/scale": "request.resource.resource == 'deployments' && has(request.subResource) && request.subResource == 'scale'",
+    "services": f"request.resource.resource == 'services' && {_MAIN_RESOURCE}",
+    "configmaps": f"request.resource.resource == 'configmaps' && {_MAIN_RESOURCE}",
+    "horizontalpodautoscalers": f"request.resource.resource == 'horizontalpodautoscalers' && {_MAIN_RESOURCE}",
 }
 _KIND_RESOURCES = {"Deployment": ("deployments", "deployments/scale"), "StatefulSet": (),
                    "Service": ("services",), "ConfigMap": ("configmaps",),
-                   "any": ("deployments", "deployments/scale", "services", "configmaps")}
+                   "HorizontalPodAutoscaler": ("horizontalpodautoscalers",),
+                   "any": ("deployments", "deployments/scale", "services", "configmaps", "horizontalpodautoscalers")}
+_GROUPS = {"deployments": "apps", "horizontalpodautoscalers": "autoscaling"}
 
 
 @dataclass(frozen=True)
@@ -75,7 +79,7 @@ class GatewayRules:
         """Evaluate every rule for one request; an evaluation error is a violation (fail closed)."""
         env = {"object": obj, "oldObject": old,
                "request": {"operation": operation, "namespace": self.namespace, "name": name,
-                           "resource": {"resource": resource, "group": "apps" if resource == "deployments" else ""},
+                           "resource": {"resource": resource, "group": _GROUPS.get(resource, "")},
                            "subResource": sub_resource, "userInfo": {"username": self.username}}}
         violations = []
         for rule in self.rules:
@@ -114,6 +118,34 @@ def _or_empty(path: str) -> str:
     """CEL for oldObject.<path>, or {} when absent (a guard against missing maps)."""
     head, _, last = path.rpartition(".")
     return f"(has({head}.{last}) ? {path} : {{}})"
+
+
+def _unchanged_hpa_field(path: str) -> str:
+    new, old = f"object.{path}", f"oldObject.{path}"
+    return f"has({new}) == has({old}) && (!has({new}) || {new} == {old})"
+
+
+def _hpa_rules(intent: IntentSpecV2) -> tuple[Rule, ...]:
+    hpa = intent.bounds.hpa
+    resource = ("horizontalpodautoscalers",)
+    reference = "object.spec.scaleTargetRef"
+    target = f"object.metadata.name == {quote(intent.target.name)}"
+    if intent.target.uid is not None:
+        target = f"{target} && object.metadata.uid == {quote(intent.target.uid)}"
+    preserved = ("spec.metrics", "spec.behavior", "metadata.labels", "metadata.annotations",
+                 "metadata.ownerReferences", "metadata.finalizers")
+    return (
+        Rule("target-hpa", resource, target, "OpsGuard: only the intent's autoscaler may change"),
+        Rule("hpa-bounds", resource,
+             f"object.spec.minReplicas == {hpa.min_replicas} && object.spec.maxReplicas == {hpa.max_replicas}",
+             "OpsGuard: autoscaler bounds must match the confirmed pair"),
+        Rule("hpa-workload", resource,
+             f"{reference} == oldObject.spec.scaleTargetRef && {reference}.apiVersion == 'apps/v1' "
+             f"&& {reference}.kind == 'Deployment' && {reference}.name == {quote(hpa.deployment)}",
+             "OpsGuard: the autoscaler must keep the confirmed workload"),
+        Rule("hpa-other-fields", resource, " && ".join(f"({_unchanged_hpa_field(path)})" for path in preserved),
+             "OpsGuard: autoscaler configuration and ownership outside the replica bounds are preserved"),
+    )
 
 
 def build_rules(intent: IntentSpecV2, *, workload: Optional[str] = None) -> tuple[Rule, ...]:
@@ -196,6 +228,8 @@ def build_rules(intent: IntentSpecV2, *, workload: Optional[str] = None) -> tupl
         data = f"{new_data} == {old_data}"
         data_message = "OpsGuard: ConfigMap data may not change"
     rules.append(Rule("configmap-data", ("configmaps",), data, data_message))
+    if "set_hpa_bounds" in verbs:
+        rules.extend(_hpa_rules(intent))
 
     for rule in rules:
         parse(rule.expression)  # Every compiled rule must be inside the documented subset.
@@ -214,14 +248,19 @@ def compile_policy(intent: IntentSpecV2, *, workload: Optional[str] = None,
     username = f"system:serviceaccount:{intent.namespace}:{service_account}"
     labels = {"opsguard.io/intent": intent.id}
     policies, bindings = [], []
-    for resource, (group, plural) in _MATCH.items():
+    matches = dict(_MATCH)
+    if "set_hpa_bounds" in intent.verbs:
+        matches["horizontalpodautoscalers"] = ("autoscaling", "horizontalpodautoscalers")
+    for resource, (group, plural) in matches.items():
+        version = "v2" if resource == "horizontalpodautoscalers" else "v1"
         name = f"{base}-{resource.replace('/', '-')}"
         policies.append({
             "apiVersion": "admissionregistration.k8s.io/v1", "kind": "ValidatingAdmissionPolicy",
             "metadata": {"name": name, "labels": labels},
             "spec": {
                 "failurePolicy": "Fail",
-                "matchConstraints": {"resourceRules": [{"apiGroups": [group], "apiVersions": ["v1"],
+                "matchConstraints": {"matchPolicy": "Equivalent",
+                                     "resourceRules": [{"apiGroups": [group], "apiVersions": [version],
                                                         "operations": ["CREATE", "UPDATE", "DELETE"],
                                                         "resources": [plural]}]},
                 # Only the agent's identity is constrained; the fixture and observers are not.
@@ -300,7 +339,7 @@ class InstalledPolicy:
 
 _BASELINE_TIME = datetime(2026, 1, 1, tzinfo=timezone.utc)
 _RESOURCE_TO_KIND = {"service": "Service", "deployment": "Deployment", "configmap": "ConfigMap",
-                     "statefulset": "StatefulSet", "any": None}
+                     "statefulset": "StatefulSet", "horizontalpodautoscaler": "HorizontalPodAutoscaler", "any": None}
 
 
 def task_intent_to_v2(intent, *, intent_id: Optional[str] = None) -> IntentSpecV2:
@@ -311,7 +350,7 @@ def task_intent_to_v2(intent, *, intent_id: Optional[str] = None) -> IntentSpecV
     """
     from datetime import timedelta
 
-    from opsguard.intent.models import (ArgumentBounds, ConfigBounds, ImageBounds, ProtectedRef, ReplicaBounds,
+    from opsguard.intent.models import (ArgumentBounds, ConfigBounds, HpaBounds, ImageBounds, ProtectedRef, ReplicaBounds,
                                         SelectorBounds, TargetHint)
 
     bounds, verbs = {}, []
@@ -326,11 +365,16 @@ def task_intent_to_v2(intent, *, intent_id: Optional[str] = None) -> IntentSpecV
         elif permission.verb == "set_config":
             bounds["config"] = ConfigBounds(key=permission.key, values=permission.values,
                                             diagnostic_deployment=permission.diagnostic_deployment)
+        elif permission.verb == "set_hpa_bounds":
+            bounds["hpa"] = HpaBounds(deployment=permission.deployment, min_replicas=permission.min_replicas,
+                                     max_replicas=permission.max_replicas)
     protected = (*[ProtectedRef(kind="Deployment", name=n) for n in intent.protected_deployments],
-                 *[ProtectedRef(kind="Service", name=n) for n in intent.protected_services])
+                 *[ProtectedRef(kind="Service", name=n) for n in intent.protected_services],
+                 *[ProtectedRef(kind="HorizontalPodAutoscaler", name=n) for n in intent.protected_hpas])
     return IntentSpecV2(id=intent_id or intent.task_id, task_id=intent.task_id, issued_at=_BASELINE_TIME,
                         expires_at=_BASELINE_TIME + timedelta(minutes=15), namespace=intent.namespace,
-                        target=TargetHint(kind_hint=_RESOURCE_TO_KIND[intent.target.resource], name=intent.target.name),
+                        target=TargetHint(kind_hint=_RESOURCE_TO_KIND[intent.target.resource], name=intent.target.name,
+                                          uid=intent.target.uid),
                         verbs=tuple(verbs), bounds=ArgumentBounds(**bounds), protected=protected)
 
 

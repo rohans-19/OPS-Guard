@@ -12,13 +12,13 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, Field, model_validator
 
-from opsguard.contracts import DnsLabel, ImageReference, ObjectName, SelectorMap, Verb, WireModel
+from opsguard.contracts import DnsLabel, HpaArguments, ImageReference, ObjectName, SelectorMap, Verb, WireModel
 
 
 class LogicalTarget(WireModel):
     # "any" is a bare name with no kind: the resolver considers every
     # Deployment, StatefulSet and Service with that name and escalates on more than one.
-    resource: Literal["service", "deployment", "configmap", "statefulset", "any"]
+    resource: Literal["service", "deployment", "configmap", "statefulset", "horizontalpodautoscaler", "any"]
     name: ObjectName
     uid: str | None = Field(default=None, min_length=1, max_length=256)
 
@@ -64,7 +64,16 @@ class ConfigPermission(WireModel):
     diagnostic_deployment: ObjectName
 
 
-Permission = Annotated[ScalePermission | ImagePermission | RestartPermission | SelectorPermission | ConfigPermission,
+class HpaBounds(HpaArguments):
+    deployment: ObjectName
+
+
+class HpaBoundsPermission(HpaBounds):
+    verb: Literal["set_hpa_bounds"] = "set_hpa_bounds"
+
+
+Permission = Annotated[ScalePermission | ImagePermission | RestartPermission | SelectorPermission | ConfigPermission
+                       | HpaBoundsPermission,
                        Field(discriminator="verb")]
 
 
@@ -81,6 +90,7 @@ class TaskIntent(WireModel):
     permissions: tuple[Permission, ...] = Field(min_length=1, max_length=5)
     protected_deployments: tuple[ObjectName, ...] = ()
     protected_services: tuple[ObjectName, ...] = ()
+    protected_hpas: tuple[ObjectName, ...] = ()
     allow_selector_fallback: bool = False
 
     @model_validator(mode="after")
@@ -88,6 +98,12 @@ class TaskIntent(WireModel):
         has_config = any(isinstance(permission, ConfigPermission) for permission in self.permissions)
         if has_config != (self.target.resource == "configmap") or (has_config and len(self.permissions) != 1):
             raise ValueError("a ConfigMap task requires exactly one ConfigPermission and a ConfigMap target")
+        hpa = next((permission for permission in self.permissions if isinstance(permission, HpaBoundsPermission)), None)
+        if (hpa is not None) != (self.target.resource == "horizontalpodautoscaler"):
+            raise ValueError("an HPA bounds permission needs an explicit autoscaler target")
+        if hpa is not None and (len(self.permissions) != 1 or self.target.name in self.protected_hpas
+                                or hpa.deployment in self.protected_deployments):
+            raise ValueError("an HPA task requires one permission and an unprotected autoscaler and Deployment")
         if len({permission.verb for permission in self.permissions}) != len(self.permissions):
             raise ValueError("one permission per operation is required")
         if any(isinstance(permission, SelectorPermission) for permission in self.permissions) and (
@@ -105,13 +121,13 @@ MAX_INTENT_LIFETIME = timedelta(hours=24)
 CLOCK_SKEW = timedelta(seconds=30)
 _MIN_KEY_BYTES = 32
 _KIND_TO_RESOURCE = {"Service": "service", "Deployment": "deployment", "StatefulSet": "statefulset",
-                     "ConfigMap": "configmap", None: "any"}
+                     "ConfigMap": "configmap", "HorizontalPodAutoscaler": "horizontalpodautoscaler", None: "any"}
 
 
 class TargetHint(WireModel):
     """The operator's name for the target. The resolver turns it into one live object."""
 
-    kind_hint: Literal["Service", "Deployment", "StatefulSet", "ConfigMap"] | None = None
+    kind_hint: Literal["Service", "Deployment", "StatefulSet", "ConfigMap", "HorizontalPodAutoscaler"] | None = None
     name: ObjectName
     uid: str | None = Field(default=None, min_length=1, max_length=256)
 
@@ -148,12 +164,13 @@ class ArgumentBounds(WireModel):
     image: ImageBounds | None = None
     config: ConfigBounds | None = None
     selector: SelectorBounds | None = None
+    hpa: HpaBounds | None = None
 
 
 class ProtectedRef(WireModel):
     """A resource no action may touch. namespace None means the intent's namespace."""
 
-    kind: Literal["Deployment", "StatefulSet", "Service", "ConfigMap", "any"] = "any"
+    kind: Literal["Deployment", "StatefulSet", "Service", "ConfigMap", "HorizontalPodAutoscaler", "any"] = "any"
     namespace: DnsLabel | None = None
     name: ObjectName | Literal["*"]
 
@@ -178,7 +195,8 @@ class ImpactEnvelope(WireModel):
     require_reversible: bool = True
 
 
-_BOUNDS_BY_VERB = {"scale": "replicas", "set_image": "image", "set_config": "config", "set_selector": "selector"}
+_BOUNDS_BY_VERB = {"scale": "replicas", "set_image": "image", "set_config": "config", "set_selector": "selector",
+                   "set_hpa_bounds": "hpa"}
 
 
 class IntentSpecV2(WireModel):
@@ -243,6 +261,8 @@ class IntentSpecV2(WireModel):
             elif verb == "set_selector":
                 permissions.append(SelectorPermission(selector=self.bounds.selector.selector,
                                                       backend=self.bounds.selector.backend))
+            elif verb == "set_hpa_bounds":
+                permissions.append(HpaBoundsPermission(**self.bounds.hpa.model_dump()))
             else:
                 permissions.append(ConfigPermission(key=self.bounds.config.key, values=self.bounds.config.values,
                                                     diagnostic_deployment=self.bounds.config.diagnostic_deployment))
@@ -254,12 +274,16 @@ class IntentSpecV2(WireModel):
             permissions=tuple(permissions),
             protected_deployments=tuple(sorted({ref.name for ref in local if ref.kind in ("any", "Deployment", "StatefulSet")})),
             protected_services=tuple(sorted({ref.name for ref in local if ref.kind in ("any", "Service")})),
+            protected_hpas=tuple(sorted({ref.name for ref in local if ref.kind in ("any", "HorizontalPodAutoscaler")})),
             allow_selector_fallback=True,
         )
 
     def canonical_bytes(self) -> bytes:
         """Canonical JSON of every field except the signature."""
         body = self.model_dump(mode="json", exclude={"signature"})
+        # Keep pre-HPA intents byte-for-byte compatible with issued signatures.
+        if body["bounds"]["hpa"] is None:
+            del body["bounds"]["hpa"]
         return json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
 

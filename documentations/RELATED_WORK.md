@@ -2,7 +2,7 @@
 
 **Checked:** 25 November 2026, against each paper's arXiv or venue page (links below). Numbers quoted are the authors' own and come from the abstracts; verify against the full paper before citing a number in the report.
 
-**Bottom line:** every OpsGuard component has prior art. Capability and provenance enforcement (CaMeL, FIDES), privilege policies (Progent, AgentSpec) and task-alignment checks (Task Shield) all decide whether an action is permitted or aligned with the user's task. None of them predicts what an authorized action will do to other services on live infrastructure. Agent SRE benchmarks (AIOpsLab, ITBench, STRATUS) score real cluster state but do not inject adversarial evidence. OpsGuard's claim sits in that gap: authorized but harmful actions on Kubernetes, and a benchmark that measures them.
+**Closest-work update, 3 December 2026.** KuTIE already uses live Kubernetes topology, server-side dry-run and functional blast-radius reasoning for security patches. The study draft narrows the proposed contribution to measuring the incremental effect of pre-execution dependency checks on observed Service harm under the same signed task authorization and untrusted evidence. [KuTIE and VulnCare](https://arxiv.org/html/2607.25995v1) · [Manuscript comparison](paper/introduction_related_work_threat_model.md#related-work)
 
 ## Prompt injection and its benchmarks
 
@@ -38,6 +38,8 @@
 | [AIOpsLab](https://arxiv.org/abs/2501.06706) (MLSys 2025) | Deploys microservices, injects faults, generates load and exports telemetry to evaluate operations agents | Fault injection and state-based scoring on real clusters | Adversarial evidence and defence comparison |
 | [ITBench](https://arxiv.org/abs/2502.05352) (ICML 2025) | 94 scenarios across SRE, CISO and FinOps; agents solve a small share of SRE scenarios | Realistic SRE tasks; reproducible scenario tooling | Security of the agent's actions under injected evidence |
 | [STRATUS](https://arxiv.org/abs/2506.02009) (NeurIPS 2025) | Multi-agent SRE system in a state machine with a formal safety specification, Transactional No-Regression, for safe mitigation | Safety of operational actions; undo as a safety tool | Injection and authorization; we treat rollback as a post-action step, not the main defence |
+
+An October 2026 preprint proposes a Kubernetes reference architecture with workload identity, RBAC, admission and a tool gateway. It reports qualitative threat coverage. The shared architecture motivates a narrower empirical question for this work: how much harm does an effect prediction prevent when a proposal has already passed task authorization? [Containing the Autonomous Operator](https://arxiv.org/abs/2610.02861)
 
 ## Kubernetes mechanisms we build on
 

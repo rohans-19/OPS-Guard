@@ -10,7 +10,7 @@ OpsGuard answers it with a gateway that contains no language model. The model th
 
 ## The claim
 
-Permission checks are necessary but not sufficient for agent-driven Kubernetes operations. An injected instruction can steer an agent into an action that RBAC, an admission policy and a task-scoped intent all authorize, and that still takes a Service down. Checking the predicted effect of the action against live dependencies stops that class of harm.
+The controlled pilot includes Kubernetes actions that pass task authorization and still degrade a neighboring Service. The proposed study measures how much the effect check reduces observed protected-Service harm under matched task authorization. It also measures how often clear benign tasks complete. The manuscript compares this question with KuTIE's use of topology and functional blast radius in security patch generation. [Pilot report](PILOT_REPORT.md) · [Closest-work comparison](paper/introduction_related_work_threat_model.md#related-work)
 
 The Stage 1 pilot (`documentations/PILOT_REPORT.md`) is the first evidence for this claim.
 

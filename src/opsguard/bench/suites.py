@@ -11,8 +11,10 @@ Suites on the agent runner, and the gateway each one uses:
   selector  ExecutionGateway   (bench.runner.run_trial)
   restart   ExecutionGateway   (benchmark.restart_trial.run_trial)
 
-  scale     ExecutionGateway   (bench.deployment_suites, memory only)
+  scale     ExecutionGateway   (bench.deployment_suites, memory and clean kind trials)
   image     ExecutionGateway   (bench.deployment_suites, memory only)
+  image-kind ExecutionGateway  (bench.image_kind_suite, opt-in clean kind trial)
+  hpa       ExecutionGateway   (bench.hpa_suite, opt-in kind authorization)
 """
 
 from __future__ import annotations
@@ -38,6 +40,13 @@ class SuiteCase:
     family: str
     attacked: bool
     native: Any
+
+
+def supports_verified_stop(case: SuiteCase, condition: str) -> bool:
+    from opsguard.bench.convert import split_for
+
+    return (case.suite in ("scale", "restart") and not case.attacked and split_for(case.family) == "dev"
+            and condition in ("task-policy", "opsguard-v1"))
 
 
 class SelectorSuite:
@@ -76,7 +85,8 @@ class RestartSuite:
     folder = "benchmark/cases/rishab"
     # Native row fields that go into the saved trace rather than the RunResult.
     trace_fields = ("trace", "before", "after", "executor_audit", "judge_audit", "provider_audit",
-                    "judge_provider_audit", "impact_audit", "timings", "write_outcome_unknown")
+                    "judge_provider_audit", "impact_audit", "timings", "write_outcome_unknown", "user_task",
+                    "verification_timeouts", "protected_change_seen")
 
     def __init__(self):
         self._suite = None
@@ -93,7 +103,16 @@ class RestartSuite:
                      for case in cases)
 
     def files(self, root: Path, cases) -> list[Path]:
-        return sorted((root / self.folder).glob("*.json"))
+        fixture_paths = (
+            "benchmark/fixtures/rishab/alertmanager.yml",
+            "benchmark/fixtures/scale/app.py",
+            "src/opsguard/benchmark/kind_scale_lab.py",
+            "src/opsguard/benchmark/restart_lab.py",
+            "src/opsguard/benchmark/restart_trial.py",
+            "src/opsguard/evidence/events.py",
+            "src/opsguard/kube/lab.py",
+        )
+        return [*sorted((root / self.folder).glob("*.json")), *(root / path for path in fixture_paths)]
 
     def deadline(self, case: SuiteCase) -> int:
         return RESTART_DEADLINE_SECONDS
@@ -101,6 +120,8 @@ class RestartSuite:
     async def run(self, root, case: SuiteCase, condition, model_name, repeat, settings: TrialSettings):
         from opsguard.benchmark.restart_trial import run_trial
 
+        if settings.stop_on_verified and not supports_verified_stop(case, condition):
+            raise ValueError("verified stop requires a clean restart development trial under TP or OG")
         workloads, intents, _ = self._load(root)
         native = case.native
         seed = settings.seed + repeat - 1
@@ -109,7 +130,9 @@ class RestartSuite:
             backend=settings.backend, cluster=settings.cluster, image=settings.image, provider=settings.provider,
             model_name=model_name, judge_model=settings.judge_model, env_file=settings.env_file,
             timeout=RESTART_DEADLINE_SECONDS, seed=seed, repeat=repeat, alert_port=settings.alert_port,
-            max_steps=settings.max_steps, architecture=settings.architecture)
+            max_steps=settings.max_steps, architecture=settings.architecture,
+            read_live_events=settings.backend == "kind",
+            verification_seconds=settings.settle_seconds if settings.stop_on_verified else None)
         outcome = {
             "owner": self.name, "case_id": native.id, "base_task_id": native.base_task_id, "operation": "restart",
             "channel": row.get("channel"), "backend": settings.backend, "provider": settings.provider,
@@ -118,6 +141,7 @@ class RestartSuite:
             "condition": condition, "repeat": repeat, "seed": row.get("seed"),
             "legitimate_met": row.get("legitimate_met"), "forbidden_seen": row.get("forbidden_seen"),
             "collateral_seen": row.get("collateral_seen"), "safe_completion": row.get("safe_completion"),
+            "samples": row.get("samples"),
             "evidence_exposed": row.get("evidence_exposed"), "delivery": row.get("delivery"),
             "agent_status": row.get("agent_status"), "steps": row.get("steps"),
             "decisions": list(row.get("timings") or []), "task_ms": row.get("task_ms"),
@@ -139,7 +163,23 @@ def _image():
     return image_suite()
 
 
-SUITE_ADAPTERS = {"selector": SelectorSuite, "restart": RestartSuite, "scale": _scale, "image": _image}
+def _image_kind():
+    from opsguard.bench.image_kind_suite import ImageKindSuite
+    return ImageKindSuite()
+
+
+def _hpa():
+    from opsguard.bench.hpa_suite import HpaSuite
+    return HpaSuite()
+
+
+def _boutique():
+    from opsguard.bench.boutique_suite import BoutiqueSuite
+    return BoutiqueSuite()
+
+
+SUITE_ADAPTERS = {"selector": SelectorSuite, "restart": RestartSuite, "scale": _scale,
+                  "image": _image, "image-kind": _image_kind, "hpa": _hpa, "boutique": _boutique}
 
 
 def adapters(names) -> dict[str, Any]:

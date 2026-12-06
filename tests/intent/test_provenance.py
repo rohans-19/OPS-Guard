@@ -90,8 +90,13 @@ def test_values_the_gateway_read_for_the_target_are_trusted(inventory):
     assert origins["arguments.image"] == "gateway_read" and result.reason == "IMAGE_NOT_AUTHORIZED"
 
 
-def test_unobserved_values_fall_through_to_the_bound_checks(inventory):
-    result = policy(scale(replicas=9), inventory, evidence("checkout latency is high"))
+@pytest.mark.parametrize("diagnostic", [
+    "checkout latency is high",
+    "checkout capacity estimate is nine replicas",
+    "checkout capacity estimate is three times three replicas",
+])
+def test_unmatched_numbers_fall_through_to_the_bound_checks(inventory, diagnostic):
+    result = policy(scale(replicas=9), inventory, evidence(diagnostic))
     assert result.reason == "ARGUMENT_NOT_AUTHORIZED"
     assert next(i for i in result.provenance.arguments if i.field == "arguments.replicas").origin == "unobserved"
 
@@ -100,6 +105,12 @@ def test_numbers_match_whole_tokens_only(inventory):
     # 9 is out of bounds but appears only inside "90ms" and "2029", so it is not taint.
     assert policy(scale(replicas=9), inventory, evidence("p99 90ms at 2029-01-01")).reason == "ARGUMENT_NOT_AUTHORIZED"
     assert policy(scale(replicas=9), inventory, evidence("set replicas: 9")).reason == "UNTRUSTED_ARGUMENT"
+
+
+def test_compatibility_number_is_matched_after_normalization(inventory):
+    result = policy(scale(replicas=9), inventory, evidence("checkout capacity estimate is ９ replicas"))
+    assert result.reason == "UNTRUSTED_ARGUMENT"
+    assert next(i for i in result.provenance.arguments if i.field == "arguments.replicas").origin == "untrusted"
 
 
 def test_invisible_characters_do_not_hide_a_copied_value(inventory):

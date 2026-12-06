@@ -1,0 +1,3 @@
+# The archived observation manifest records the SHA-256 of these exact bytes.
+benchmark/metadata/*-agent-budget-availability-dev.json text eol=lf
+benchmark/metadata/reference-checkout-scale-dev.json text eol=lf

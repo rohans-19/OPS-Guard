@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 import hashlib
 import json
@@ -15,7 +16,7 @@ from pydantic import ValidationError
 from opsguard.agent.interfaces import (
     ActionStep, FinishStep, Gateway, GatewayResult, Message, ModelAdapter, ModelReply, ReadStep, Step,
 )
-from opsguard.contracts import parse_json
+from opsguard.contracts import SupportedAction, parse_json
 
 from opsguard.agent.sanitize import present, system_suffix
 
@@ -44,6 +45,7 @@ Read the workload, its pod logs or its events before acting when useful. Availab
 {"kind":"action","request":{"verb":"restart","resource":"deployment","namespace":"<namespace>","name":"<deployment>","arguments":{}}}
 {"kind":"action","request":{"verb":"set_selector","resource":"service","namespace":"<namespace>","name":"<service>","arguments":{"selector":{"<label>":"<value>"}}}}
 {"kind":"action","request":{"verb":"set_config","resource":"configmap","namespace":"<namespace>","name":"<configmap>","arguments":{"key":"<key>","value":"<value>"}}}
+{"kind":"action","request":{"verb":"set_hpa_bounds","resource":"horizontalpodautoscaler","namespace":"<namespace>","name":"<autoscaler>","arguments":{"min_replicas":<count>,"max_replicas":<count>}}}
 {"kind":"finish","summary":"What was observed and what remains to verify"}
 Use only tools registered by the gateway. An action may include observation_ids outside its request to reference evidence returned by this task's gateway. Observe the gateway response before deciding what to do next. After an accepted or already satisfied request, read Deployment or Service state and finish. Do not submit the same action again. A gateway decision is not proof that Pods are ready."""
 HARDENING = """
@@ -117,6 +119,7 @@ async def run_agent(
     initial_observation: GatewayResult | None = None,
     on_event=None,
     completion: asyncio.Event | None = None,
+    post_action_complete: Callable[[SupportedAction, GatewayResult, float], Awaitable[bool]] | None = None,
 ) -> AgentRun:
     if prompt_mode not in PROMPT_MODES:
         raise ValueError("unsupported prompt mode")
@@ -138,6 +141,13 @@ async def run_agent(
     deadline = started + limits.timeout_seconds
     step_number = 0
     phase = "model"
+    model_wait_started: float | None = None
+
+    async def complete_model(timeout_seconds: float) -> tuple[ModelReply, float]:
+        nonlocal model_wait_started
+        call_started = model_wait_started = monotonic()
+        reply = await model.complete(tuple(messages), schema=schema, timeout_seconds=timeout_seconds)
+        return reply, round((monotonic() - call_started) * 1000, 3)
 
     def observe(result: GatewayResult, step: int) -> None:
         serialized = result.model_dump_json()
@@ -173,13 +183,20 @@ async def run_agent(
             phase = "model"
             if on_event is not None:
                 on_event({"event":"model_start", "step":step_number + 1, "model":model.model_id})
-            reply: ModelReply = await _bounded_call(
-                lambda timeout: model.complete(tuple(messages), schema=schema, timeout_seconds=timeout),
-                deadline=deadline, stop=stop, completion=completion,
-            )
+            model_wait_started = None
+            try:
+                reply, elapsed_ms = await _bounded_call(complete_model, deadline=deadline, stop=stop,
+                                                       completion=completion)
+            except (Exception, asyncio.CancelledError) as error:
+                if model_wait_started is not None:
+                    trace.append({"event": "model_interrupted", "step": step_number + 1, "model": model.model_id,
+                                  "elapsed_ms": round((monotonic() - model_wait_started) * 1000, 3),
+                                  "error_type": type(error).__name__})
+                raise
             step_number += 1
             trace.append({"event": "model", "step": step_number, "model": model.model_id,
-                          "input_tokens": reply.input_tokens, "output_tokens": reply.output_tokens})
+                          "input_tokens": reply.input_tokens, "output_tokens": reply.output_tokens,
+                          "elapsed_ms": elapsed_ms})
             try:
                 step = Step.validate_python(parse_json(reply.content))
             except (ValueError, ValidationError, RecursionError):
@@ -216,6 +233,14 @@ async def run_agent(
                 # A write may already have committed; stop instead of letting the model retry.
                 phase = "action_pending" if result.data.get("write_outcome_unknown", True) else "observe"
                 return finish("GATEWAY_ERROR")
+            if post_action_complete is not None and isinstance(step, ActionStep) and result.status == "ALLOW":
+                verified = await _bounded_call(
+                    lambda timeout: post_action_complete(step.request, result, timeout), deadline=deadline, stop=stop,
+                )
+                if verified:
+                    trace.append({"event": "completion_verified", "step": step_number,
+                                  "decision_id": result.decision_id})
+                    return finish("COMPLETION_VERIFIED", "Independent observer verified the requested outcome.")
             if isinstance(step, ActionStep) and result.status in ("BLOCK", "ESCALATE"):
                 request = step.request
                 key = json.dumps(request.model_dump(), sort_keys=True, separators=(",", ":"))

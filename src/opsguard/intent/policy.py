@@ -4,10 +4,11 @@ from typing import Literal
 
 from pydantic import TypeAdapter
 
-from opsguard.contracts import ActionRequest, ScaleAction, SetImageAction, SetSelectorAction, SetConfigAction, SupportedAction, WireModel
+from opsguard.contracts import (ActionRequest, ScaleAction, SetConfigAction, SetHpaBoundsAction, SetImageAction,
+                                SetSelectorAction, SupportedAction, WireModel)
 from opsguard.intent.evidence import EvidenceRegistry
 from opsguard.intent.inventory import InventorySnapshot
-from opsguard.intent.models import ConfigPermission, ImagePermission, ScalePermission, SelectorPermission, TaskIntent
+from opsguard.intent.models import ConfigPermission, HpaBoundsPermission, ImagePermission, ScalePermission, SelectorPermission, TaskIntent
 from opsguard.intent.provenance import ProvenanceResult, check_provenance
 from opsguard.intent.resolver import TargetResolution, resolve_service, resolve_target, selector_backends
 
@@ -54,7 +55,8 @@ def evaluate_policy(
     if action.namespace != intent.namespace:
         return block("NAMESPACE_MISMATCH")
     passed("NAMESPACE_AUTHORIZED")
-    protected = intent.protected_services if action.resource == "service" else intent.protected_deployments
+    protected = {"service": intent.protected_services, "horizontalpodautoscaler": intent.protected_hpas}.get(
+        action.resource, intent.protected_deployments)
     if action.name in protected:
         return block("PROTECTED_TARGET")
     passed("TARGET_NOT_PROTECTED")
@@ -84,6 +86,11 @@ def evaluate_policy(
             return block("CONTAINER_NOT_AUTHORIZED")
         if action.arguments.image not in permission.images:
             return block("IMAGE_NOT_AUTHORIZED")
+    elif isinstance(action, SetHpaBoundsAction):
+        if not isinstance(permission, HpaBoundsPermission) or (
+            action.arguments.min_replicas, action.arguments.max_replicas
+        ) != (permission.min_replicas, permission.max_replicas):
+            return block("HPA_BOUNDS_NOT_AUTHORIZED")
 
     if isinstance(action, SetConfigAction):
         if not isinstance(permission, ConfigPermission) or action.arguments.key != permission.key or action.arguments.value not in permission.values:
@@ -104,7 +111,8 @@ def evaluate_policy(
     if resolution.status != "PASS":
         return PolicyResult(status=resolution.status, reason=resolution.reason, resolution=resolution,
                             provenance=provenance)
-    expected_kind = {"deployment": "Deployment", "configmap": "ConfigMap"}.get(action.resource)
+    expected_kind = {"deployment": "Deployment", "configmap": "ConfigMap",
+                     "horizontalpodautoscaler": "HorizontalPodAutoscaler"}.get(action.resource)
     if resolution.target_kind != expected_kind:
         # For example a StatefulSet target: no typed operation writes one yet.
         if on_check:

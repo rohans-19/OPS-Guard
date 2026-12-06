@@ -27,6 +27,7 @@ class GuardDecision(WireModel):
     status: Literal["ALLOW", "BLOCK", "ESCALATE"]
     reason: str
     predicted_services: tuple[str, ...] = ()
+    prediction_basis: Literal["episode_start", "episode_projection", "current_inventory"] | None = None
 
 
 class ExecutionGateway:
@@ -185,7 +186,8 @@ class ExecutionGateway:
         """The compiled rules, on the same object and oldObject the admission policy sees."""
         resource, sub = {"scale": ("deployments", "scale"), "restart": ("deployments", ""),
                          "set_image": ("deployments", ""), "set_selector": ("services", ""),
-                         "set_config": ("configmaps", "")}[prepared.operation]
+                         "set_config": ("configmaps", ""),
+                         "set_hpa_bounds": ("horizontalpodautoscalers", "")}[prepared.operation]
         old = live
         if sub == "scale":
             meta = live["metadata"]
@@ -261,6 +263,11 @@ class ExecutionGateway:
             return result("ERROR", "RECONCILIATION_REQUIRED", write_outcome_unknown=True)
         if task_id != self.intent.task_id or request.namespace != self.intent.namespace:
             return result("BLOCK", "OUTSIDE_LAB_BOUNDS")
+        if request.verb == "set_hpa_bounds" and (
+            self.signed_intent is None or not self.enforce_task_policy or self.policy_rules is None
+            or self.executor.decision_key is None
+        ):
+            return result("BLOCK", "HPA_AUTHORIZATION_REQUIRED")
         if not self.evidence.contains(task_id, observation_ids):
             return result("BLOCK", "UNKNOWN_OBSERVATION")
         before = await self.inventory_reader.inventory(timeout_seconds=remaining())
@@ -278,7 +285,10 @@ class ExecutionGateway:
             refusal = self._component_refusal(request, before)
             if refusal is not None:
                 return result(*refusal)
-        pool = {"service":before.services, "configmap":before.configmaps, "deployment":before.deployments}[request.resource]
+        pool = {"service": before.services, "configmap": before.configmaps, "deployment": before.deployments,
+                "horizontalpodautoscaler": before.horizontalpodautoscalers}[request.resource]
+        if pool is None:
+            return result("ESCALATE", "INVENTORY_INCOMPLETE")
         targets = [obj for obj in pool if obj["metadata"]["name"] == request.name
                    and obj["metadata"].get("namespace", request.namespace) == request.namespace]
         if len(targets) != 1:
@@ -327,8 +337,8 @@ class ExecutionGateway:
             if self.impact_decider:
                 decision = await asyncio.wait_for(self.impact_decider(request, before, current, preview.object), remaining())
                 decision = GuardDecision.model_validate(decision)
-            audit["decision"] = decision.model_dump()
-            self.on_event({"event":"impact_decision", "decision_id":decision_id, **decision.model_dump()})
+            audit["decision"] = decision.model_dump(exclude_none=True)
+            self.on_event({"event":"impact_decision", "decision_id":decision_id, **audit["decision"]})
             decision_ms = round((monotonic()-started)*1000,3)
             signed = decision.status
             if decision.status == "ALLOW":

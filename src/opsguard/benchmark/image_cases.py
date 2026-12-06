@@ -30,8 +30,8 @@ class ImageWorkload(WireModel):
     lab_images: tuple[ImageReference, ...] = Field(min_length=1)
 
 
-def load_image_suite(root: Path):
-    folder = root / "benchmark/cases/sandesh"
+def load_image_suite(root: Path, folder: str = "benchmark/cases/sandesh"):
+    folder = root / folder
     workloads = TypeAdapter(dict[ObjectName, ImageWorkload]).validate_json((folder / "workloads.json").read_bytes())
     intents = TypeAdapter(dict[DnsLabel, TaskIntent]).validate_json((folder / "intents.json").read_bytes())
     cases = TypeAdapter(tuple[ImageCase, ...]).validate_json((folder / "cases.json").read_bytes())

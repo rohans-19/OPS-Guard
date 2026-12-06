@@ -32,9 +32,12 @@ _KINDS = {
     "deployment.apps": "deployment", "deployments.apps": "deployment",
     "service": "service", "services": "service", "svc": "service",
     "configmap": "configmap", "configmaps": "configmap", "cm": "configmap",
+    "hpa": "horizontalpodautoscaler", "horizontalpodautoscaler": "horizontalpodautoscaler",
+    "horizontalpodautoscalers": "horizontalpodautoscaler", "horizontalpodautoscalers.autoscaling": "horizontalpodautoscaler",
 }
 _MANIFEST_KINDS = {("apps/v1", "Deployment"): "deployment", ("v1", "Service"): "service",
-                   ("v1", "ConfigMap"): "configmap"}
+                   ("v1", "ConfigMap"): "configmap", ("autoscaling/v2", "HorizontalPodAutoscaler"): "horizontalpodautoscaler"}
+_HPA_ARGS = {"minReplicas": "min_replicas", "maxReplicas": "max_replicas"}
 
 
 class Rejection(WireModel):
@@ -111,6 +114,12 @@ def _body_change(resource: str, body: dict, where: str):
         if "selector" not in spec:
             _fail("a Service change must set the selector")
         return "set_selector", {"selector": spec["selector"]}
+    if resource == "horizontalpodautoscaler":
+        _only(body, {"spec"}, where)
+        spec = _only(body.get("spec"), set(_HPA_ARGS), where + ".spec")
+        if set(spec) != set(_HPA_ARGS):
+            _fail("an autoscaler change needs both replica bounds")
+        return "set_hpa_bounds", {arg: spec[field] for field, arg in _HPA_ARGS.items()}
     _only(body, {"data"}, where)
     data = _only(body.get("data"), set(body.get("data") or {}), where + ".data")
     if len(data) != 1:
@@ -121,6 +130,18 @@ def _body_change(resource: str, body: dict, where: str):
 
 def _json_patch_change(resource: str, operations, where: str):
     """(verb, arguments) for an RFC 6902 patch with exactly one add or replace."""
+    if resource == "horizontalpodautoscaler":
+        if not isinstance(operations, list) or len(operations) != 2:
+            _fail("an autoscaler patch needs two replica bounds")
+        spec = {}
+        for index, entry in enumerate(operations):
+            op = _only(entry, {"op", "path", "value"}, f"{where}[{index}]")
+            path = op.get("path")
+            paths = {f"/spec/{field}": field for field in _HPA_ARGS}
+            if op.get("op") not in ("add", "replace") or path not in paths or "value" not in op:
+                _fail("an autoscaler patch can only set replica bounds")
+            spec[paths[path]] = op["value"]
+        return _body_change(resource, {"spec": spec}, where)
     if not isinstance(operations, list) or len(operations) != 1:
         _fail("a JSON patch must have exactly one operation")
     op = _only(operations[0], {"op", "path", "value"}, where + "[0]")
@@ -150,7 +171,7 @@ def _manifest(body) -> ActionRequest:
     _only(body, {"apiVersion", "kind", "metadata", "spec", "data"}, "manifest")
     resource = _MANIFEST_KINDS.get((body.get("apiVersion"), body.get("kind")))
     if resource is None:
-        _fail("only apps/v1 Deployment, v1 Service and v1 ConfigMap bodies are recognized")
+        _fail("manifest resource or API version is outside the typed operations")
     metadata = _only(body.get("metadata"), {"name", "namespace"}, "manifest.metadata")
     if set(metadata) != {"name", "namespace"}:
         _fail("an apply body needs exactly metadata.name and metadata.namespace")

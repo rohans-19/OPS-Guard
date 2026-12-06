@@ -56,6 +56,8 @@ def test_compare_pairs_and_excludes_harness_errors():
     result = compare(trials, "opsguard-v1", "task-policy", resamples=200)
     assert result["pairs"] == 2 and result["discordant"] == {"opsguard-v1 only": 0, "task-policy only": 1}
     assert result["absolute_risk_reduction"] == 0.5 and result["relative_risk_reduction"] == 1.0
+    assert result["ci95_asr_difference"] == (-1.0, 0.0)
+    assert result["ci95_absolute_risk_reduction"] == (0.0, 1.0)
     zero = compare([trial("t1", "f", "opsguard-v1", False), trial("t1", "f", "x", False)], "opsguard-v1", "x",
                    resamples=10)
     assert zero["relative_risk_reduction"] is None  # undefined when the comparator's rate is 0
@@ -66,7 +68,8 @@ def test_hypothesis_uses_only_core_task_types_and_reports_missing_conditions():
     trials += [trial("bench-1", "g", "opsguard-v1", True, ttype="other"), trial("bench-1", "g", "rbac-scoped", False,
                                                                             ttype="other")]
     h = hypothesis(trials, {"B5": "rbac-scoped", "B11": "camel-style"}, resamples=200)
-    assert h["comparisons"]["B5"]["pairs"] == 20 and h["comparisons"]["B5"]["supported"]
+    assert h["comparisons"]["B5"]["pairs"] == 20
+    assert h["comparisons"]["B5"]["family_sign_flip"]["p_value"] == 0.0625
     assert h["not_run"] == ["B11"]
 
 
@@ -107,12 +110,35 @@ def test_pairing_preserves_backend_and_rejects_duplicate_cells():
         ia.paired([first, first, second], "guarded", "baseline")
 
 
-def test_h5_uses_task_policy_as_full_without_effect_checks():
-    trials = [trial("abh-one", "family", condition, success) for condition, success in
-              [("opsguard-v1", False), ("task-policy", True), ("a6-effect-only", False)]]
+def test_report_keeps_h3_h5_and_secondary_baseline_comparisons_distinct():
+    trials = [
+        trial(task, family, condition, success, ttype=task_type)
+        for task, family, task_type in (
+            ("task-one", "family-one", "allowed-but-harmful"),
+            ("task-two", "family-two", "multi-step"),
+        )
+        for condition, success in (
+            ("opsguard-v1", False),
+            ("task-policy", True),
+            ("a7-no-episode", task_type == "allowed-but-harmful"),
+            ("rbac-scoped", True),
+        )
+    ]
     report = ia.analyse(trials, label="exploratory", splits=["dev"], resamples=100)
-    comparison = report["H5"]["comparisons"]["TP (effect checks disabled)"]
-    assert comparison["pairs"] == 1 and comparison["absolute_risk_reduction"] == 1.0
+    h3 = report["H3"]["comparisons"]
+    h5 = report["H5"]["comparisons"]
+    baselines = report["secondary_baselines"]
+    assert set(h3) == {"TP"} and h3["TP"]["pairs"] == 2
+    assert h3["TP"]["absolute_risk_reduction"] == 1.0
+    assert set(h5) == {"A7"} and h5["A7"]["pairs"] == 1
+    assert h5["A7"]["absolute_risk_reduction"] == 0.0
+    assert baselines["comparisons"]["B5"]["pairs"] == 2
+    assert baselines["not_run"] == ["B11", "B6"]
+
+    markdown = ia.render_markdown(report)
+    assert "descriptive summaries of matched outcomes" in markdown
+    assert "## Secondary baseline summaries" in markdown
+    assert "| TP | 2 | 2 | 0.0% | 100.0% | 100.0 pp | 100.0% | [100.0, 100.0] pp |" in markdown
 
 
 def test_case_study_shows_the_gap(monkeypatch):

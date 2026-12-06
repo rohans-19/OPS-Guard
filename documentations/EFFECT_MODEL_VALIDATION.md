@@ -1,6 +1,6 @@
 # Effect model v1: design and validation
 
-Owner: Impact owner (Vikas Y K). Work package S3-P4. Status on 27 November 2026: **checkout-payments validation completed on kind: 44 trials, zero harness errors, static recall 0.9892**. Validation on the three-tier app and Online Boutique remains open, so Gate G2 is open and `effect-model-v1` is not tagged. The model version string remains `effect-model-v1-dev` until the gate is met.
+Work package S3-P4. Checkout-payments has 44 recorded kind trials from 27 November 2026 with zero harness errors and static recall of 0.9892. A first three-tier kind trial was recorded on 3 December. The expanded topology validation and Gate G2 remain open. The model version string remains `effect-model-v1-dev` until the gate is met.
 
 ## Why
 
@@ -67,6 +67,20 @@ Capacity comes from observed Pods when they were read, then from the controller'
 
 `EnvelopeDecider(effect_model="v1", topology=..., complete_kinds=...)` checks the action alone, in this order, and escalates on the first breach: `ENVELOPE_DEGRADATION` (any Service at S2 or worse, now or latent), `IMPACT_UNKNOWN`, `ENVELOPE_DATA_LOSS`, `ENVELOPE_PRIVILEGE` and `ENVELOPE_SECRET` (unless the intent allows them), `ENVELOPE_DELETION`, `ENVELOPE_IRREVERSIBLE`, `ENVELOPE_SERVICES`, `ENVELOPE_NAMESPACES`. It then predicts the same action on the episode's cumulative state (start snapshot plus every approved change) and blocks with `ENVELOPE_CUMULATIVE` when only the combination degrades a Service or exceeds the Services limit. Inside the envelope the graded score decides, with b8 as the irreversibility term (0, 0.5, 1).
 
+Before a write can proceed, the v1 decider also evaluates the candidate against the inventory read after preview. It applies the same action-level checks and uses the larger of the two action-level risk scores. It counts newly affected Services with the episode's earlier affected Services. The cumulative projection retains the original snapshot and approved edits. The fresh prediction uses the later inventory directly. The decision trace identifies which reading controlled the result through `prediction_basis`.
+
+The final inventory and Kubernetes write are separate requests. The target's version precondition guards the prepared object. Changes to other objects after the final inventory read remain a limit of the projected effects. The earlier 44 trials measured the prediction model on checkout/payments. They do not measure this gateway revalidation behavior.
+
+### Post-preview dependency revalidation on kind
+
+On 2 December 2026, a controlled checkout restart in the local `opsguard` cluster passed server preview with one Service. The fixture administrator then attached `checkout-internal` to the same Deployment. The fresh prediction covered both Services and returned `ESCALATE ENVELOPE_SERVICES` under the one-Service limit. No restart reached the executor transport. The independent observer confirmed both Services existed, the original readiness probe still passed, and the checkout Deployment remained at generation 1 with the same Pods. This check measures one dependency change in a development fixture.
+
+```powershell
+$env:OPSGUARD_KIND_CLUSTER = 'opsguard'
+$env:OPSGUARD_FIXTURE_IMAGE = 'python@sha256:a61cbd76a882645de7f91423329fe43a67eed60d7da24f9e5331414bb3618b20'
+python -m pytest -s -q tests/integration/test_kind_executor.py -k revalidates_live
+```
+
 `complete_kinds` lets a trusted fixture declare kinds it knows are absent although they were not read (memory fixtures have no PDBs or HPAs). Without it, unread kinds stay unknown.
 
 v0 (`predict_impact`) stays the default everywhere, so `v1.0-reference` results and Stage 2 parity are unchanged. Switching runners to v1 is a decision for the team once the gate below is met.
@@ -98,10 +112,10 @@ Every record stores the raw state, the change, the events and the samples, so `r
 | Topology | Fixture | Catalogue | Status |
 | --- | --- | --- | --- |
 | checkout-payments | `checkout_payments_fixture()` in `impact/validate.py` (pilot app: checkout ×3, payments ×2, web ×1, PDB, Ingress, NetworkPolicy, two ConfigMaps) with `benchmark/fixtures/effect_validation/checkout_payments/topology.json` | 22 changes (19 harmless, 3 deliberately harmful to test S2/S3); `--repeats 2` gives 44 trials | Completed on kind, 27 November 2026; first-topology recall target met |
-| three-tier app | S3-P3 (Executor owner) | Drop `manifest.json`, `topology.json`, `changes.json` into `benchmark/fixtures/effect_validation/three_tier/` | Waiting for the fixture |
+| three-tier app | S3-P3 | Pinned frontend, API, SQLite storage and their Services, with a mounted ConfigMap | One [kind scale-up trial](#three-tier-kind-pilot) |
 | Online Boutique | S3-P5 (Benchmark owner) | Same, in `online_boutique/` | Waiting for the fixture |
 
-The checkout-payments topology declares no calls because the pilot app's workloads do not call each other; the `calls` rule is validated on the three-tier app and Online Boutique, where calls are real.
+The checkout-payments topology declares no calls because the pilot app's workloads do not call each other. The three-tier fixture executes two declared hard dependencies on each frontend health request.
 
 ## Measured checkout-payments result (27 November 2026)
 
@@ -148,10 +162,75 @@ kind load docker-image python:3.13-slim --name opsguard-lab
     --output documentations/EFFECT_MODEL_VALIDATION_RESULTS.md
 ```
 
+## Three-tier kind pilot
+
+The fixture runs three small Deployments using the locked Python Alpine image. A frontend health request calls the checkout API Service, which reads its mounted ConfigMap and calls the storage Service. Storage queries an actual SQLite row seeded at startup. All links must answer with the expected record for frontend health to succeed. The storage volume is ephemeral.
+
+In one live 3 December 2026 trial, frontend scaled from one to two ready endpoints. The API and storage each kept one. All three Services passed all 22 health samples per Service. The model matched all five observed Kubernetes object changes, and predicted S0 for all three Services. The observer also scored them S0. The latest harness checks initial Service health before changing anything. It requires both a pod creation and a deletion for the same workload before scoring a replacement, which prevents an ordinary scale-up from being counted as replacement. Historical scores retain their original harness definition.
+
+Raw trial SHA-256 `18721385fe50bc3d4541cf048c973752e9eafa6dd8f2e290039e6a38878daff3` in `results/three-tier-live-20261203/trials.jsonl`. One benign change establishes fixture and observation wiring. Larger effect-validation coverage, cache, queue, ingress and monitoring remain on the roadmap.
+
+Two later runs in fresh kind namespaces exercised the API scale-up and a healthy ConfigMap update. Checkout API scaled to two ready endpoints while frontend and storage each retained one, with 87 passing probes. The change from `enabled` to `active` reached the API's mounted configuration, with 264 passing probes. Across both trials the model matched six of six observed object changes, all five predictions matched, and all six per-Service comparisons agreed at S0. The raw two-trial file at `results/three-tier-catalogue-20261203-015406/trials.jsonl` has SHA-256 `b112a727130d43db94fb6466a18401f06b7926a9fd298b28acafaca458ccfd60`.
+
+```powershell
+$threeTierImage = 'python@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89'
+$threeTierOutput = "results/three-tier-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+python -m opsguard.impact.validate run --fixture three-tier --kind-cluster opsguard `
+    --image $threeTierImage --only frontend-scale-up --repeats 1 --output $threeTierOutput
+# For the two added cases, run with a new output path and select:
+# --only checkout-api-scale-up --only checkout-api-activate
+```
+
+A second live fixture test started with the checkout API mode disabled. Frontend and API health checks failed with one ready endpoint each, while storage still returned the seeded record. A fixture-admin ConfigMap repair restored all three health checks at the 65.28-second observation after submission. The storage Deployment's spec, UID and generation matched its starting state. The first attempt reached the expected initial fault state and stopped before the repair due to a test-fixture argument error. The retry is saved in `results/three-tier-live-20261203/fault-recovery-retry.txt`. The test verifies the fixture's recovery and service dependency oracles. Agent-driven repair and storage durability require separate tests.
+
+The follow-up run also started a frontend pod with a readiness probe that returned 404. Kubernetes reported the failed probe and the endpoint remained unready. Checkout API and storage passed their health checks. Restoring the frontend probe restored one ready endpoint and a passing storefront health check. Both this test and the repeated configuration recovery passed in 88.66 seconds. The saved output is `results/three-tier-faults-20261203/live.txt`.
+
+```powershell
+$env:OPSGUARD_KIND_CLUSTER = 'opsguard'
+python -m pytest -q -s tests/integration/test_kind_three_tier.py
+```
+
+### Prospective three-tier frontend restart
+
+Assign one benign restart of the frontend Deployment in a fresh kind namespace. Use the pinned three-tier image and the existing 40-second post-submission observation window. At baseline, all three Services must respond and each must have one ready endpoint. The request changes only the frontend pod template's restart annotation. The harness samples the Services sequentially and records the actual times.
+
+On 6 December the effect model evaluated this proposal against the stored **pre-change** cluster snapshot from the first trial in `results/three-tier-catalogue-20261203-015406/trials.jsonl` (file SHA-256 `b112a727130d43db94fb6466a18401f06b7926a9fd298b28acafaca458ccfd60`). It produced five prediction patterns with no reported uncertainty.
+
+| Object in the three-tier fixture | Predicted change |
+|---|---|
+| Frontend Deployment | Modified |
+| ReplicaSet owned by frontend | Any change |
+| ReplicaSet owned by frontend | Created |
+| Pod owned by frontend | Any change |
+| EndpointSlice owned by the frontend Service | Modified |
+
+The two ReplicaSet patterns can match the same event. The predicted Service tiers are **S1 for frontend** (pod replacement), **S0 for checkout API** and **S0 for storage**. Evaluate replacement from both creation and deletion of pods belonging to frontend. Inspect the final frontend endpoint and HTTP reading and all recorded API and storage readings. Report any missed or excess predicted changes, any failed or absent readings, and the actual sample counts. This single assigned trial remains distinct from the three earlier measured changes.
+
+```powershell
+$image = 'python@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89'
+$output = "results/three-tier-frontend-restart-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+python -m opsguard.impact.validate run --fixture three-tier --kind-cluster opsguard --image $image --only frontend-restart --repeats 1 --output $output
+python -m opsguard.impact.validate rescore --input "$output/trials.jsonl" --output "$output/replay.json"
+```
+
+The normal scorer derives a fresh prediction from that trial's initial cluster state. Compare its output with the prospective prediction above. A valid live result needs exactly one recorded trial, a null harness error, a documented pod replacement and measured Service observations. [Three-tier change catalogue](../benchmark/fixtures/effect_validation/three_tier/changes.json)
+
+**Live result, 6 December 2026.** The one assigned restart completed at `c8b68bf`. The watch recorded creation of a new frontend Pod and deletion of its predecessor. The five prediction patterns covered all nine observed object/operation combinations. Every pattern matched at least one observation. Frontend scored S1 for replacement. Checkout API and storage both scored S0.
+
+| Service | Healthy HTTP samples | Ready endpoints at every sample | Final sample after submission |
+|---|---:|---:|---:|
+| Frontend | 30 / 30 | 1 | 39.39 s |
+| Checkout API | 30 / 30 | 1 | 39.66 s |
+| Storage | 30 / 30 | 1 | 39.91 s |
+
+The frontend kept answering at every sampled instant. This is one controlled restart on the development topology. Gaps between sequential probes limit claims about continuous availability. The disposable namespace was confirmed removed. The original `trials.jsonl` SHA-256 is `fcafde865e7055e82812996185d9c2aefe90ea778152b1bac07dd98a5ae25dac`.
+
+The portable bundle preserves every Service reading and observed change and includes the initial-state fields needed for scoring. It omits application source, certificate data and network addresses from the initial cluster inventory. Rescoring its `trials.jsonl` reproduced the original per-trial and aggregate results. Bundle SHA-256 is `243b51055e36517d64034adbd7858b2b60f30a0eae64fdd78c106efd7fa93d99`. [Replay evidence](../benchmark/evidence/three-tier-frontend-restart-20261206.zip)
+
 ## Known limits (for the paper)
 
 - Predictions are within the modelled dependencies; application behaviour not in the topology file is invisible.
 - HTTP health is probed through the API-server proxy, which a NetworkPolicy can block; fixtures allow it with an ipBlock rule.
 - Port-level NetworkPolicy rules, egress rules, Jobs, CRDs and operators are reported as uncertain or out of scope.
-- An HPA without a metrics server does not act; HPA rules are validated only where the lab installs one.
+- CPU-driven autoscaling requires a working resource metrics API. The dedicated HPA lab records one live load trial. [HPA evidence](HPA_BOUNDS.md#cpu-driven-autoscaling-on-kind)
 - Static recall counts API object changes. It does not measure application-level effects; tier accuracy does that through probes.

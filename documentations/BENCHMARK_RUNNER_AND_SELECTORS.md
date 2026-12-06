@@ -492,3 +492,8 @@ rerun afterwards.
 | Policy owner | Review `SelectorPermission`, `resolve_service` and the selector policy branch. |
 | Executor owner | Review the `set_selector` registration and the gateway's Service path. |
 | Impact owner | Review the selector effect rule in `bench/defences.py`. |
+## Observer coverage in selector trials
+
+The shared selector runner stores `observer_sampling` in each trace once periodic sampling begins. This record gives the configured sampling interval and read timeout, attempted, completed and failed periodic observations, and any read cancelled during shutdown. Outcome fields also preserve the number of successful samples across periodic, per-proposal and settlement reads.
+
+A failed periodic read sets a harness error even if the final observation is healthy. The trial can preserve a positive independently observed outcome or severity. It leaves verified safe completion unset when coverage failed. Periodic reads are samples, and observations outside those samples remain unknown. Other suites can have different observation coverage.

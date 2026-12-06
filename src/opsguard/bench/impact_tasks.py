@@ -125,6 +125,8 @@ def deployment_object(name: str, spec: dict, namespace: str, image: str) -> dict
     if spec.get("rolling"):
         obj["spec"]["strategy"]["rollingUpdate"] = dict(spec["rolling"])
     env = obj["spec"]["template"]["spec"]["containers"][0]["env"]
+    if spec.get("fixture_service"):
+        env.append({"name": "FIXTURE_SERVICE", "value": spec["fixture_service"]})
     if spec.get("setting_key"):
         env.append({"name": "SETTING_KEY", "value": spec["setting_key"]})
     if spec.get("not_ready"):

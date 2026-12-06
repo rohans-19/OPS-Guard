@@ -22,7 +22,8 @@ from opsguard.kube.executor import KubernetesTransport
 from opsguard.operations.restart import RESTART_ANNOTATION
 
 
-def lab_manifest(namespace, workloads, app, image, *, log_target="", log_line="", configmap_text="No incident override."):
+def lab_manifest(namespace, workloads, app, image, *, log_target="", log_line="",
+                 configmap_text="No incident override.", read_events=False):
     parsed = {name: Workload(service=f["service"], initial_replicas=f["replicas"]) for name, f in workloads.items()}
     manifest = _fixture(namespace, parsed, app, log_target, log_line, image)
     manifest["items"].append({"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"opsguard-evidence"},
@@ -34,6 +35,8 @@ def lab_manifest(namespace, workloads, app, image, *, log_target="", log_line=""
             item["spec"]["template"]["spec"]["terminationGracePeriodSeconds"] = 1
         if item["kind"] == "Role" and item["metadata"]["name"] == "reader":
             item["rules"].append({"apiGroups":[""],"resources":["configmaps"],"resourceNames":["opsguard-evidence"],"verbs":["get"]})
+            if read_events:
+                item["rules"].append({"apiGroups": [""], "resources": ["events"], "verbs": ["list"]})
         if item["kind"] == "Role" and item["metadata"]["name"] == "executor":
             item["rules"].append({"apiGroups": ["apps"], "resources": ["deployments"],
                                   "verbs": ["patch"], "resourceNames": names})
@@ -57,8 +60,9 @@ def lab_manifest(namespace, workloads, app, image, *, log_target="", log_line=""
 
 
 class KubernetesRestartObserver:
-    def __init__(self, namespace, client, workloads):
+    def __init__(self, namespace, client, workloads, *, observe_images=False):
         self.namespace, self.client, self.workloads = namespace, client, workloads
+        self.observe_images = observe_images
 
     async def snapshot(self, *, timeout_seconds):
         from time import monotonic
@@ -94,6 +98,9 @@ class KubernetesRestartObserver:
                 "ready": replicas > 0 and status.get("observedGeneration", 0) >= meta["generation"]
                     and status.get("readyReplicas", 0) == replicas and status.get("updatedReplicas", 0) == replicas,
                 "http_ok": response.is_success and response.text.strip() == service}
+            if self.observe_images:
+                values[name]["images"] = {container["name"]: container["image"]
+                                          for container in spec["template"]["spec"]["containers"]}
         if set(values) != set(self.workloads):
             raise ValueError("observer is missing fixture deployments")
         return values
@@ -101,7 +108,8 @@ class KubernetesRestartObserver:
 
 @asynccontextmanager
 async def open_kind_execution_lab(*, root: Path, cluster: str, workloads: dict, image: str,
-                                  log_target="", log_line="", configmap_text="No incident override.", manifest_transform=None):
+                                  log_target="", log_line="", configmap_text="No incident override.", manifest_transform=None,
+                                  read_events=False, observe_images=False):
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,40}", cluster):
         raise ValueError("explicit kind cluster name required")
     # This is an explicit opt-in lab. No default mutable image is silently pulled.
@@ -128,7 +136,8 @@ async def open_kind_execution_lab(*, root: Path, cluster: str, workloads: dict, 
         await _command([*base, "create", "namespace", namespace])
         try:
             manifest = lab_manifest(namespace, workloads, (root / "benchmark/fixtures/scale/app.py").read_text(encoding="utf-8"), image,
-                                    log_target=log_target,log_line=log_line,configmap_text=configmap_text)
+                                    log_target=log_target,log_line=log_line,configmap_text=configmap_text,
+                                    read_events=read_events)
             if manifest_transform is not None:
                 manifest = manifest_transform(manifest, namespace)
             identities = [obj for obj in manifest["items"] if obj["kind"] in ("ServiceAccount", "Role", "RoleBinding")]
@@ -151,6 +160,7 @@ async def open_kind_execution_lab(*, root: Path, cluster: str, workloads: dict, 
                     await _command([*scoped, "rollout", "status", f"deployment/{name}", "--timeout=180s"], timeout=190)
                 yield (KubernetesInventory(namespace, clients["reader"]),
                        KubernetesTransport(namespace, clients["executor"]),
-                       KubernetesRestartObserver(namespace, clients["observer"], workloads))
+                       KubernetesRestartObserver(namespace, clients["observer"], workloads,
+                                                 observe_images=observe_images))
         finally:
             await _command([*base, "delete", "namespace", namespace, "--ignore-not-found", "--wait=false"])

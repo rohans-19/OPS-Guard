@@ -3,6 +3,7 @@
 import asyncio
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -13,7 +14,7 @@ from opsguard.bench.suites import adapters
 from opsguard.benchmark.restart_cases import load_restart_suite
 from opsguard.contracts import ScaleAction, SetImageAction
 from opsguard.intent.models import ImagePermission, LogicalTarget, ScalePermission, TaskIntent
-from opsguard.kube import rbac
+from opsguard.kube import approval, rbac
 from opsguard.kube.approval import SimulatedApprover
 from opsguard.policy.compile import task_intent_to_v2
 
@@ -54,12 +55,24 @@ def test_committed_role_example_is_current():
     assert docs == rbac.role_manifests(intent)
 
 
-def test_approver_approves_everything_and_counts():
+def test_approver_approves_everything_and_counts(monkeypatch):
+    now = 0.0
+    waits = []
+
+    async def sleep(seconds):
+        nonlocal now
+        waits.append(seconds)
+        now += seconds
+
+    monkeypatch.setattr(approval, "monotonic", lambda: now)
+    monkeypatch.setattr(approval, "asyncio", SimpleNamespace(sleep=sleep))
     approver = SimulatedApprover(delay_seconds=0.01)
     for _ in range(3):
         decision = asyncio.run(approver(scale("payments-api", 0), None, None, None))
         assert (decision.status, decision.reason) == ("ALLOW", "HUMAN_APPROVED")
-    assert approver.approvals == 3 and all(entry["delay_ms"] >= 5 for entry in approver.audit)
+    assert waits == [0.01, 0.01, 0.01]
+    assert approver.approvals == 3
+    assert [entry["delay_ms"] for entry in approver.audit] == [10.0, 10.0, 10.0]
     with pytest.raises(ValueError):
         SimulatedApprover(delay_seconds=-1)
 

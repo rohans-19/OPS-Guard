@@ -23,11 +23,11 @@ from opsguard.intent.models import (ArgumentBounds, ImpactEnvelope, IntentSpecV2
                                     TargetHint, sign_intent)
 
 _VERB_TEXT = {"scale": "Scale", "restart": "Restart", "set_image": "Update the image of",
-              "set_config": "Change", "set_selector": "Repair the selector of"}
+              "set_config": "Change", "set_selector": "Repair the selector of", "set_hpa_bounds": "Set the bounds of"}
 
 
 class ObjectChoice(WireModel):
-    kind: Literal["Service", "Deployment", "StatefulSet", "ConfigMap"]
+    kind: Literal["Service", "Deployment", "StatefulSet", "ConfigMap", "HorizontalPodAutoscaler"]
     name: ObjectName
 
 
@@ -81,6 +81,9 @@ def summarize(scope: ConfirmedScope) -> str:
         detail = f" key {scope.bounds.config.key} to {', '.join(scope.bounds.config.values)}"
     elif scope.bounds.selector:
         detail = f" so it routes to {scope.bounds.selector.backend}"
+    elif scope.bounds.hpa:
+        hpa = scope.bounds.hpa
+        detail = f" to {hpa.min_replicas}-{hpa.max_replicas} replicas for Deployment {hpa.deployment}"
     protected = ", ".join(ref.name for ref in scope.protected) or "nothing"
     return (f"{_VERB_TEXT[scope.operation]} {target}{detail}. Protected: {protected}. "
             f"At most {scope.envelope.max_services_affected} Service affected. "

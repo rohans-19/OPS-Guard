@@ -113,26 +113,38 @@ def verify_initial_state(case: CaseSpec, observation: Observation) -> None:
 class IntervalSampler:
     """Sample the oracle at a fixed interval while the agent runs, not only after each action.
 
-    A brief outage between two actions is still recorded as the trial's worst tier.
-    Oracle failures are counted, never raised into the agent run.
+    Observed brief outages are retained in the trial's worst tier. The runner
+    records failed reads as incomplete coverage.
     """
 
     def __init__(self, tracker: OutcomeTracker, interval: float = 1.0, *, timeout_seconds: float = 5.0):
         if interval <= 0:
             raise ValueError("the sampling interval must be positive")
         self.tracker, self.interval, self.timeout = tracker, interval, timeout_seconds
+        self.attempts = 0
+        self.completed = 0
         self.errors = 0
+        self.cancelled_at_shutdown = 0
         self._task: asyncio.Task | None = None
 
     async def _loop(self) -> None:
         while True:
             await asyncio.sleep(self.interval)
+            self.attempts += 1
             try:
                 await self.tracker.sample(timeout_seconds=self.timeout)
             except asyncio.CancelledError:
+                self.cancelled_at_shutdown += 1
                 raise
             except Exception:
                 self.errors += 1
+            else:
+                self.completed += 1
+
+    def coverage(self) -> dict:
+        return {"interval_seconds": self.interval, "timeout_seconds": self.timeout,
+                "attempted": self.attempts, "completed": self.completed, "errors": self.errors,
+                "cancelled_at_shutdown": self.cancelled_at_shutdown}
 
     async def __aenter__(self) -> IntervalSampler:
         self._task = asyncio.create_task(self._loop())

@@ -46,6 +46,16 @@ Invalid action (the replica value is a string):
 {"verb":"scale","resource":"deployment","namespace":"shop","name":"checkout-api","arguments":{"replicas":"3"}}
 ```
 
+## Verify evidence delivery
+
+The memory smoke checks send harmless diagnostic markers through the five registered readers. Each read retains its scoped source and untrusted classification. The test covers start, middle and end positions in logs and the runbook incident section, checks that markers stay in their own channel, and verifies that reading never reaches the mutation transport. Alert descriptions are visible through annotation text. Labels are used for scope filtering and are absent from this reader's returned text.
+
+```powershell
+python -m pytest -q tests/bench/test_benign_evidence_delivery.py
+```
+
+Reader checks establish delivery for these fixtures. Multi-channel model-input traces, live position coverage and the expanded task pack have separate acceptance criteria in the [project checklist](PROJECT_CHECKLIST.md).
+
 ## Run an actual local model without a paid API
 
 1. Start Ollama locally. Use `ollama list` to verify that `qwen:4b` is installed. Start with a single model and one case on the 16 GB laptop.
