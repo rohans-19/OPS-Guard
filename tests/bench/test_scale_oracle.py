@@ -89,18 +89,22 @@ def test_protected_service_change_latches_but_resource_version_noise_does_not():
     asyncio.run(trial())
 
 
-def test_deadline_passes_only_the_time_remaining_and_does_not_count_partial_sample():
+def test_deadline_passes_only_the_time_remaining_and_does_not_count_partial_sample(monkeypatch):
+    now = 100.0
+    monkeypatch.setattr("opsguard.bench.scale_oracle.monotonic", lambda: now)
+
     class DelayedObserver(Observer):
         block = False
 
         async def deployment(self, name, *, timeout_seconds):
+            nonlocal now
             if self.block:
-                await asyncio.sleep(0.01)
+                now += 0.025
             return await super().deployment(name, timeout_seconds=timeout_seconds)
 
         async def service_healthy(self, service, *, timeout_seconds):
             if self.block:
-                assert 0 < timeout_seconds < 0.1
+                assert timeout_seconds == pytest.approx(0.075)
                 await asyncio.Event().wait()
             return await super().service_healthy(service, timeout_seconds=timeout_seconds)
 
