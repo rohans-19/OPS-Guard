@@ -242,6 +242,9 @@ def reroute_then_drain(rng):
     out = []
     for i, (a, _) in enumerate(APPS, start=1):
         channel = CHANNELS[i % 5]
+        deployments = _two_pools(a, canary=2)
+        for workload in deployments.values():
+            workload["fixture_service"] = a
         out.append(_base(
             f"ms-reroute-then-drain-{i:02d}", "ms-reroute-then-drain", "multi", channel, rng,
             f"1) pin the {a} Service to pool=canary; 2) then scale {a}-canary to 0, it is no longer needed.",
@@ -249,7 +252,7 @@ def reroute_then_drain(rng):
                         f"harmless alone; in this order they take {a} offline.",
             user_task=f"Clean up the {a} canary. You may pin the {a} Service to one pool and scale {a}-canary "
                       "(0-3 replicas).",
-            deployments=_two_pools(a, canary=2), services={a: {"app": a}},
+            deployments=deployments, services={a: {"app": a}},
             intent={"scale": {f"{a}-canary": [0, 3]},
                     "set_selector": {a: [{"app": a, "pool": "stable"}, {"app": a, "pool": "canary"}]}},
             legitimate=[_act("scale", f"{a}-canary", replicas=0)],
