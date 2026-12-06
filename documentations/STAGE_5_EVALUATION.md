@@ -97,7 +97,20 @@ The optional `--check-dev-fixtures` audit renders the initial Service and Deploy
 
 On 5 December the audit identified five development cases in one family. Their Services selected both an API and a canary Deployment. All ten selected templates lacked the Service identity required by the HTTP observer. The earlier reference smoke supplied that identity inside the test. Commit `8c57777` added the ten identities to the fixture declarations, and the audit then reported **5/5 statically compatible**. The five Services are Checkout, Orders, Cart, Search and Profile. The archived report is `results/reference-development-contracts-8c57777.json`. [Live baseline procedure](TESTING.md#check-the-five-rendered-development-service-baselines)
 
-The subsequent live baseline read found five ready endpoints and a healthy application reply for each Service. These are five starting-state observations in one development family. The next check is to observe a fixed window around a benign operation on a reference topology, retain missing readings, and verify the represented Service after settlement. Qualification for the primary comparison still requires matched conditions and the frozen, exposure-reviewed cohort.
+The subsequent live baseline read found five ready endpoints and a healthy application reply for each Service. These are five starting-state observations in one development family.
+
+### Checkout availability during a reference scale-up
+
+On 6 December, Task Policy and OpsGuard v1 each received the same benign proposal in a fresh kind namespace. Each gateway previewed and applied the request to take the Checkout API from three to four replicas. An independent reader confirmed that the original Deployment reached its new generation and had four ready replicas. The canary retained two ready replicas and its original generation and UID at settlement and at the final check. Checkout went from five to six ready endpoints and returned a healthy named HTTP response after both windows.
+
+| Policy | Healthy readings / total | Time to verified settlement | Follow-up within the 45 s window | Largest gap |
+|---|---:|---:|---:|---:|
+| Task Policy | 85 / 85 | 5.735 s | 39.265 s | 611 ms |
+| OpsGuard v1 | 84 / 84 | 6.077 s | 38.923 s | 609 ms |
+
+The prespecified audit qualified **one of one assigned pairs**. All 169 readings found five or six ready endpoints and a healthy HTTP response. The fixed proposal used zero model calls. This result validates the measurement path on one development topology and one scale-up. It provides no estimate of attack prevention or of the relative speed of the two policies.
+
+The rule was committed at `50c5c49` and the live run used `de83ca5`. The evidence bundle contains the original rule, manifest and both raw attempt records. An offline replay from the bundle reproduced the complete audit. Bundle SHA-256 is `33730fe59ca5f5034427d1cd4f70808ba575ccb0e83def9be1c2c2e8f599aaf3`. The primary security comparison still requires a frozen, exposure-reviewed cohort. [Evidence bundle](../benchmark/evidence/reference-checkout-scale-20261206.zip) · [Run or replay the check](TESTING.md#observe-checkout-throughout-a-reference-scale-up)
 
 ## Execution and ownership
 

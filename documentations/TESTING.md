@@ -116,11 +116,31 @@ This check verifies the starting state of five cases in one development family. 
 
 On 5 December at `8c57777`, Checkout, Orders, Cart, Search and Profile each reported five ready endpoints on the first inventory read and a healthy response identifying the expected Service. Each baseline had its own Service UID and namespace. The existing positive, diagnostic and legacy controls passed in the same invocation. All six tests passed in 71.65 seconds, and all six namespaces were subsequently confirmed absent. The local log is `results/reference-development-baselines-20261205-234405.log` with SHA-256 `01a716203d52ff0bb97d496d1b665b057d58f0adf429eda8b1f34b5191328cb6`.
 
-### Qualify observation after task completion
+### Observe Checkout throughout a reference scale-up
 
 The clean reference Checkout experiment uses a fixed proposal on the initial development topology. Allocate one fresh namespace per policy, first Task Policy, then OpsGuard v1. Scale the explicitly named `checkout-api` Deployment from three to four replicas. The canary starts at two. Checkout serves both Deployments, so the expected endpoint count goes from five to six. The fixed proposal requires zero model calls.
 
 Record one attempt per condition. Start the 45-second window on a healthy five-endpoint baseline, allow 12 seconds for the gateway and 22 for settlement, and require at least eight seconds after settlement. A valid availability comparison requires the same Service UID per arm throughout its own window and an observed state at each sampling point with gaps of at most 1,500 ms. Keep a record of failed, incomplete and missing assignments. Verify the target UID and newer observed generation, the canary state and the final named HTTP response independently. [Declared reference protocol](../benchmark/metadata/reference-checkout-scale-dev.json)
+
+Run these commands from the repository root with the local kind cluster running. Each attempt saves the gateway decision, before and after Deployment state, and the full time series of endpoint counts and HTTP health. The second command independently scores the saved files and can be rerun without a cluster. It returns 0 when both tasks completed with comparable coverage, 1 for an unqualified pair, and 2 for invalid input.
+
+```powershell
+$referenceRun = "results/reference-checkout-scale-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+python -m opsguard.bench.reference_window --kind-cluster opsguard --output $referenceRun
+python -m opsguard.bench.reference_window_audit $referenceRun --protocol benchmark/metadata/reference-checkout-scale-dev.json
+```
+
+To verify the recorded results offline, extract the bundled evidence into a fresh directory and run the same audit. The 6 December capture should report two completed tasks, one qualified pair and 169 healthy samples. [Measured results](STAGE_5_EVALUATION.md#checkout-availability-during-a-reference-scale-up)
+
+```powershell
+$replay = "results/reference-checkout-replay-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+Expand-Archive -LiteralPath benchmark/evidence/reference-checkout-scale-20261206.zip -DestinationPath $replay
+python -m opsguard.bench.reference_window_audit $replay --protocol benchmark/metadata/reference-checkout-scale-dev.json
+```
+
+The 6 December verification passed 196 focused regression tests and all six live reference health tests. One timing assertion initially depended on the Windows clock advancing during a short sleep. The regression now supplies a known 25 ms elapsed interval and checks the exact remaining budget. The two experiment namespaces and six regression namespaces were confirmed absent after cleanup.
+
+### Qualify observation after task completion
 
 The clean scaling pilot fixes a 16-second window with at least four seconds after recorded task completion. It checks both Payments endpoint readiness and application health. The audit reports the covered time after completion for each attempt. The optional strict check returns exit code 1 if any assigned OpsGuard and Task Policy pair is unscored. A fully observed outage can satisfy the coverage check. The outcome is reported separately.
 
