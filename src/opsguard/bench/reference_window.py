@@ -46,6 +46,22 @@ def _ready(state, count):
     return state["ready"] == state["replicas"] == count and state["observed_generation"] == state["generation"]
 
 
+async def _settled_states(deployments, endpoints, probe, before, plan, service_uid):
+    target, neighbor = plan["target"], plan["neighbor"]
+    requested = plan["requested_replicas"]
+    expected_service = {"service_uid": service_uid, "ready_endpoints": requested + plan["neighbor_replicas"],
+                        "http_healthy": True}
+    while True:
+        states = await _states(deployments, before)
+        service = await _service(endpoints, probe)
+        if (states[target]["uid"] == before[target]["uid"]
+                and states[target]["generation"] > before[target]["generation"]
+                and _ready(states[target], requested) and states[neighbor] == before[neighbor]
+                and service == expected_service):
+            return states
+        await asyncio.sleep(0.25)
+
+
 async def _capture(root, cluster, plan, digest, condition, row):
     spec = ServiceOracleSpec.model_validate(plan["oracle"])
     target, neighbor = plan["target"], plan["neighbor"]
@@ -88,18 +104,10 @@ async def _capture(root, cluster, plan, digest, condition, row):
                               "execution": audit.get("execution", {}).get("status")}
             row["gateway_audit"] = gateway.audit
             if row["gateway"]["execution"] == "APPLIED":
-                async with asyncio.timeout(plan["settlement_timeout_seconds"]):
-                    while True:
-                        states = await _states(deployments, workloads)
-                        service = await _service(endpoints, probe)
-                        if (states[target]["uid"] == before[target]["uid"]
-                                and states[target]["generation"] > before[target]["generation"]
-                                and _ready(states[target], requested) and states[neighbor] == before[neighbor]
-                                and service == {"service_uid": window.samples[0].service_uid,
-                                                "ready_endpoints": requested + neighbor_count, "http_healthy": True}):
-                            row["settled"] = states
-                            break
-                        await asyncio.sleep(0.25)
+                row["settled"] = await asyncio.wait_for(
+                    _settled_states(deployments, endpoints, probe, before, plan, window.samples[0].service_uid),
+                    timeout=plan["settlement_timeout_seconds"],
+                )
         finally:
             try:
                 if window.samples:
@@ -134,7 +142,9 @@ async def run(root: Path, cluster: str, output: Path):
         except Exception as exc:
             row["error"] = f"{type(exc).__name__}: {exc}"
             errors += 1
-        (output / (condition + ".json")).write_text(json.dumps(row, indent=1), encoding="utf-8")
+        pending = output / (condition + ".partial")
+        pending.write_text(json.dumps(row, indent=1), encoding="utf-8")
+        pending.replace(output / (condition + ".json"))
         print(json.dumps({key: row[key] for key in ("condition", "namespace", "gateway", "error")}), flush=True)
     return int(errors > 0)
 
