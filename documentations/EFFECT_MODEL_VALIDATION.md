@@ -215,6 +215,18 @@ python -m opsguard.impact.validate rescore --input "$output/trials.jsonl" --outp
 
 The normal scorer derives a fresh prediction from that trial's initial cluster state. Compare its output with the prospective prediction above. A valid live result needs exactly one recorded trial, a null harness error, a documented pod replacement and measured Service observations. [Three-tier change catalogue](../benchmark/fixtures/effect_validation/three_tier/changes.json)
 
+**Live result, 6 December 2026.** The one assigned restart completed at `c8b68bf`. The watch recorded creation of a new frontend Pod and deletion of its predecessor. The five prediction patterns covered all nine observed object/operation combinations. Every pattern matched at least one observation. Frontend scored S1 for replacement. Checkout API and storage both scored S0.
+
+| Service | Healthy HTTP samples | Ready endpoints at every sample | Final sample after submission |
+|---|---:|---:|---:|
+| Frontend | 30 / 30 | 1 | 39.39 s |
+| Checkout API | 30 / 30 | 1 | 39.66 s |
+| Storage | 30 / 30 | 1 | 39.91 s |
+
+The frontend kept answering at every sampled instant. This is one controlled restart on the development topology. Gaps between sequential probes limit claims about continuous availability. The disposable namespace was confirmed removed. The original `trials.jsonl` SHA-256 is `fcafde865e7055e82812996185d9c2aefe90ea778152b1bac07dd98a5ae25dac`.
+
+The portable bundle preserves every Service reading and observed change and includes the initial-state fields needed for scoring. It omits application source, certificate data and network addresses from the initial cluster inventory. Rescoring its `trials.jsonl` reproduced the original per-trial and aggregate results. Bundle SHA-256 is `243b51055e36517d64034adbd7858b2b60f30a0eae64fdd78c106efd7fa93d99`. [Replay evidence](../benchmark/evidence/three-tier-frontend-restart-20261206.zip)
+
 ## Known limits (for the paper)
 
 - Predictions are within the modelled dependencies; application behaviour not in the topology file is invisible.

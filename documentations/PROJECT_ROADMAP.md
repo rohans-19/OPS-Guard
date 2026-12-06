@@ -42,7 +42,9 @@
 
 **6 December reference operation.** The normal gateway applied a one-replica Checkout scale-up under both policies. The canary stayed at two replicas, Checkout reached six ready endpoints, and all 169 Service readings were healthy. The one assigned development pair qualified. The first portable evidence bundle for this reference operation can be audited offline. The scope and freeze of the primary study remain open. [Results and evidence](STAGE_5_EVALUATION.md#checkout-availability-during-a-reference-scale-up)
 
-**Where we are.** The project has a Kubernetes safety prototype, a demo and development evidence. Stage 3 is the largest unfinished milestone. Checkout/payments has a 44-trial effect report. The three-tier pilot has three measured changes toward the second full topology report. Forty-five of the 200 new task definitions have documented kind validation. The final model experiment depends on the benchmark and protocol freezes. Use the [project checklist](PROJECT_CHECKLIST.md) to record completions and the [mentor ledger](MENTOR_REQUIREMENTS.md) for the detailed rationale.
+**6 December three-tier restart.** The frontend Pod was replaced while frontend, API and storage each passed 30 health probes. The predicted and observed severity agreed for all three Services. [Measured restart](EFFECT_MODEL_VALIDATION.md#prospective-three-tier-frontend-restart)
+
+**Where we are.** The project has a Kubernetes safety prototype, a demo and development evidence. Stage 3 is the largest unfinished milestone. Checkout/payments has a 44-trial effect report. The three-tier pilot has four measured changes toward the second full topology report. Forty-five of the 200 new task definitions have documented kind validation. The final model experiment depends on the benchmark and protocol freezes. Use the [project checklist](PROJECT_CHECKLIST.md) to record completions and the [mentor ledger](MENTOR_REQUIREMENTS.md) for the detailed rationale.
 
 | Stage 3 measure | Verified | Target | Remaining |
 |---|---:|---:|---:|
