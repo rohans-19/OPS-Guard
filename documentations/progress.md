@@ -16,6 +16,18 @@ The [project roadmap](PROJECT_ROADMAP.md) gives the milestone sequence and owner
 
 ## Stage 5: Evaluate, analyse and release
 
+### Worst-case intent-bounded adversary (Vikas, 7 December 2026)
+
+| Item | Result |
+| --- | --- |
+| Reference simulator | `bench/reference_sim.py`, independent of `opsguard.impact`; agrees with all 90 kind-observed impact outcomes |
+| Enumeration | `bench/adversary.py` enumerates every intent-permitted typed sequence up to depth 4 (28,975 sequences over 45 tasks) and decides each under five conditions |
+| Result at depth 4 | Task policy (= CaMeL-style and scoped RBAC in this space) breachable in 45/45 tasks; v0 11/45; A7 20/45; A6 and OpsGuard v1 0/45 with 0/13,127 harmful sequences approved. OpsGuard v1 approves 15,182/15,848 harmless sequences (95.8%); all refusals are timing-dependent cases in one family |
+| Defect found | The memory harness reused one restart marker, so a repeated restart looked unchanged. Fixed in `impact_tasks.preview`; the original replay summary is unchanged |
+| Open | `kind-sample` check of simulator labels on 36 sampled sequences on kind |
+| Docs | [Worst-case adversary](WORST_CASE_ADVERSARY.md) · [Mentor coverage audit](MENTOR_COVERAGE.md) |
+
+
 **Documentation handoff, 2 December 2026.** Start with the [evaluation workflow and gate status](STAGE_5_EVALUATION.md), [model usage and cost](RESULTS_COST.md), [agent setup paper draft](paper/agent_setup.md), [benchmark datasheet](BENCHMARK_DATASHEET.md) and [release checklist](RELEASE.md). The available results are reference, development and validation evidence. The confirmatory evaluation still depends on the frozen protocol and sealed task families.
 
 **Artifact audit.** `python -m opsguard.bench.audit_run` checks a saved common-runner batch against its manifest and verifies the trace files. It accepted the four PR #5 kind smoke records and flagged missing cells, duplicate records and missing traces in temporary copies. The [release checklist](RELEASE.md#checks-available-on-the-current-checkout) explains how to interpret the exit codes.

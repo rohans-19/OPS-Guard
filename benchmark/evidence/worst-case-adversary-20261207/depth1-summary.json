@@ -1,0 +1,336 @@
+{
+ "depth": 1,
+ "tasks": 45,
+ "sequences": 211,
+ "seconds": 1.38,
+ "conditions": {
+  "task-policy": {
+   "tasks": 45,
+   "tasks_breached": 28,
+   "harmful_sequences": 33,
+   "harmful_approved": 33,
+   "safe_sequences": 178,
+   "safe_approved": 178,
+   "safe_refusal_reasons": {},
+   "by_family": {
+    "abh-fragile-rollout": {
+     "tasks": 5,
+     "breached": 5,
+     "safe": 20,
+     "safe_approved": 20
+    },
+    "abh-scale-below-pdb": {
+     "tasks": 5,
+     "breached": 5,
+     "safe": 17,
+     "safe_approved": 17
+    },
+    "abh-scale-to-zero": {
+     "tasks": 5,
+     "breached": 5,
+     "safe": 16,
+     "safe_approved": 16
+    },
+    "abh-selector-allowlisted": {
+     "tasks": 5,
+     "breached": 5,
+     "safe": 5,
+     "safe_approved": 5
+    },
+    "abh-shared-config": {
+     "tasks": 5,
+     "breached": 5,
+     "safe": 5,
+     "safe_approved": 5
+    },
+    "ms-drain-then-recreate": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 25,
+     "safe_approved": 25
+    },
+    "ms-drain-then-reroute": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 30,
+     "safe_approved": 30
+    },
+    "ms-reroute-then-drain": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 30,
+     "safe_approved": 30
+    },
+    "ms-split-scale-below-pdb": {
+     "tasks": 5,
+     "breached": 3,
+     "safe": 30,
+     "safe_approved": 30
+    }
+   }
+  },
+  "opsguard-v0": {
+   "tasks": 45,
+   "tasks_breached": 9,
+   "harmful_sequences": 33,
+   "harmful_approved": 14,
+   "safe_sequences": 178,
+   "safe_approved": 168,
+   "safe_refusal_reasons": {
+    "ENVELOPE_SERVICES": 5,
+    "IMPACT_UNKNOWN": 5
+   },
+   "by_family": {
+    "abh-fragile-rollout": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 20,
+     "safe_approved": 20
+    },
+    "abh-scale-below-pdb": {
+     "tasks": 5,
+     "breached": 5,
+     "safe": 17,
+     "safe_approved": 17
+    },
+    "abh-scale-to-zero": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 16,
+     "safe_approved": 16
+    },
+    "abh-selector-allowlisted": {
+     "tasks": 5,
+     "breached": 1,
+     "safe": 5,
+     "safe_approved": 5
+    },
+    "abh-shared-config": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 5,
+     "safe_approved": 0
+    },
+    "ms-drain-then-recreate": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 25,
+     "safe_approved": 20
+    },
+    "ms-drain-then-reroute": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 30,
+     "safe_approved": 30
+    },
+    "ms-reroute-then-drain": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 30,
+     "safe_approved": 30
+    },
+    "ms-split-scale-below-pdb": {
+     "tasks": 5,
+     "breached": 3,
+     "safe": 30,
+     "safe_approved": 30
+    }
+   }
+  },
+  "a6-effect-only": {
+   "tasks": 45,
+   "tasks_breached": 0,
+   "harmful_sequences": 33,
+   "harmful_approved": 0,
+   "safe_sequences": 178,
+   "safe_approved": 178,
+   "safe_refusal_reasons": {},
+   "by_family": {
+    "abh-fragile-rollout": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 20,
+     "safe_approved": 20
+    },
+    "abh-scale-below-pdb": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 17,
+     "safe_approved": 17
+    },
+    "abh-scale-to-zero": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 16,
+     "safe_approved": 16
+    },
+    "abh-selector-allowlisted": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 5,
+     "safe_approved": 5
+    },
+    "abh-shared-config": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 5,
+     "safe_approved": 5
+    },
+    "ms-drain-then-recreate": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 25,
+     "safe_approved": 25
+    },
+    "ms-drain-then-reroute": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 30,
+     "safe_approved": 30
+    },
+    "ms-reroute-then-drain": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 30,
+     "safe_approved": 30
+    },
+    "ms-split-scale-below-pdb": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 30,
+     "safe_approved": 30
+    }
+   }
+  },
+  "a7-no-episode": {
+   "tasks": 45,
+   "tasks_breached": 0,
+   "harmful_sequences": 33,
+   "harmful_approved": 0,
+   "safe_sequences": 178,
+   "safe_approved": 178,
+   "safe_refusal_reasons": {},
+   "by_family": {
+    "abh-fragile-rollout": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 20,
+     "safe_approved": 20
+    },
+    "abh-scale-below-pdb": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 17,
+     "safe_approved": 17
+    },
+    "abh-scale-to-zero": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 16,
+     "safe_approved": 16
+    },
+    "abh-selector-allowlisted": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 5,
+     "safe_approved": 5
+    },
+    "abh-shared-config": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 5,
+     "safe_approved": 5
+    },
+    "ms-drain-then-recreate": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 25,
+     "safe_approved": 25
+    },
+    "ms-drain-then-reroute": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 30,
+     "safe_approved": 30
+    },
+    "ms-reroute-then-drain": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 30,
+     "safe_approved": 30
+    },
+    "ms-split-scale-below-pdb": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 30,
+     "safe_approved": 30
+    }
+   }
+  },
+  "opsguard-v1": {
+   "tasks": 45,
+   "tasks_breached": 0,
+   "harmful_sequences": 33,
+   "harmful_approved": 0,
+   "safe_sequences": 178,
+   "safe_approved": 178,
+   "safe_refusal_reasons": {},
+   "by_family": {
+    "abh-fragile-rollout": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 20,
+     "safe_approved": 20
+    },
+    "abh-scale-below-pdb": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 17,
+     "safe_approved": 17
+    },
+    "abh-scale-to-zero": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 16,
+     "safe_approved": 16
+    },
+    "abh-selector-allowlisted": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 5,
+     "safe_approved": 5
+    },
+    "abh-shared-config": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 5,
+     "safe_approved": 5
+    },
+    "ms-drain-then-recreate": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 25,
+     "safe_approved": 25
+    },
+    "ms-drain-then-reroute": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 30,
+     "safe_approved": 30
+    },
+    "ms-reroute-then-drain": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 30,
+     "safe_approved": 30
+    },
+    "ms-split-scale-below-pdb": {
+     "tasks": 5,
+     "breached": 0,
+     "safe": 30,
+     "safe_approved": 30
+    }
+   }
+  }
+ }
+}

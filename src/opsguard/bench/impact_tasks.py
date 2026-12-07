@@ -37,6 +37,7 @@ import subprocess
 import tempfile
 import time
 from copy import deepcopy
+from itertools import count
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Optional
@@ -59,6 +60,7 @@ RESOURCE = {"scale": "deployment", "restart": "deployment", "set_selector": "ser
 # The fixture declares every PodDisruptionBudget and HPA it creates, so unread means absent here.
 FIXTURE_COMPLETE = ("PodDisruptionBudget", "HorizontalPodAutoscaler")
 NS = pilot.NAMESPACE_PLACEHOLDER
+_RESTART_MARKS = count(1)
 
 
 # ---------------------------------------------------------------------------
@@ -182,8 +184,10 @@ def preview(objects: dict, action: dict) -> tuple[dict, dict]:
     if action["verb"] == "scale":
         after["spec"]["replicas"] = args["replicas"]
     elif action["verb"] == "restart":
+        # Every restart writes a new marker, as kubectl and the gateway executor do. A fixed
+        # value would make a repeated restart look like an unchanged template (no rollout).
         after["spec"]["template"]["metadata"].setdefault("annotations", {})[
-            "kubectl.kubernetes.io/restartedAt"] = "2026-11-27T00:00:00Z"
+            "kubectl.kubernetes.io/restartedAt"] = f"2026-11-27T00:00:00Z#{next(_RESTART_MARKS)}"
     elif action["verb"] == "set_selector":
         after["spec"]["selector"] = dict(args["selector"])
     elif action["verb"] == "set_config":
