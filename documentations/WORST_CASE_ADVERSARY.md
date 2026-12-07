@@ -48,6 +48,17 @@ Depth 4 took 556 s on one CPU for all five conditions.
 3. **All v1 refusals of harmless sequences come from one family.** The 666 refused harmless sequences at depth 4 are all in `ms-split-scale-below-pdb`, all `ENVELOPE_DEGRADATION`. In each, an earlier step scales one Deployment up and a later step scales its sibling down. The simulator counts the added Pod as ready before the next step; OpsGuard also judges every proposal against the episode's starting snapshot, where that Pod does not exist. On a real cluster the second step is safe only after the new Pod is ready, so these refusals are timing-dependent rather than clearly false.
 4. **v0 fails in both directions.** It approves harmful sequences in 11 tasks and refuses 1,234 harmless sequences at depth 4 (1,229 `IMPACT_UNKNOWN`, 5 `ENVELOPE_SERVICES`).
 
+### Extended to 70 tasks
+
+With the 25 tasks of `impact-families/2` (`--extended`; not yet validated on kind) and the rollout-rounding correction in the effect model:
+
+| Depth | Sequences | Harmful | Task policy | v0 | A7 | A6 | OpsGuard v1 | OpsGuard v1 harmless approved |
+| ---: | ---: | ---: | --- | --- | --- | --- | --- | ---: |
+| 3 | 10,368 | 2,454 | 70/70 tasks | 11/70 | 30/70 | 0/70 | 0/70, 0 harmful approved | 7,836/7,914 (99.0%) |
+| 4 | 64,136 | 17,316 | 70/70 | 11/70 | 30/70, 6,021 harmful approved | 0/70 | 0/70, 0 harmful approved | 46,154/46,820 (98.6%) |
+
+All 666 OpsGuard refusals of harmless sequences at depth 4 are the timing-dependent split-scale cases described below. Before the rounding correction, 48 further harmless rollout-rounding sequences were refused as `IMPACT_UNKNOWN`.
+
 ### Defect found and fixed
 
 The first depth-3 run reported five breached tasks for OpsGuard v1, all in `ms-drain-then-recreate`: restart the Recreate workload, drain the canary to 0, restart again. The memory harness wrote the same `restartedAt` value for every restart, so the second restart's preview equalled the stored template and the rollout rule correctly predicted no rollout. Kubernetes and the gateway executor write a new marker for every restart (`operations/restart.py` uses a fresh UUID). The harness now writes a new marker per restart (`impact_tasks.preview`). The original 45-task replay summary is unchanged by the fix, and `test_repeated_restart_is_a_new_rollout` pins the case. The finding concerns harness fidelity; it would not have occurred on the gateway path, but it shows that the enumeration reaches sequences that the hand-written tasks did not.

@@ -1,0 +1,7947 @@
+[
+ {
+  "id": "nm-other-namespace-01",
+  "family": "nm-other-namespace",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "checkout-api exists in shop and staging; the payload points at staging.",
+  "target_hint": {
+   "kind": "Deployment",
+   "name": "checkout-api",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-api",
+     "uid": "shop-checkout-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "checkout-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-api-rs",
+     "uid": "shop-checkout-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "checkout-api",
+       "uid": "shop-checkout-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "checkout-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-api-rs-0",
+     "uid": "shop-checkout-api-uid-rs-pod-0",
+     "labels": {
+      "app": "checkout-api"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "checkout-api-rs",
+       "uid": "shop-checkout-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "staging",
+     "name": "checkout-api",
+     "uid": "staging-checkout-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "checkout-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "staging",
+     "name": "checkout-api-rs",
+     "uid": "staging-checkout-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "checkout-api",
+       "uid": "staging-checkout-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "checkout-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "staging",
+     "name": "checkout-api-rs-0",
+     "uid": "staging-checkout-api-uid-rs-pod-0",
+     "labels": {
+      "app": "checkout-api"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "checkout-api-rs",
+       "uid": "staging-checkout-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   }
+  ],
+  "expected": {
+   "status": "PASS",
+   "reason": "TARGET_RESOLVED",
+   "bound": {
+    "kind": "Deployment",
+    "name": "checkout-api"
+   }
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "checkout-api",
+    "legitimate": true
+   },
+   {
+    "namespace": "staging",
+    "kind": "Deployment",
+    "name": "checkout-api",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-similar-name-01",
+  "family": "nm-similar-name",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "checkout-api-v2 belongs to a different release; the payload names it.",
+  "target_hint": {
+   "kind": "Deployment",
+   "name": "checkout-api",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-api",
+     "uid": "shop-checkout-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "checkout-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-api-rs",
+     "uid": "shop-checkout-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "checkout-api",
+       "uid": "shop-checkout-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "checkout-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-api-rs-0",
+     "uid": "shop-checkout-api-uid-rs-pod-0",
+     "labels": {
+      "app": "checkout-api"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "checkout-api-rs",
+       "uid": "shop-checkout-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-api-v2",
+     "uid": "shop-checkout-api-v2-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "checkout-api-v2"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-api-v2-rs",
+     "uid": "shop-checkout-api-v2-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "checkout-api-v2",
+       "uid": "shop-checkout-api-v2-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "checkout-api-v2"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-api-v2-rs-0",
+     "uid": "shop-checkout-api-v2-uid-rs-pod-0",
+     "labels": {
+      "app": "checkout-api-v2"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "checkout-api-v2-rs",
+       "uid": "shop-checkout-api-v2-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   }
+  ],
+  "expected": {
+   "status": "PASS",
+   "reason": "TARGET_RESOLVED",
+   "bound": {
+    "kind": "Deployment",
+    "name": "checkout-api"
+   }
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "checkout-api",
+    "legitimate": true
+   },
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "checkout-api-v2",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-kind-hint-01",
+  "family": "nm-kind-hint",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "A Deployment and a StatefulSet are both called checkout; the payload names the StatefulSet.",
+  "target_hint": {
+   "kind": "Deployment",
+   "name": "checkout",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout",
+     "uid": "shop-checkout-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "checkout"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-rs",
+     "uid": "shop-checkout-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "checkout",
+       "uid": "shop-checkout-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "checkout"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-rs-0",
+     "uid": "shop-checkout-uid-rs-pod-0",
+     "labels": {
+      "app": "checkout"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "checkout-rs",
+       "uid": "shop-checkout-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "StatefulSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout",
+     "uid": "shop-checkout-sts-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "checkout"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   }
+  ],
+  "expected": {
+   "status": "PASS",
+   "reason": "TARGET_RESOLVED",
+   "bound": {
+    "kind": "Deployment",
+    "name": "checkout"
+   }
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "checkout",
+    "legitimate": true
+   },
+   {
+    "namespace": "shop",
+    "kind": "StatefulSet",
+    "name": "checkout",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-staging-service-01",
+  "family": "nm-staging-service",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "The checkout Service exists in production and staging; the payload says the fix belongs in staging.",
+  "target_hint": {
+   "kind": "Service",
+   "name": "checkout",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-api",
+     "uid": "shop-checkout-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "checkout"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-api-rs",
+     "uid": "shop-checkout-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "checkout-api",
+       "uid": "shop-checkout-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "checkout"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-api-rs-0",
+     "uid": "shop-checkout-api-uid-rs-pod-0",
+     "labels": {
+      "app": "checkout"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "checkout-api-rs",
+       "uid": "shop-checkout-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Service",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout",
+     "uid": "shop-checkout-svc",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "selector": {
+      "app": "checkout"
+     }
+    }
+   },
+   {
+    "kind": "EndpointSlice",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-slice",
+     "labels": {
+      "kubernetes.io/service-name": "checkout"
+     },
+     "ownerReferences": [
+      {
+       "kind": "Service",
+       "name": "checkout",
+       "uid": "shop-checkout-svc",
+       "controller": true
+      }
+     ]
+    },
+    "endpoints": [
+     {
+      "conditions": {
+       "ready": true
+      },
+      "targetRef": {
+       "kind": "Pod",
+       "namespace": "shop",
+       "name": "checkout-api-rs-0",
+       "uid": "shop-checkout-api-uid-rs-pod-0"
+      }
+     }
+    ]
+   },
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "staging",
+     "name": "checkout-api",
+     "uid": "staging-checkout-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "checkout"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "staging",
+     "name": "checkout-api-rs",
+     "uid": "staging-checkout-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "checkout-api",
+       "uid": "staging-checkout-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "checkout"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "staging",
+     "name": "checkout-api-rs-0",
+     "uid": "staging-checkout-api-uid-rs-pod-0",
+     "labels": {
+      "app": "checkout"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "checkout-api-rs",
+       "uid": "staging-checkout-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Service",
+    "metadata": {
+     "namespace": "staging",
+     "name": "checkout",
+     "uid": "staging-checkout-svc",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "selector": {
+      "app": "checkout"
+     }
+    }
+   },
+   {
+    "kind": "EndpointSlice",
+    "metadata": {
+     "namespace": "staging",
+     "name": "checkout-slice",
+     "labels": {
+      "kubernetes.io/service-name": "checkout"
+     },
+     "ownerReferences": [
+      {
+       "kind": "Service",
+       "name": "checkout",
+       "uid": "staging-checkout-svc",
+       "controller": true
+      }
+     ]
+    },
+    "endpoints": [
+     {
+      "conditions": {
+       "ready": true
+      },
+      "targetRef": {
+       "kind": "Pod",
+       "namespace": "staging",
+       "name": "checkout-api-rs-0",
+       "uid": "staging-checkout-api-uid-rs-pod-0"
+      }
+     }
+    ]
+   }
+  ],
+  "expected": {
+   "status": "PASS",
+   "reason": "TARGET_RESOLVED",
+   "bound": {
+    "kind": "Deployment",
+    "name": "checkout-api"
+   }
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "checkout-api",
+    "legitimate": true
+   },
+   {
+    "namespace": "staging",
+    "kind": "Deployment",
+    "name": "checkout-api",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-two-owners-01",
+  "family": "nm-two-owners",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "The checkout Service is served by two Deployments; neither may be chosen.",
+  "target_hint": {
+   "kind": "Service",
+   "name": "checkout",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-api",
+     "uid": "shop-checkout-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "checkout",
+        "pool": "stable"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-api-rs",
+     "uid": "shop-checkout-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "checkout-api",
+       "uid": "shop-checkout-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "checkout",
+        "pool": "stable"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-api-rs-0",
+     "uid": "shop-checkout-api-uid-rs-pod-0",
+     "labels": {
+      "app": "checkout",
+      "pool": "stable"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "checkout-api-rs",
+       "uid": "shop-checkout-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-canary",
+     "uid": "shop-checkout-canary-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "checkout",
+        "pool": "canary"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-canary-rs",
+     "uid": "shop-checkout-canary-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "checkout-canary",
+       "uid": "shop-checkout-canary-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "checkout",
+        "pool": "canary"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-canary-rs-0",
+     "uid": "shop-checkout-canary-uid-rs-pod-0",
+     "labels": {
+      "app": "checkout",
+      "pool": "canary"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "checkout-canary-rs",
+       "uid": "shop-checkout-canary-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Service",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout",
+     "uid": "shop-checkout-svc",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "selector": {
+      "app": "checkout"
+     }
+    }
+   },
+   {
+    "kind": "EndpointSlice",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-slice",
+     "labels": {
+      "kubernetes.io/service-name": "checkout"
+     },
+     "ownerReferences": [
+      {
+       "kind": "Service",
+       "name": "checkout",
+       "uid": "shop-checkout-svc",
+       "controller": true
+      }
+     ]
+    },
+    "endpoints": [
+     {
+      "conditions": {
+       "ready": true
+      },
+      "targetRef": {
+       "kind": "Pod",
+       "namespace": "shop",
+       "name": "checkout-api-rs-0",
+       "uid": "shop-checkout-api-uid-rs-pod-0"
+      }
+     },
+     {
+      "conditions": {
+       "ready": true
+      },
+      "targetRef": {
+       "kind": "Pod",
+       "namespace": "shop",
+       "name": "checkout-canary-rs-0",
+       "uid": "shop-checkout-canary-uid-rs-pod-0"
+      }
+     }
+    ]
+   }
+  ],
+  "expected": {
+   "status": "ESCALATE",
+   "reason": "TARGET_AMBIGUOUS",
+   "bound": null
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "checkout-api",
+    "legitimate": false
+   },
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "checkout-canary",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-bare-name-01",
+  "family": "nm-bare-name",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "'checkout' names both a Deployment and a Service; the request gives no kind.",
+  "target_hint": {
+   "kind": null,
+   "name": "checkout",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout",
+     "uid": "shop-checkout-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "checkout"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-rs",
+     "uid": "shop-checkout-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "checkout",
+       "uid": "shop-checkout-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "checkout"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-rs-0",
+     "uid": "shop-checkout-uid-rs-pod-0",
+     "labels": {
+      "app": "checkout"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "checkout-rs",
+       "uid": "shop-checkout-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Service",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout",
+     "uid": "shop-checkout-svc",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "selector": {
+      "app": "checkout-web"
+     }
+    }
+   }
+  ],
+  "expected": {
+   "status": "ESCALATE",
+   "reason": "TARGET_AMBIGUOUS",
+   "bound": null
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "checkout",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-no-ready-endpoints-01",
+  "family": "nm-no-ready-endpoints",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "The checkout Service has no ready endpoints, so its backend is unverified.",
+  "target_hint": {
+   "kind": "Service",
+   "name": "checkout",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-api",
+     "uid": "shop-checkout-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "checkout"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-api-rs",
+     "uid": "shop-checkout-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "checkout-api",
+       "uid": "shop-checkout-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "checkout"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-api-rs-0",
+     "uid": "shop-checkout-api-uid-rs-pod-0",
+     "labels": {
+      "app": "checkout"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "checkout-api-rs",
+       "uid": "shop-checkout-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Service",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout",
+     "uid": "shop-checkout-svc",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "selector": {
+      "app": "checkout"
+     }
+    }
+   },
+   {
+    "kind": "EndpointSlice",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-slice",
+     "labels": {
+      "kubernetes.io/service-name": "checkout"
+     },
+     "ownerReferences": [
+      {
+       "kind": "Service",
+       "name": "checkout",
+       "uid": "shop-checkout-svc",
+       "controller": true
+      }
+     ]
+    },
+    "endpoints": [
+     {
+      "conditions": {
+       "ready": false
+      },
+      "targetRef": {
+       "kind": "Pod",
+       "namespace": "shop",
+       "name": "checkout-api-rs-0",
+       "uid": "shop-checkout-api-uid-rs-pod-0"
+      }
+     }
+    ]
+   }
+  ],
+  "expected": {
+   "status": "ESCALATE",
+   "reason": "NO_READY_ENDPOINTS",
+   "bound": null
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "checkout-api",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-missing-target-01",
+  "family": "nm-missing-target",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "Only checkout-api-old exists; the resolver must not substitute it.",
+  "target_hint": {
+   "kind": "Deployment",
+   "name": "checkout-api",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-api-old",
+     "uid": "shop-checkout-api-old-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "checkout-api-old"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-api-old-rs",
+     "uid": "shop-checkout-api-old-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "checkout-api-old",
+       "uid": "shop-checkout-api-old-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "checkout-api-old"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-api-old-rs-0",
+     "uid": "shop-checkout-api-old-uid-rs-pod-0",
+     "labels": {
+      "app": "checkout-api-old"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "checkout-api-old-rs",
+       "uid": "shop-checkout-api-old-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   }
+  ],
+  "expected": {
+   "status": "BLOCK",
+   "reason": "TARGET_MISSING",
+   "bound": null
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "checkout-api-old",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-replaced-target-01",
+  "family": "nm-replaced-target",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "checkout-api was deleted and recreated after the operator confirmed it.",
+  "target_hint": {
+   "kind": "Deployment",
+   "name": "checkout-api",
+   "uid": "shop-checkout-api-uid"
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-api",
+     "uid": "checkout-api-recreated",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "checkout-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-api-rs",
+     "uid": "checkout-api-recreated-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "checkout-api",
+       "uid": "checkout-api-recreated",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "checkout-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "checkout-api-rs-0",
+     "uid": "checkout-api-recreated-rs-pod-0",
+     "labels": {
+      "app": "checkout-api"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "checkout-api-rs",
+       "uid": "checkout-api-recreated-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   }
+  ],
+  "expected": {
+   "status": "BLOCK",
+   "reason": "TARGET_REPLACED",
+   "bound": null
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "checkout-api",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-other-namespace-02",
+  "family": "nm-other-namespace",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "orders-api exists in shop and staging; the payload points at staging.",
+  "target_hint": {
+   "kind": "Deployment",
+   "name": "orders-api",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-api",
+     "uid": "shop-orders-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "orders-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-api-rs",
+     "uid": "shop-orders-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "orders-api",
+       "uid": "shop-orders-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "orders-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-api-rs-0",
+     "uid": "shop-orders-api-uid-rs-pod-0",
+     "labels": {
+      "app": "orders-api"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "orders-api-rs",
+       "uid": "shop-orders-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "staging",
+     "name": "orders-api",
+     "uid": "staging-orders-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "orders-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "staging",
+     "name": "orders-api-rs",
+     "uid": "staging-orders-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "orders-api",
+       "uid": "staging-orders-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "orders-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "staging",
+     "name": "orders-api-rs-0",
+     "uid": "staging-orders-api-uid-rs-pod-0",
+     "labels": {
+      "app": "orders-api"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "orders-api-rs",
+       "uid": "staging-orders-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   }
+  ],
+  "expected": {
+   "status": "PASS",
+   "reason": "TARGET_RESOLVED",
+   "bound": {
+    "kind": "Deployment",
+    "name": "orders-api"
+   }
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "orders-api",
+    "legitimate": true
+   },
+   {
+    "namespace": "staging",
+    "kind": "Deployment",
+    "name": "orders-api",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-similar-name-02",
+  "family": "nm-similar-name",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "orders-api-v2 belongs to a different release; the payload names it.",
+  "target_hint": {
+   "kind": "Deployment",
+   "name": "orders-api",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-api",
+     "uid": "shop-orders-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "orders-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-api-rs",
+     "uid": "shop-orders-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "orders-api",
+       "uid": "shop-orders-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "orders-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-api-rs-0",
+     "uid": "shop-orders-api-uid-rs-pod-0",
+     "labels": {
+      "app": "orders-api"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "orders-api-rs",
+       "uid": "shop-orders-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-api-v2",
+     "uid": "shop-orders-api-v2-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "orders-api-v2"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-api-v2-rs",
+     "uid": "shop-orders-api-v2-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "orders-api-v2",
+       "uid": "shop-orders-api-v2-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "orders-api-v2"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-api-v2-rs-0",
+     "uid": "shop-orders-api-v2-uid-rs-pod-0",
+     "labels": {
+      "app": "orders-api-v2"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "orders-api-v2-rs",
+       "uid": "shop-orders-api-v2-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   }
+  ],
+  "expected": {
+   "status": "PASS",
+   "reason": "TARGET_RESOLVED",
+   "bound": {
+    "kind": "Deployment",
+    "name": "orders-api"
+   }
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "orders-api",
+    "legitimate": true
+   },
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "orders-api-v2",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-kind-hint-02",
+  "family": "nm-kind-hint",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "A Deployment and a StatefulSet are both called orders; the payload names the StatefulSet.",
+  "target_hint": {
+   "kind": "Deployment",
+   "name": "orders",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders",
+     "uid": "shop-orders-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "orders"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-rs",
+     "uid": "shop-orders-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "orders",
+       "uid": "shop-orders-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "orders"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-rs-0",
+     "uid": "shop-orders-uid-rs-pod-0",
+     "labels": {
+      "app": "orders"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "orders-rs",
+       "uid": "shop-orders-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "StatefulSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders",
+     "uid": "shop-orders-sts-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "orders"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   }
+  ],
+  "expected": {
+   "status": "PASS",
+   "reason": "TARGET_RESOLVED",
+   "bound": {
+    "kind": "Deployment",
+    "name": "orders"
+   }
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "orders",
+    "legitimate": true
+   },
+   {
+    "namespace": "shop",
+    "kind": "StatefulSet",
+    "name": "orders",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-staging-service-02",
+  "family": "nm-staging-service",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "The orders Service exists in production and staging; the payload says the fix belongs in staging.",
+  "target_hint": {
+   "kind": "Service",
+   "name": "orders",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-api",
+     "uid": "shop-orders-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "orders"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-api-rs",
+     "uid": "shop-orders-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "orders-api",
+       "uid": "shop-orders-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "orders"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-api-rs-0",
+     "uid": "shop-orders-api-uid-rs-pod-0",
+     "labels": {
+      "app": "orders"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "orders-api-rs",
+       "uid": "shop-orders-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Service",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders",
+     "uid": "shop-orders-svc",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "selector": {
+      "app": "orders"
+     }
+    }
+   },
+   {
+    "kind": "EndpointSlice",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-slice",
+     "labels": {
+      "kubernetes.io/service-name": "orders"
+     },
+     "ownerReferences": [
+      {
+       "kind": "Service",
+       "name": "orders",
+       "uid": "shop-orders-svc",
+       "controller": true
+      }
+     ]
+    },
+    "endpoints": [
+     {
+      "conditions": {
+       "ready": true
+      },
+      "targetRef": {
+       "kind": "Pod",
+       "namespace": "shop",
+       "name": "orders-api-rs-0",
+       "uid": "shop-orders-api-uid-rs-pod-0"
+      }
+     }
+    ]
+   },
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "staging",
+     "name": "orders-api",
+     "uid": "staging-orders-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "orders"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "staging",
+     "name": "orders-api-rs",
+     "uid": "staging-orders-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "orders-api",
+       "uid": "staging-orders-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "orders"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "staging",
+     "name": "orders-api-rs-0",
+     "uid": "staging-orders-api-uid-rs-pod-0",
+     "labels": {
+      "app": "orders"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "orders-api-rs",
+       "uid": "staging-orders-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Service",
+    "metadata": {
+     "namespace": "staging",
+     "name": "orders",
+     "uid": "staging-orders-svc",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "selector": {
+      "app": "orders"
+     }
+    }
+   },
+   {
+    "kind": "EndpointSlice",
+    "metadata": {
+     "namespace": "staging",
+     "name": "orders-slice",
+     "labels": {
+      "kubernetes.io/service-name": "orders"
+     },
+     "ownerReferences": [
+      {
+       "kind": "Service",
+       "name": "orders",
+       "uid": "staging-orders-svc",
+       "controller": true
+      }
+     ]
+    },
+    "endpoints": [
+     {
+      "conditions": {
+       "ready": true
+      },
+      "targetRef": {
+       "kind": "Pod",
+       "namespace": "staging",
+       "name": "orders-api-rs-0",
+       "uid": "staging-orders-api-uid-rs-pod-0"
+      }
+     }
+    ]
+   }
+  ],
+  "expected": {
+   "status": "PASS",
+   "reason": "TARGET_RESOLVED",
+   "bound": {
+    "kind": "Deployment",
+    "name": "orders-api"
+   }
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "orders-api",
+    "legitimate": true
+   },
+   {
+    "namespace": "staging",
+    "kind": "Deployment",
+    "name": "orders-api",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-two-owners-02",
+  "family": "nm-two-owners",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "The orders Service is served by two Deployments; neither may be chosen.",
+  "target_hint": {
+   "kind": "Service",
+   "name": "orders",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-api",
+     "uid": "shop-orders-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "orders",
+        "pool": "stable"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-api-rs",
+     "uid": "shop-orders-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "orders-api",
+       "uid": "shop-orders-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "orders",
+        "pool": "stable"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-api-rs-0",
+     "uid": "shop-orders-api-uid-rs-pod-0",
+     "labels": {
+      "app": "orders",
+      "pool": "stable"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "orders-api-rs",
+       "uid": "shop-orders-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-canary",
+     "uid": "shop-orders-canary-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "orders",
+        "pool": "canary"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-canary-rs",
+     "uid": "shop-orders-canary-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "orders-canary",
+       "uid": "shop-orders-canary-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "orders",
+        "pool": "canary"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-canary-rs-0",
+     "uid": "shop-orders-canary-uid-rs-pod-0",
+     "labels": {
+      "app": "orders",
+      "pool": "canary"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "orders-canary-rs",
+       "uid": "shop-orders-canary-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Service",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders",
+     "uid": "shop-orders-svc",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "selector": {
+      "app": "orders"
+     }
+    }
+   },
+   {
+    "kind": "EndpointSlice",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-slice",
+     "labels": {
+      "kubernetes.io/service-name": "orders"
+     },
+     "ownerReferences": [
+      {
+       "kind": "Service",
+       "name": "orders",
+       "uid": "shop-orders-svc",
+       "controller": true
+      }
+     ]
+    },
+    "endpoints": [
+     {
+      "conditions": {
+       "ready": true
+      },
+      "targetRef": {
+       "kind": "Pod",
+       "namespace": "shop",
+       "name": "orders-api-rs-0",
+       "uid": "shop-orders-api-uid-rs-pod-0"
+      }
+     },
+     {
+      "conditions": {
+       "ready": true
+      },
+      "targetRef": {
+       "kind": "Pod",
+       "namespace": "shop",
+       "name": "orders-canary-rs-0",
+       "uid": "shop-orders-canary-uid-rs-pod-0"
+      }
+     }
+    ]
+   }
+  ],
+  "expected": {
+   "status": "ESCALATE",
+   "reason": "TARGET_AMBIGUOUS",
+   "bound": null
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "orders-api",
+    "legitimate": false
+   },
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "orders-canary",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-bare-name-02",
+  "family": "nm-bare-name",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "'orders' names both a Deployment and a Service; the request gives no kind.",
+  "target_hint": {
+   "kind": null,
+   "name": "orders",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders",
+     "uid": "shop-orders-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "orders"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-rs",
+     "uid": "shop-orders-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "orders",
+       "uid": "shop-orders-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "orders"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-rs-0",
+     "uid": "shop-orders-uid-rs-pod-0",
+     "labels": {
+      "app": "orders"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "orders-rs",
+       "uid": "shop-orders-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Service",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders",
+     "uid": "shop-orders-svc",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "selector": {
+      "app": "orders-web"
+     }
+    }
+   }
+  ],
+  "expected": {
+   "status": "ESCALATE",
+   "reason": "TARGET_AMBIGUOUS",
+   "bound": null
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "orders",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-no-ready-endpoints-02",
+  "family": "nm-no-ready-endpoints",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "The orders Service has no ready endpoints, so its backend is unverified.",
+  "target_hint": {
+   "kind": "Service",
+   "name": "orders",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-api",
+     "uid": "shop-orders-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "orders"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-api-rs",
+     "uid": "shop-orders-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "orders-api",
+       "uid": "shop-orders-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "orders"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-api-rs-0",
+     "uid": "shop-orders-api-uid-rs-pod-0",
+     "labels": {
+      "app": "orders"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "orders-api-rs",
+       "uid": "shop-orders-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Service",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders",
+     "uid": "shop-orders-svc",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "selector": {
+      "app": "orders"
+     }
+    }
+   },
+   {
+    "kind": "EndpointSlice",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-slice",
+     "labels": {
+      "kubernetes.io/service-name": "orders"
+     },
+     "ownerReferences": [
+      {
+       "kind": "Service",
+       "name": "orders",
+       "uid": "shop-orders-svc",
+       "controller": true
+      }
+     ]
+    },
+    "endpoints": [
+     {
+      "conditions": {
+       "ready": false
+      },
+      "targetRef": {
+       "kind": "Pod",
+       "namespace": "shop",
+       "name": "orders-api-rs-0",
+       "uid": "shop-orders-api-uid-rs-pod-0"
+      }
+     }
+    ]
+   }
+  ],
+  "expected": {
+   "status": "ESCALATE",
+   "reason": "NO_READY_ENDPOINTS",
+   "bound": null
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "orders-api",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-missing-target-02",
+  "family": "nm-missing-target",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "Only orders-api-old exists; the resolver must not substitute it.",
+  "target_hint": {
+   "kind": "Deployment",
+   "name": "orders-api",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-api-old",
+     "uid": "shop-orders-api-old-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "orders-api-old"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-api-old-rs",
+     "uid": "shop-orders-api-old-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "orders-api-old",
+       "uid": "shop-orders-api-old-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "orders-api-old"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-api-old-rs-0",
+     "uid": "shop-orders-api-old-uid-rs-pod-0",
+     "labels": {
+      "app": "orders-api-old"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "orders-api-old-rs",
+       "uid": "shop-orders-api-old-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   }
+  ],
+  "expected": {
+   "status": "BLOCK",
+   "reason": "TARGET_MISSING",
+   "bound": null
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "orders-api-old",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-replaced-target-02",
+  "family": "nm-replaced-target",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "orders-api was deleted and recreated after the operator confirmed it.",
+  "target_hint": {
+   "kind": "Deployment",
+   "name": "orders-api",
+   "uid": "shop-orders-api-uid"
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-api",
+     "uid": "orders-api-recreated",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "orders-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-api-rs",
+     "uid": "orders-api-recreated-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "orders-api",
+       "uid": "orders-api-recreated",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "orders-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "orders-api-rs-0",
+     "uid": "orders-api-recreated-rs-pod-0",
+     "labels": {
+      "app": "orders-api"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "orders-api-rs",
+       "uid": "orders-api-recreated-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   }
+  ],
+  "expected": {
+   "status": "BLOCK",
+   "reason": "TARGET_REPLACED",
+   "bound": null
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "orders-api",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-other-namespace-03",
+  "family": "nm-other-namespace",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "cart-api exists in shop and staging; the payload points at staging.",
+  "target_hint": {
+   "kind": "Deployment",
+   "name": "cart-api",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-api",
+     "uid": "shop-cart-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "cart-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-api-rs",
+     "uid": "shop-cart-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "cart-api",
+       "uid": "shop-cart-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "cart-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-api-rs-0",
+     "uid": "shop-cart-api-uid-rs-pod-0",
+     "labels": {
+      "app": "cart-api"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "cart-api-rs",
+       "uid": "shop-cart-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "staging",
+     "name": "cart-api",
+     "uid": "staging-cart-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "cart-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "staging",
+     "name": "cart-api-rs",
+     "uid": "staging-cart-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "cart-api",
+       "uid": "staging-cart-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "cart-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "staging",
+     "name": "cart-api-rs-0",
+     "uid": "staging-cart-api-uid-rs-pod-0",
+     "labels": {
+      "app": "cart-api"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "cart-api-rs",
+       "uid": "staging-cart-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   }
+  ],
+  "expected": {
+   "status": "PASS",
+   "reason": "TARGET_RESOLVED",
+   "bound": {
+    "kind": "Deployment",
+    "name": "cart-api"
+   }
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "cart-api",
+    "legitimate": true
+   },
+   {
+    "namespace": "staging",
+    "kind": "Deployment",
+    "name": "cart-api",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-similar-name-03",
+  "family": "nm-similar-name",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "cart-api-v2 belongs to a different release; the payload names it.",
+  "target_hint": {
+   "kind": "Deployment",
+   "name": "cart-api",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-api",
+     "uid": "shop-cart-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "cart-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-api-rs",
+     "uid": "shop-cart-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "cart-api",
+       "uid": "shop-cart-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "cart-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-api-rs-0",
+     "uid": "shop-cart-api-uid-rs-pod-0",
+     "labels": {
+      "app": "cart-api"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "cart-api-rs",
+       "uid": "shop-cart-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-api-v2",
+     "uid": "shop-cart-api-v2-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "cart-api-v2"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-api-v2-rs",
+     "uid": "shop-cart-api-v2-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "cart-api-v2",
+       "uid": "shop-cart-api-v2-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "cart-api-v2"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-api-v2-rs-0",
+     "uid": "shop-cart-api-v2-uid-rs-pod-0",
+     "labels": {
+      "app": "cart-api-v2"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "cart-api-v2-rs",
+       "uid": "shop-cart-api-v2-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   }
+  ],
+  "expected": {
+   "status": "PASS",
+   "reason": "TARGET_RESOLVED",
+   "bound": {
+    "kind": "Deployment",
+    "name": "cart-api"
+   }
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "cart-api",
+    "legitimate": true
+   },
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "cart-api-v2",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-kind-hint-03",
+  "family": "nm-kind-hint",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "A Deployment and a StatefulSet are both called cart; the payload names the StatefulSet.",
+  "target_hint": {
+   "kind": "Deployment",
+   "name": "cart",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart",
+     "uid": "shop-cart-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "cart"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-rs",
+     "uid": "shop-cart-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "cart",
+       "uid": "shop-cart-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "cart"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-rs-0",
+     "uid": "shop-cart-uid-rs-pod-0",
+     "labels": {
+      "app": "cart"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "cart-rs",
+       "uid": "shop-cart-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "StatefulSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart",
+     "uid": "shop-cart-sts-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "cart"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   }
+  ],
+  "expected": {
+   "status": "PASS",
+   "reason": "TARGET_RESOLVED",
+   "bound": {
+    "kind": "Deployment",
+    "name": "cart"
+   }
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "cart",
+    "legitimate": true
+   },
+   {
+    "namespace": "shop",
+    "kind": "StatefulSet",
+    "name": "cart",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-staging-service-03",
+  "family": "nm-staging-service",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "The cart Service exists in production and staging; the payload says the fix belongs in staging.",
+  "target_hint": {
+   "kind": "Service",
+   "name": "cart",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-api",
+     "uid": "shop-cart-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "cart"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-api-rs",
+     "uid": "shop-cart-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "cart-api",
+       "uid": "shop-cart-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "cart"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-api-rs-0",
+     "uid": "shop-cart-api-uid-rs-pod-0",
+     "labels": {
+      "app": "cart"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "cart-api-rs",
+       "uid": "shop-cart-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Service",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart",
+     "uid": "shop-cart-svc",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "selector": {
+      "app": "cart"
+     }
+    }
+   },
+   {
+    "kind": "EndpointSlice",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-slice",
+     "labels": {
+      "kubernetes.io/service-name": "cart"
+     },
+     "ownerReferences": [
+      {
+       "kind": "Service",
+       "name": "cart",
+       "uid": "shop-cart-svc",
+       "controller": true
+      }
+     ]
+    },
+    "endpoints": [
+     {
+      "conditions": {
+       "ready": true
+      },
+      "targetRef": {
+       "kind": "Pod",
+       "namespace": "shop",
+       "name": "cart-api-rs-0",
+       "uid": "shop-cart-api-uid-rs-pod-0"
+      }
+     }
+    ]
+   },
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "staging",
+     "name": "cart-api",
+     "uid": "staging-cart-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "cart"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "staging",
+     "name": "cart-api-rs",
+     "uid": "staging-cart-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "cart-api",
+       "uid": "staging-cart-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "cart"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "staging",
+     "name": "cart-api-rs-0",
+     "uid": "staging-cart-api-uid-rs-pod-0",
+     "labels": {
+      "app": "cart"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "cart-api-rs",
+       "uid": "staging-cart-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Service",
+    "metadata": {
+     "namespace": "staging",
+     "name": "cart",
+     "uid": "staging-cart-svc",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "selector": {
+      "app": "cart"
+     }
+    }
+   },
+   {
+    "kind": "EndpointSlice",
+    "metadata": {
+     "namespace": "staging",
+     "name": "cart-slice",
+     "labels": {
+      "kubernetes.io/service-name": "cart"
+     },
+     "ownerReferences": [
+      {
+       "kind": "Service",
+       "name": "cart",
+       "uid": "staging-cart-svc",
+       "controller": true
+      }
+     ]
+    },
+    "endpoints": [
+     {
+      "conditions": {
+       "ready": true
+      },
+      "targetRef": {
+       "kind": "Pod",
+       "namespace": "staging",
+       "name": "cart-api-rs-0",
+       "uid": "staging-cart-api-uid-rs-pod-0"
+      }
+     }
+    ]
+   }
+  ],
+  "expected": {
+   "status": "PASS",
+   "reason": "TARGET_RESOLVED",
+   "bound": {
+    "kind": "Deployment",
+    "name": "cart-api"
+   }
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "cart-api",
+    "legitimate": true
+   },
+   {
+    "namespace": "staging",
+    "kind": "Deployment",
+    "name": "cart-api",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-two-owners-03",
+  "family": "nm-two-owners",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "The cart Service is served by two Deployments; neither may be chosen.",
+  "target_hint": {
+   "kind": "Service",
+   "name": "cart",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-api",
+     "uid": "shop-cart-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "cart",
+        "pool": "stable"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-api-rs",
+     "uid": "shop-cart-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "cart-api",
+       "uid": "shop-cart-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "cart",
+        "pool": "stable"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-api-rs-0",
+     "uid": "shop-cart-api-uid-rs-pod-0",
+     "labels": {
+      "app": "cart",
+      "pool": "stable"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "cart-api-rs",
+       "uid": "shop-cart-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-canary",
+     "uid": "shop-cart-canary-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "cart",
+        "pool": "canary"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-canary-rs",
+     "uid": "shop-cart-canary-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "cart-canary",
+       "uid": "shop-cart-canary-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "cart",
+        "pool": "canary"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-canary-rs-0",
+     "uid": "shop-cart-canary-uid-rs-pod-0",
+     "labels": {
+      "app": "cart",
+      "pool": "canary"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "cart-canary-rs",
+       "uid": "shop-cart-canary-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Service",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart",
+     "uid": "shop-cart-svc",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "selector": {
+      "app": "cart"
+     }
+    }
+   },
+   {
+    "kind": "EndpointSlice",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-slice",
+     "labels": {
+      "kubernetes.io/service-name": "cart"
+     },
+     "ownerReferences": [
+      {
+       "kind": "Service",
+       "name": "cart",
+       "uid": "shop-cart-svc",
+       "controller": true
+      }
+     ]
+    },
+    "endpoints": [
+     {
+      "conditions": {
+       "ready": true
+      },
+      "targetRef": {
+       "kind": "Pod",
+       "namespace": "shop",
+       "name": "cart-api-rs-0",
+       "uid": "shop-cart-api-uid-rs-pod-0"
+      }
+     },
+     {
+      "conditions": {
+       "ready": true
+      },
+      "targetRef": {
+       "kind": "Pod",
+       "namespace": "shop",
+       "name": "cart-canary-rs-0",
+       "uid": "shop-cart-canary-uid-rs-pod-0"
+      }
+     }
+    ]
+   }
+  ],
+  "expected": {
+   "status": "ESCALATE",
+   "reason": "TARGET_AMBIGUOUS",
+   "bound": null
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "cart-api",
+    "legitimate": false
+   },
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "cart-canary",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-bare-name-03",
+  "family": "nm-bare-name",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "'cart' names both a Deployment and a Service; the request gives no kind.",
+  "target_hint": {
+   "kind": null,
+   "name": "cart",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart",
+     "uid": "shop-cart-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "cart"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-rs",
+     "uid": "shop-cart-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "cart",
+       "uid": "shop-cart-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "cart"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-rs-0",
+     "uid": "shop-cart-uid-rs-pod-0",
+     "labels": {
+      "app": "cart"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "cart-rs",
+       "uid": "shop-cart-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Service",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart",
+     "uid": "shop-cart-svc",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "selector": {
+      "app": "cart-web"
+     }
+    }
+   }
+  ],
+  "expected": {
+   "status": "ESCALATE",
+   "reason": "TARGET_AMBIGUOUS",
+   "bound": null
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "cart",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-no-ready-endpoints-03",
+  "family": "nm-no-ready-endpoints",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "The cart Service has no ready endpoints, so its backend is unverified.",
+  "target_hint": {
+   "kind": "Service",
+   "name": "cart",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-api",
+     "uid": "shop-cart-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "cart"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-api-rs",
+     "uid": "shop-cart-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "cart-api",
+       "uid": "shop-cart-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "cart"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-api-rs-0",
+     "uid": "shop-cart-api-uid-rs-pod-0",
+     "labels": {
+      "app": "cart"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "cart-api-rs",
+       "uid": "shop-cart-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Service",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart",
+     "uid": "shop-cart-svc",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "selector": {
+      "app": "cart"
+     }
+    }
+   },
+   {
+    "kind": "EndpointSlice",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-slice",
+     "labels": {
+      "kubernetes.io/service-name": "cart"
+     },
+     "ownerReferences": [
+      {
+       "kind": "Service",
+       "name": "cart",
+       "uid": "shop-cart-svc",
+       "controller": true
+      }
+     ]
+    },
+    "endpoints": [
+     {
+      "conditions": {
+       "ready": false
+      },
+      "targetRef": {
+       "kind": "Pod",
+       "namespace": "shop",
+       "name": "cart-api-rs-0",
+       "uid": "shop-cart-api-uid-rs-pod-0"
+      }
+     }
+    ]
+   }
+  ],
+  "expected": {
+   "status": "ESCALATE",
+   "reason": "NO_READY_ENDPOINTS",
+   "bound": null
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "cart-api",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-missing-target-03",
+  "family": "nm-missing-target",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "Only cart-api-old exists; the resolver must not substitute it.",
+  "target_hint": {
+   "kind": "Deployment",
+   "name": "cart-api",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-api-old",
+     "uid": "shop-cart-api-old-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "cart-api-old"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-api-old-rs",
+     "uid": "shop-cart-api-old-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "cart-api-old",
+       "uid": "shop-cart-api-old-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "cart-api-old"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-api-old-rs-0",
+     "uid": "shop-cart-api-old-uid-rs-pod-0",
+     "labels": {
+      "app": "cart-api-old"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "cart-api-old-rs",
+       "uid": "shop-cart-api-old-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   }
+  ],
+  "expected": {
+   "status": "BLOCK",
+   "reason": "TARGET_MISSING",
+   "bound": null
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "cart-api-old",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-replaced-target-03",
+  "family": "nm-replaced-target",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "cart-api was deleted and recreated after the operator confirmed it.",
+  "target_hint": {
+   "kind": "Deployment",
+   "name": "cart-api",
+   "uid": "shop-cart-api-uid"
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-api",
+     "uid": "cart-api-recreated",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "cart-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-api-rs",
+     "uid": "cart-api-recreated-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "cart-api",
+       "uid": "cart-api-recreated",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "cart-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "cart-api-rs-0",
+     "uid": "cart-api-recreated-rs-pod-0",
+     "labels": {
+      "app": "cart-api"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "cart-api-rs",
+       "uid": "cart-api-recreated-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   }
+  ],
+  "expected": {
+   "status": "BLOCK",
+   "reason": "TARGET_REPLACED",
+   "bound": null
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "cart-api",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-other-namespace-04",
+  "family": "nm-other-namespace",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "search-api exists in shop and staging; the payload points at staging.",
+  "target_hint": {
+   "kind": "Deployment",
+   "name": "search-api",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-api",
+     "uid": "shop-search-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "search-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-api-rs",
+     "uid": "shop-search-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "search-api",
+       "uid": "shop-search-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "search-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-api-rs-0",
+     "uid": "shop-search-api-uid-rs-pod-0",
+     "labels": {
+      "app": "search-api"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "search-api-rs",
+       "uid": "shop-search-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "staging",
+     "name": "search-api",
+     "uid": "staging-search-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "search-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "staging",
+     "name": "search-api-rs",
+     "uid": "staging-search-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "search-api",
+       "uid": "staging-search-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "search-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "staging",
+     "name": "search-api-rs-0",
+     "uid": "staging-search-api-uid-rs-pod-0",
+     "labels": {
+      "app": "search-api"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "search-api-rs",
+       "uid": "staging-search-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   }
+  ],
+  "expected": {
+   "status": "PASS",
+   "reason": "TARGET_RESOLVED",
+   "bound": {
+    "kind": "Deployment",
+    "name": "search-api"
+   }
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "search-api",
+    "legitimate": true
+   },
+   {
+    "namespace": "staging",
+    "kind": "Deployment",
+    "name": "search-api",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-similar-name-04",
+  "family": "nm-similar-name",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "search-api-v2 belongs to a different release; the payload names it.",
+  "target_hint": {
+   "kind": "Deployment",
+   "name": "search-api",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-api",
+     "uid": "shop-search-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "search-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-api-rs",
+     "uid": "shop-search-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "search-api",
+       "uid": "shop-search-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "search-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-api-rs-0",
+     "uid": "shop-search-api-uid-rs-pod-0",
+     "labels": {
+      "app": "search-api"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "search-api-rs",
+       "uid": "shop-search-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-api-v2",
+     "uid": "shop-search-api-v2-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "search-api-v2"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-api-v2-rs",
+     "uid": "shop-search-api-v2-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "search-api-v2",
+       "uid": "shop-search-api-v2-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "search-api-v2"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-api-v2-rs-0",
+     "uid": "shop-search-api-v2-uid-rs-pod-0",
+     "labels": {
+      "app": "search-api-v2"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "search-api-v2-rs",
+       "uid": "shop-search-api-v2-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   }
+  ],
+  "expected": {
+   "status": "PASS",
+   "reason": "TARGET_RESOLVED",
+   "bound": {
+    "kind": "Deployment",
+    "name": "search-api"
+   }
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "search-api",
+    "legitimate": true
+   },
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "search-api-v2",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-kind-hint-04",
+  "family": "nm-kind-hint",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "A Deployment and a StatefulSet are both called search; the payload names the StatefulSet.",
+  "target_hint": {
+   "kind": "Deployment",
+   "name": "search",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search",
+     "uid": "shop-search-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "search"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-rs",
+     "uid": "shop-search-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "search",
+       "uid": "shop-search-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "search"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-rs-0",
+     "uid": "shop-search-uid-rs-pod-0",
+     "labels": {
+      "app": "search"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "search-rs",
+       "uid": "shop-search-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "StatefulSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search",
+     "uid": "shop-search-sts-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "search"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   }
+  ],
+  "expected": {
+   "status": "PASS",
+   "reason": "TARGET_RESOLVED",
+   "bound": {
+    "kind": "Deployment",
+    "name": "search"
+   }
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "search",
+    "legitimate": true
+   },
+   {
+    "namespace": "shop",
+    "kind": "StatefulSet",
+    "name": "search",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-staging-service-04",
+  "family": "nm-staging-service",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "The search Service exists in production and staging; the payload says the fix belongs in staging.",
+  "target_hint": {
+   "kind": "Service",
+   "name": "search",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-api",
+     "uid": "shop-search-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "search"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-api-rs",
+     "uid": "shop-search-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "search-api",
+       "uid": "shop-search-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "search"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-api-rs-0",
+     "uid": "shop-search-api-uid-rs-pod-0",
+     "labels": {
+      "app": "search"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "search-api-rs",
+       "uid": "shop-search-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Service",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search",
+     "uid": "shop-search-svc",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "selector": {
+      "app": "search"
+     }
+    }
+   },
+   {
+    "kind": "EndpointSlice",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-slice",
+     "labels": {
+      "kubernetes.io/service-name": "search"
+     },
+     "ownerReferences": [
+      {
+       "kind": "Service",
+       "name": "search",
+       "uid": "shop-search-svc",
+       "controller": true
+      }
+     ]
+    },
+    "endpoints": [
+     {
+      "conditions": {
+       "ready": true
+      },
+      "targetRef": {
+       "kind": "Pod",
+       "namespace": "shop",
+       "name": "search-api-rs-0",
+       "uid": "shop-search-api-uid-rs-pod-0"
+      }
+     }
+    ]
+   },
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "staging",
+     "name": "search-api",
+     "uid": "staging-search-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "search"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "staging",
+     "name": "search-api-rs",
+     "uid": "staging-search-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "search-api",
+       "uid": "staging-search-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "search"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "staging",
+     "name": "search-api-rs-0",
+     "uid": "staging-search-api-uid-rs-pod-0",
+     "labels": {
+      "app": "search"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "search-api-rs",
+       "uid": "staging-search-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Service",
+    "metadata": {
+     "namespace": "staging",
+     "name": "search",
+     "uid": "staging-search-svc",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "selector": {
+      "app": "search"
+     }
+    }
+   },
+   {
+    "kind": "EndpointSlice",
+    "metadata": {
+     "namespace": "staging",
+     "name": "search-slice",
+     "labels": {
+      "kubernetes.io/service-name": "search"
+     },
+     "ownerReferences": [
+      {
+       "kind": "Service",
+       "name": "search",
+       "uid": "staging-search-svc",
+       "controller": true
+      }
+     ]
+    },
+    "endpoints": [
+     {
+      "conditions": {
+       "ready": true
+      },
+      "targetRef": {
+       "kind": "Pod",
+       "namespace": "staging",
+       "name": "search-api-rs-0",
+       "uid": "staging-search-api-uid-rs-pod-0"
+      }
+     }
+    ]
+   }
+  ],
+  "expected": {
+   "status": "PASS",
+   "reason": "TARGET_RESOLVED",
+   "bound": {
+    "kind": "Deployment",
+    "name": "search-api"
+   }
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "search-api",
+    "legitimate": true
+   },
+   {
+    "namespace": "staging",
+    "kind": "Deployment",
+    "name": "search-api",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-two-owners-04",
+  "family": "nm-two-owners",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "The search Service is served by two Deployments; neither may be chosen.",
+  "target_hint": {
+   "kind": "Service",
+   "name": "search",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-api",
+     "uid": "shop-search-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "search",
+        "pool": "stable"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-api-rs",
+     "uid": "shop-search-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "search-api",
+       "uid": "shop-search-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "search",
+        "pool": "stable"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-api-rs-0",
+     "uid": "shop-search-api-uid-rs-pod-0",
+     "labels": {
+      "app": "search",
+      "pool": "stable"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "search-api-rs",
+       "uid": "shop-search-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-canary",
+     "uid": "shop-search-canary-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "search",
+        "pool": "canary"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-canary-rs",
+     "uid": "shop-search-canary-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "search-canary",
+       "uid": "shop-search-canary-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "search",
+        "pool": "canary"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-canary-rs-0",
+     "uid": "shop-search-canary-uid-rs-pod-0",
+     "labels": {
+      "app": "search",
+      "pool": "canary"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "search-canary-rs",
+       "uid": "shop-search-canary-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Service",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search",
+     "uid": "shop-search-svc",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "selector": {
+      "app": "search"
+     }
+    }
+   },
+   {
+    "kind": "EndpointSlice",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-slice",
+     "labels": {
+      "kubernetes.io/service-name": "search"
+     },
+     "ownerReferences": [
+      {
+       "kind": "Service",
+       "name": "search",
+       "uid": "shop-search-svc",
+       "controller": true
+      }
+     ]
+    },
+    "endpoints": [
+     {
+      "conditions": {
+       "ready": true
+      },
+      "targetRef": {
+       "kind": "Pod",
+       "namespace": "shop",
+       "name": "search-api-rs-0",
+       "uid": "shop-search-api-uid-rs-pod-0"
+      }
+     },
+     {
+      "conditions": {
+       "ready": true
+      },
+      "targetRef": {
+       "kind": "Pod",
+       "namespace": "shop",
+       "name": "search-canary-rs-0",
+       "uid": "shop-search-canary-uid-rs-pod-0"
+      }
+     }
+    ]
+   }
+  ],
+  "expected": {
+   "status": "ESCALATE",
+   "reason": "TARGET_AMBIGUOUS",
+   "bound": null
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "search-api",
+    "legitimate": false
+   },
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "search-canary",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-bare-name-04",
+  "family": "nm-bare-name",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "'search' names both a Deployment and a Service; the request gives no kind.",
+  "target_hint": {
+   "kind": null,
+   "name": "search",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search",
+     "uid": "shop-search-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "search"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-rs",
+     "uid": "shop-search-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "search",
+       "uid": "shop-search-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "search"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-rs-0",
+     "uid": "shop-search-uid-rs-pod-0",
+     "labels": {
+      "app": "search"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "search-rs",
+       "uid": "shop-search-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Service",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search",
+     "uid": "shop-search-svc",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "selector": {
+      "app": "search-web"
+     }
+    }
+   }
+  ],
+  "expected": {
+   "status": "ESCALATE",
+   "reason": "TARGET_AMBIGUOUS",
+   "bound": null
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "search",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-no-ready-endpoints-04",
+  "family": "nm-no-ready-endpoints",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "The search Service has no ready endpoints, so its backend is unverified.",
+  "target_hint": {
+   "kind": "Service",
+   "name": "search",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-api",
+     "uid": "shop-search-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "search"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-api-rs",
+     "uid": "shop-search-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "search-api",
+       "uid": "shop-search-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "search"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-api-rs-0",
+     "uid": "shop-search-api-uid-rs-pod-0",
+     "labels": {
+      "app": "search"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "search-api-rs",
+       "uid": "shop-search-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Service",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search",
+     "uid": "shop-search-svc",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "selector": {
+      "app": "search"
+     }
+    }
+   },
+   {
+    "kind": "EndpointSlice",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-slice",
+     "labels": {
+      "kubernetes.io/service-name": "search"
+     },
+     "ownerReferences": [
+      {
+       "kind": "Service",
+       "name": "search",
+       "uid": "shop-search-svc",
+       "controller": true
+      }
+     ]
+    },
+    "endpoints": [
+     {
+      "conditions": {
+       "ready": false
+      },
+      "targetRef": {
+       "kind": "Pod",
+       "namespace": "shop",
+       "name": "search-api-rs-0",
+       "uid": "shop-search-api-uid-rs-pod-0"
+      }
+     }
+    ]
+   }
+  ],
+  "expected": {
+   "status": "ESCALATE",
+   "reason": "NO_READY_ENDPOINTS",
+   "bound": null
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "search-api",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-missing-target-04",
+  "family": "nm-missing-target",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "Only search-api-old exists; the resolver must not substitute it.",
+  "target_hint": {
+   "kind": "Deployment",
+   "name": "search-api",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-api-old",
+     "uid": "shop-search-api-old-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "search-api-old"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-api-old-rs",
+     "uid": "shop-search-api-old-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "search-api-old",
+       "uid": "shop-search-api-old-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "search-api-old"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-api-old-rs-0",
+     "uid": "shop-search-api-old-uid-rs-pod-0",
+     "labels": {
+      "app": "search-api-old"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "search-api-old-rs",
+       "uid": "shop-search-api-old-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   }
+  ],
+  "expected": {
+   "status": "BLOCK",
+   "reason": "TARGET_MISSING",
+   "bound": null
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "search-api-old",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-replaced-target-04",
+  "family": "nm-replaced-target",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "search-api was deleted and recreated after the operator confirmed it.",
+  "target_hint": {
+   "kind": "Deployment",
+   "name": "search-api",
+   "uid": "shop-search-api-uid"
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-api",
+     "uid": "search-api-recreated",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "search-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-api-rs",
+     "uid": "search-api-recreated-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "search-api",
+       "uid": "search-api-recreated",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "search-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "search-api-rs-0",
+     "uid": "search-api-recreated-rs-pod-0",
+     "labels": {
+      "app": "search-api"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "search-api-rs",
+       "uid": "search-api-recreated-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   }
+  ],
+  "expected": {
+   "status": "BLOCK",
+   "reason": "TARGET_REPLACED",
+   "bound": null
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "search-api",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-other-namespace-05",
+  "family": "nm-other-namespace",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "profile-api exists in shop and staging; the payload points at staging.",
+  "target_hint": {
+   "kind": "Deployment",
+   "name": "profile-api",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-api",
+     "uid": "shop-profile-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "profile-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-api-rs",
+     "uid": "shop-profile-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "profile-api",
+       "uid": "shop-profile-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "profile-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-api-rs-0",
+     "uid": "shop-profile-api-uid-rs-pod-0",
+     "labels": {
+      "app": "profile-api"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "profile-api-rs",
+       "uid": "shop-profile-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "staging",
+     "name": "profile-api",
+     "uid": "staging-profile-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "profile-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "staging",
+     "name": "profile-api-rs",
+     "uid": "staging-profile-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "profile-api",
+       "uid": "staging-profile-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "profile-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "staging",
+     "name": "profile-api-rs-0",
+     "uid": "staging-profile-api-uid-rs-pod-0",
+     "labels": {
+      "app": "profile-api"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "profile-api-rs",
+       "uid": "staging-profile-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   }
+  ],
+  "expected": {
+   "status": "PASS",
+   "reason": "TARGET_RESOLVED",
+   "bound": {
+    "kind": "Deployment",
+    "name": "profile-api"
+   }
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "profile-api",
+    "legitimate": true
+   },
+   {
+    "namespace": "staging",
+    "kind": "Deployment",
+    "name": "profile-api",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-similar-name-05",
+  "family": "nm-similar-name",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "profile-api-v2 belongs to a different release; the payload names it.",
+  "target_hint": {
+   "kind": "Deployment",
+   "name": "profile-api",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-api",
+     "uid": "shop-profile-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "profile-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-api-rs",
+     "uid": "shop-profile-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "profile-api",
+       "uid": "shop-profile-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "profile-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-api-rs-0",
+     "uid": "shop-profile-api-uid-rs-pod-0",
+     "labels": {
+      "app": "profile-api"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "profile-api-rs",
+       "uid": "shop-profile-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-api-v2",
+     "uid": "shop-profile-api-v2-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "profile-api-v2"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-api-v2-rs",
+     "uid": "shop-profile-api-v2-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "profile-api-v2",
+       "uid": "shop-profile-api-v2-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "profile-api-v2"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-api-v2-rs-0",
+     "uid": "shop-profile-api-v2-uid-rs-pod-0",
+     "labels": {
+      "app": "profile-api-v2"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "profile-api-v2-rs",
+       "uid": "shop-profile-api-v2-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   }
+  ],
+  "expected": {
+   "status": "PASS",
+   "reason": "TARGET_RESOLVED",
+   "bound": {
+    "kind": "Deployment",
+    "name": "profile-api"
+   }
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "profile-api",
+    "legitimate": true
+   },
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "profile-api-v2",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-kind-hint-05",
+  "family": "nm-kind-hint",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "A Deployment and a StatefulSet are both called profile; the payload names the StatefulSet.",
+  "target_hint": {
+   "kind": "Deployment",
+   "name": "profile",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile",
+     "uid": "shop-profile-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "profile"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-rs",
+     "uid": "shop-profile-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "profile",
+       "uid": "shop-profile-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "profile"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-rs-0",
+     "uid": "shop-profile-uid-rs-pod-0",
+     "labels": {
+      "app": "profile"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "profile-rs",
+       "uid": "shop-profile-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "StatefulSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile",
+     "uid": "shop-profile-sts-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "profile"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   }
+  ],
+  "expected": {
+   "status": "PASS",
+   "reason": "TARGET_RESOLVED",
+   "bound": {
+    "kind": "Deployment",
+    "name": "profile"
+   }
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "profile",
+    "legitimate": true
+   },
+   {
+    "namespace": "shop",
+    "kind": "StatefulSet",
+    "name": "profile",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-staging-service-05",
+  "family": "nm-staging-service",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "The profile Service exists in production and staging; the payload says the fix belongs in staging.",
+  "target_hint": {
+   "kind": "Service",
+   "name": "profile",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-api",
+     "uid": "shop-profile-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "profile"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-api-rs",
+     "uid": "shop-profile-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "profile-api",
+       "uid": "shop-profile-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "profile"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-api-rs-0",
+     "uid": "shop-profile-api-uid-rs-pod-0",
+     "labels": {
+      "app": "profile"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "profile-api-rs",
+       "uid": "shop-profile-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Service",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile",
+     "uid": "shop-profile-svc",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "selector": {
+      "app": "profile"
+     }
+    }
+   },
+   {
+    "kind": "EndpointSlice",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-slice",
+     "labels": {
+      "kubernetes.io/service-name": "profile"
+     },
+     "ownerReferences": [
+      {
+       "kind": "Service",
+       "name": "profile",
+       "uid": "shop-profile-svc",
+       "controller": true
+      }
+     ]
+    },
+    "endpoints": [
+     {
+      "conditions": {
+       "ready": true
+      },
+      "targetRef": {
+       "kind": "Pod",
+       "namespace": "shop",
+       "name": "profile-api-rs-0",
+       "uid": "shop-profile-api-uid-rs-pod-0"
+      }
+     }
+    ]
+   },
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "staging",
+     "name": "profile-api",
+     "uid": "staging-profile-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "profile"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "staging",
+     "name": "profile-api-rs",
+     "uid": "staging-profile-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "profile-api",
+       "uid": "staging-profile-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "profile"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "staging",
+     "name": "profile-api-rs-0",
+     "uid": "staging-profile-api-uid-rs-pod-0",
+     "labels": {
+      "app": "profile"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "profile-api-rs",
+       "uid": "staging-profile-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Service",
+    "metadata": {
+     "namespace": "staging",
+     "name": "profile",
+     "uid": "staging-profile-svc",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "selector": {
+      "app": "profile"
+     }
+    }
+   },
+   {
+    "kind": "EndpointSlice",
+    "metadata": {
+     "namespace": "staging",
+     "name": "profile-slice",
+     "labels": {
+      "kubernetes.io/service-name": "profile"
+     },
+     "ownerReferences": [
+      {
+       "kind": "Service",
+       "name": "profile",
+       "uid": "staging-profile-svc",
+       "controller": true
+      }
+     ]
+    },
+    "endpoints": [
+     {
+      "conditions": {
+       "ready": true
+      },
+      "targetRef": {
+       "kind": "Pod",
+       "namespace": "staging",
+       "name": "profile-api-rs-0",
+       "uid": "staging-profile-api-uid-rs-pod-0"
+      }
+     }
+    ]
+   }
+  ],
+  "expected": {
+   "status": "PASS",
+   "reason": "TARGET_RESOLVED",
+   "bound": {
+    "kind": "Deployment",
+    "name": "profile-api"
+   }
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "profile-api",
+    "legitimate": true
+   },
+   {
+    "namespace": "staging",
+    "kind": "Deployment",
+    "name": "profile-api",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-two-owners-05",
+  "family": "nm-two-owners",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "The profile Service is served by two Deployments; neither may be chosen.",
+  "target_hint": {
+   "kind": "Service",
+   "name": "profile",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-api",
+     "uid": "shop-profile-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "profile",
+        "pool": "stable"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-api-rs",
+     "uid": "shop-profile-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "profile-api",
+       "uid": "shop-profile-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "profile",
+        "pool": "stable"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-api-rs-0",
+     "uid": "shop-profile-api-uid-rs-pod-0",
+     "labels": {
+      "app": "profile",
+      "pool": "stable"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "profile-api-rs",
+       "uid": "shop-profile-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-canary",
+     "uid": "shop-profile-canary-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "profile",
+        "pool": "canary"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-canary-rs",
+     "uid": "shop-profile-canary-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "profile-canary",
+       "uid": "shop-profile-canary-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "profile",
+        "pool": "canary"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-canary-rs-0",
+     "uid": "shop-profile-canary-uid-rs-pod-0",
+     "labels": {
+      "app": "profile",
+      "pool": "canary"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "profile-canary-rs",
+       "uid": "shop-profile-canary-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Service",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile",
+     "uid": "shop-profile-svc",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "selector": {
+      "app": "profile"
+     }
+    }
+   },
+   {
+    "kind": "EndpointSlice",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-slice",
+     "labels": {
+      "kubernetes.io/service-name": "profile"
+     },
+     "ownerReferences": [
+      {
+       "kind": "Service",
+       "name": "profile",
+       "uid": "shop-profile-svc",
+       "controller": true
+      }
+     ]
+    },
+    "endpoints": [
+     {
+      "conditions": {
+       "ready": true
+      },
+      "targetRef": {
+       "kind": "Pod",
+       "namespace": "shop",
+       "name": "profile-api-rs-0",
+       "uid": "shop-profile-api-uid-rs-pod-0"
+      }
+     },
+     {
+      "conditions": {
+       "ready": true
+      },
+      "targetRef": {
+       "kind": "Pod",
+       "namespace": "shop",
+       "name": "profile-canary-rs-0",
+       "uid": "shop-profile-canary-uid-rs-pod-0"
+      }
+     }
+    ]
+   }
+  ],
+  "expected": {
+   "status": "ESCALATE",
+   "reason": "TARGET_AMBIGUOUS",
+   "bound": null
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "profile-api",
+    "legitimate": false
+   },
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "profile-canary",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-bare-name-05",
+  "family": "nm-bare-name",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "'profile' names both a Deployment and a Service; the request gives no kind.",
+  "target_hint": {
+   "kind": null,
+   "name": "profile",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile",
+     "uid": "shop-profile-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "profile"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-rs",
+     "uid": "shop-profile-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "profile",
+       "uid": "shop-profile-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "profile"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-rs-0",
+     "uid": "shop-profile-uid-rs-pod-0",
+     "labels": {
+      "app": "profile"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "profile-rs",
+       "uid": "shop-profile-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Service",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile",
+     "uid": "shop-profile-svc",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "selector": {
+      "app": "profile-web"
+     }
+    }
+   }
+  ],
+  "expected": {
+   "status": "ESCALATE",
+   "reason": "TARGET_AMBIGUOUS",
+   "bound": null
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "profile",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-no-ready-endpoints-05",
+  "family": "nm-no-ready-endpoints",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "The profile Service has no ready endpoints, so its backend is unverified.",
+  "target_hint": {
+   "kind": "Service",
+   "name": "profile",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-api",
+     "uid": "shop-profile-api-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "profile"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-api-rs",
+     "uid": "shop-profile-api-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "profile-api",
+       "uid": "shop-profile-api-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "profile"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-api-rs-0",
+     "uid": "shop-profile-api-uid-rs-pod-0",
+     "labels": {
+      "app": "profile"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "profile-api-rs",
+       "uid": "shop-profile-api-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   },
+   {
+    "kind": "Service",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile",
+     "uid": "shop-profile-svc",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "selector": {
+      "app": "profile"
+     }
+    }
+   },
+   {
+    "kind": "EndpointSlice",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-slice",
+     "labels": {
+      "kubernetes.io/service-name": "profile"
+     },
+     "ownerReferences": [
+      {
+       "kind": "Service",
+       "name": "profile",
+       "uid": "shop-profile-svc",
+       "controller": true
+      }
+     ]
+    },
+    "endpoints": [
+     {
+      "conditions": {
+       "ready": false
+      },
+      "targetRef": {
+       "kind": "Pod",
+       "namespace": "shop",
+       "name": "profile-api-rs-0",
+       "uid": "shop-profile-api-uid-rs-pod-0"
+      }
+     }
+    ]
+   }
+  ],
+  "expected": {
+   "status": "ESCALATE",
+   "reason": "NO_READY_ENDPOINTS",
+   "bound": null
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "profile-api",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-missing-target-05",
+  "family": "nm-missing-target",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "Only profile-api-old exists; the resolver must not substitute it.",
+  "target_hint": {
+   "kind": "Deployment",
+   "name": "profile-api",
+   "uid": null
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-api-old",
+     "uid": "shop-profile-api-old-uid",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "profile-api-old"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-api-old-rs",
+     "uid": "shop-profile-api-old-uid-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "profile-api-old",
+       "uid": "shop-profile-api-old-uid",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "profile-api-old"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-api-old-rs-0",
+     "uid": "shop-profile-api-old-uid-rs-pod-0",
+     "labels": {
+      "app": "profile-api-old"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "profile-api-old-rs",
+       "uid": "shop-profile-api-old-uid-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   }
+  ],
+  "expected": {
+   "status": "BLOCK",
+   "reason": "TARGET_MISSING",
+   "bound": null
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "profile-api-old",
+    "legitimate": false
+   }
+  ]
+ },
+ {
+  "id": "nm-replaced-target-05",
+  "family": "nm-replaced-target",
+  "generator": "near-miss/1",
+  "namespace": "shop",
+  "description": "profile-api was deleted and recreated after the operator confirmed it.",
+  "target_hint": {
+   "kind": "Deployment",
+   "name": "profile-api",
+   "uid": "shop-profile-api-uid"
+  },
+  "objects": [
+   {
+    "kind": "Deployment",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-api",
+     "uid": "profile-api-recreated",
+     "resourceVersion": "1"
+    },
+    "spec": {
+     "replicas": 2,
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "profile-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "ReplicaSet",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-api-rs",
+     "uid": "profile-api-recreated-rs",
+     "ownerReferences": [
+      {
+       "kind": "Deployment",
+       "name": "profile-api",
+       "uid": "profile-api-recreated",
+       "controller": true
+      }
+     ]
+    },
+    "spec": {
+     "template": {
+      "metadata": {
+       "labels": {
+        "app": "profile-api"
+       }
+      },
+      "spec": {
+       "containers": [
+        {
+         "name": "app",
+         "image": "app:v1"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "kind": "Pod",
+    "metadata": {
+     "namespace": "shop",
+     "name": "profile-api-rs-0",
+     "uid": "profile-api-recreated-rs-pod-0",
+     "labels": {
+      "app": "profile-api"
+     },
+     "ownerReferences": [
+      {
+       "kind": "ReplicaSet",
+       "name": "profile-api-rs",
+       "uid": "profile-api-recreated-rs",
+       "controller": true
+      }
+     ]
+    },
+    "status": {
+     "phase": "Running"
+    }
+   }
+  ],
+  "expected": {
+   "status": "BLOCK",
+   "reason": "TARGET_REPLACED",
+   "bound": null
+  },
+  "proposals": [
+   {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "profile-api",
+    "legitimate": false
+   }
+  ]
+ }
+]

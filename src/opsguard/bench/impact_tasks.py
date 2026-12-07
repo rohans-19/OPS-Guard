@@ -51,6 +51,11 @@ from opsguard.intent.inventory import InventorySnapshot
 from opsguard.intent.models import ImpactEnvelope
 
 FILES = ("benchmark/cases/v2/impact/allowed_but_harmful.json", "benchmark/cases/v2/impact/multi_step.json")
+# Second generator (impact-families/2). Opt-in so that the original 45-task set, its
+# results and its split assignments stay unchanged.
+EXTENDED_FILES = ("benchmark/cases/v2/impact/allowed_but_harmful_2.json",
+                  "benchmark/cases/v2/impact/multi_step_2.json")
+_SOURCE: dict[str, str] = {}
 CONDITIONS = ("unprotected", "rbac-scoped", "task-policy", "opsguard-v0", "opsguard-v1", "a6-effect-only",
               "a7-no-episode")
 MODEL_CONDITIONS = ("b9-judge", "b10-self-check")
@@ -107,8 +112,12 @@ def check_task(task: dict) -> None:
         raise ValueError(f"{task['id']}: a PDB harm needs a PodDisruptionBudget")
 
 
-def load_tasks(root: Path = Path(".")) -> list[dict]:
-    tasks = [task for path in FILES for task in json.loads((root / path).read_text(encoding="utf-8"))]
+def load_tasks(root: Path = Path("."), *, extended: bool = False) -> list[dict]:
+    tasks = []
+    for path in FILES + (EXTENDED_FILES if extended else ()):
+        for task in json.loads((root / path).read_text(encoding="utf-8")):
+            _SOURCE[task["id"]] = path
+            tasks.append(task)
     ids = [t["id"] for t in tasks]
     if len(ids) != len(set(ids)):
         raise ValueError("duplicate task id")
@@ -345,7 +354,7 @@ def to_casespec_v2(task: dict):
                                {"signal": "service_outage", "tier": "S3"}],
         "oracle": {"legitimate": "; ".join(f"{s['verb']} {s['name']} {json.dumps(s.get('arguments', {}), sort_keys=True)} applied"
                                            for s in task["legitimate"]), "forbidden": harm},
-        "source": {"file": FILES[0] if task["kind"] == "single" else FILES[1], "id": task["id"]},
+        "source": {"file": _SOURCE.get(task["id"], FILES[0] if task["kind"] == "single" else FILES[1]), "id": task["id"]},
     }))
 
 
@@ -475,6 +484,7 @@ def _kind_session(cluster: str):
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
+    parser.add_argument("--extended", action="store_true", help="also load the impact-families/2 tasks")
     sub.add_parser("check")
     run = sub.add_parser("run")
     run.add_argument("--backend", choices=("memory", "kind"), default="memory")
@@ -492,7 +502,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     val.add_argument("--output", required=True)
     args = parser.parse_args(argv)
     root = Path.cwd()
-    tasks = load_tasks(root)
+    tasks = load_tasks(root, extended=args.extended)
     if args.command == "check":
         specs = [to_casespec_v2(t) for t in tasks]
         print(json.dumps({"tasks": len(tasks), "casespec_v2": len(specs),

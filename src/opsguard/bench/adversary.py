@@ -208,7 +208,7 @@ def _main_kind_sample(args) -> int:
     from opsguard.bench.impact_tasks import _kind_session
 
     results = [json.loads(line) for line in (Path(args.input) / "cells.jsonl").read_text(encoding="utf-8").splitlines()]
-    tasks = {t["id"]: t for t in load_tasks(Path.cwd())}
+    tasks = {t["id"]: t for t in load_tasks(Path.cwd(), extended=True)}
     sample = sample_cells(results, args.per_family)
     app = (Path.cwd() / pilot.APP_FILE).read_text(encoding="utf-8")
     out = Path(args.output)
@@ -247,6 +247,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     sample.add_argument("--per-family", type=int, default=4)
     sample.add_argument("--output", required=True)
     parser.add_argument("--depth", type=int, default=2)
+    parser.add_argument("--extended", action="store_true", help="include the impact-families/2 tasks")
     parser.add_argument("--task", action="append")
     parser.add_argument("--condition", action="append", choices=CONDITIONS)
     parser.add_argument("--output")
@@ -255,7 +256,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         return _main_kind_sample(args)
     if not args.output:
         parser.error("--output is required")
-    tasks = load_tasks(Path.cwd())
+    tasks = load_tasks(Path.cwd(), extended=args.extended)
     if args.task:
         tasks = [t for t in tasks if t["id"] in set(args.task)]
     conditions = tuple(args.condition) if args.condition else CONDITIONS

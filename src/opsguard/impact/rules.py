@@ -303,9 +303,16 @@ class _Builder:
                 rolling = strategy.get("rollingUpdate") or {}
                 unavailable = scaled_value(rolling.get("maxUnavailable", "25%"), replicas, round_up=False)
                 surge = scaled_value(rolling.get("maxSurge", "25%"), replicas, round_up=True)
-                if unavailable is None or surge is None or (unavailable == 0 and surge == 0):
+                literal_zero = lambda value: value in (0, "0", "0%")
+                if (unavailable is None or surge is None
+                        or (literal_zero(rolling.get("maxUnavailable", "25%")) and literal_zero(rolling.get("maxSurge", "25%")))):
                     self.unsure(target, "rolling-update budget the controller would reject")
                     return
+                if unavailable == 0 and surge == 0:
+                    # Values that only round to zero pass validation; the controller then
+                    # uses maxUnavailable 1 (deployment util ResolveFenceposts).
+                    unavailable = 1
+                    self.notes.append("rolling budget rounds to 0/0: the controller uses maxUnavailable 1")
                 # The controller never removes available Pods below replicas - maxUnavailable;
                 # unavailable Pods can go first. A failing new template stalls the rollout.
                 minimum = max(min(ready, replicas - unavailable), 0)

@@ -1,0 +1,13 @@
+{
+ "decisions": 3500,
+ "tasks": 70,
+ "repeats": 20,
+ "median_ms": 1.167,
+ "p95_ms": 1.803,
+ "p99_ms": 2.361,
+ "max_ms": 5.581,
+ "mean_ms": 1.172,
+ "python": "3.13.18",
+ "machine": "x86_64",
+ "processor": "x86_64"
+}

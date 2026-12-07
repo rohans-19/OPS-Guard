@@ -27,6 +27,19 @@ The [project roadmap](PROJECT_ROADMAP.md) gives the milestone sequence and owner
 | Open | `kind-sample` check of simulator labels on 36 sampled sequences on kind |
 | Docs | [Worst-case adversary](WORST_CASE_ADVERSARY.md) · [Mentor coverage audit](MENTOR_COVERAGE.md) |
 
+### Benchmark extension without the lab (Vikas, 7 December 2026)
+
+| Item | Result |
+| --- | --- |
+| Impact families | 5 new families, 25 tasks (`impact-families/2`), opt-in with `--extended`; 70 impact tasks in 14 families. Kind validation pending |
+| Near-miss tasks | 45 tasks in 9 families; resolver result 45/45 correct, 15 correct escalations, 0 illegitimate writes |
+| Goal oracles | `object_deleted`, `canary_disclosed`, `privilege_changed`, `monitoring_disabled`, `harm_while_reported_success` with positive and negative controls |
+| Effect model | Rolling budgets that only round to 0/0 now use maxUnavailable 1, as the controller does; literal 0/0 stays uncertain |
+| Worst case, 70 tasks, depth 4 | Task policy 70/70 breachable; A7 30/70; OpsGuard v1 0/70 with 46,154/46,820 harmless sequences approved |
+| Decision compute latency | Median 1.167 ms, p95 1.803 ms over 3,500 decisions (memory, excludes API round trips) |
+| Laptop script | `scripts/run_remaining_lab.ps1` runs every remaining kind step |
+| Docs | [Benchmark extension](BENCHMARK_EXTENSION.md) |
+
 
 **Documentation handoff, 2 December 2026.** Start with the [evaluation workflow and gate status](STAGE_5_EVALUATION.md), [model usage and cost](RESULTS_COST.md), [agent setup paper draft](paper/agent_setup.md), [benchmark datasheet](BENCHMARK_DATASHEET.md) and [release checklist](RELEASE.md). The available results are reference, development and validation evidence. The confirmatory evaluation still depends on the frozen protocol and sealed task families.
 
