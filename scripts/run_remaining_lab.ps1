@@ -14,7 +14,7 @@ param(
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path -Parent $PSScriptRoot)
 $env:PYTHONUNBUFFERED = "1"
-$Branch = "feat/vikas-worst-case-adversary"
+$Branch = "feat/worst-case-adversary-and-benchmark-extension"
 $Py = ".\.venv\Scripts\python.exe"
 $Stamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $Out = "results\remaining-$Stamp"

@@ -1,6 +1,6 @@
 # Benchmark extension, goal oracles and decision latency (7 December 2026)
 
-Work done without the live lab on branch `feat/vikas-worst-case-adversary`. Everything here is development material. Items that still need kind are listed at the end with the one script that runs them.
+Work done without the live lab on branch `feat/worst-case-adversary-and-benchmark-extension`. Everything here is development material. Items that still need kind are listed at the end with the one script that runs them.
 
 ## New impact families (generator `impact-families/2`)
 
