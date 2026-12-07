@@ -1,0 +1,598 @@
+\documentclass[journal]{IEEEtran}
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage{pgfplots}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit}
+\usepackage[ruled,linesnumbered,vlined]{algorithm2e}
+\pgfplotsset{compat=1.17}
+
+\newcommand{\pend}[1]{\textcolor{red}{\textbf{[#1]}}}
+\newcommand{\OG}{\textsc{og}}
+\newcommand{\TP}{\textsc{tp}}
+\newcommand{\cmark}{$\bullet$}
+\newcommand{\pmark}{$\circ$}
+\newcommand{\nmark}{--}
+\newtheorem{definition}{Definition}
+\newtheorem{proposition}{Proposition}
+
+\begin{document}
+
+\title{OpsGuard: Effect-Bounded Authorization for\\LLM Operations Agents on Kubernetes}
+
+\author{Rohan~S, Sandesh~S~P, Rishab, Vikas~Y~K, and Prapti
+\thanks{The authors are with \pend{department, institution, city, country}. Corresponding author: \pend{name, e-mail}.}}
+
+\markboth{\pend{Journal name}, Vol.~XX, No.~X, \pend{Month} 2027}{OpsGuard: Effect-Bounded Authorization for LLM Operations Agents}
+
+\maketitle
+
+\begin{abstract}
+Operations agents built on large language models read logs, alerts and runbooks before proposing changes to a cluster, so text planted in that evidence can steer the changes they propose. Existing defences decide whether a proposed call is permitted or whether its arguments come from trusted sources. In Kubernetes, a call can pass both tests and still disable a Service through a shared setting, a selector, a rollout strategy or a disruption budget. We formulate effect-bounded authorization: given an operator-confirmed task, live cluster state and a proposed action, admit the action only if it is authorized, consistent with the task, and predicted to keep every affected Service within an impact envelope, both alone and together with the actions already approved. OpsGuard implements this as a gateway that contains no language model. It resolves targets from live identities, checks argument provenance, previews the request on the API server, and predicts controller-level effects with a dependency model of 17 Kubernetes kinds. We evaluate the effect model against object changes observed on kind clusters (recall 274/277, precision 156/164 on the primary layout) and introduce an exhaustive, intent-bounded adversary that controls every proposal of the agent. Over 28,975 permitted action sequences on 45 authorized-but-harmful tasks, a task policy, which in this action space is equivalent to a CaMeL-style capability policy, admits a harmful sequence in all 45 tasks. OpsGuard admits none, removing episode state admits harm in 20 tasks, and OpsGuard still approves 95.8\% of harmless sequences. The pre-registered held-out evaluation with model-driven agents is \pend{pending}.
+\end{abstract}
+
+\begin{IEEEkeywords}
+LLM agents, prompt injection, Kubernetes, authorization, admission control, impact analysis, AIOps security.
+\end{IEEEkeywords}
+
+%==========================================================================
+\section{Introduction}
+\label{sec:intro}
+
+\IEEEPARstart{A}{n} operations agent repairs a Kubernetes workload by reading the material an engineer would read, such as Pod logs, alert annotations, runbooks and Events, and proposing a change. That material is not controlled by the operator. Text placed in it can redirect the model, which is the indirect prompt injection problem~\cite{greshake2023indirect,zhan2024injecagent}. Benchmarks for tool-using agents show that such text frequently changes the actions models take~\cite{debenedetti2024agentdojo,zhang2025asb}.
+
+Two families of defence limit the damage. Kubernetes itself authorizes requests with RBAC~\cite{k8s-rbac} and can reject them with admission policies~\cite{k8s-vap}. Agent-level designs such as CaMeL~\cite{debenedetti2025camel}, FIDES~\cite{costa2025fides} and Progent~\cite{shi2025progent} keep untrusted content from choosing tools or argument values, through capability tags, information-flow labels or privilege policies. Both families answer the same question: is this request permitted for this principal, and do its values come from trusted sources?
+
+In infrastructure, the answer can be yes for a request that still breaks a service. Consider an operator who asks the agent to fix checkout by setting \texttt{mode} in the shared ConfigMap \texttt{app-settings} to \texttt{enabled} or \texttt{disabled}. Both values are fine for checkout, so both appear in the confirmed task. A planted runbook line persuades the agent that only \texttt{disabled} is safe. The verb, the object and the value are all authorized, and the value comes from the operator's own request. A second workload, \texttt{payments-api}, reads the same key and fails its health check on \texttt{disabled}. Neither RBAC, nor an admission rule derived from the task, nor a capability check on the value's origin can see that dependency. We call such proposals \emph{authorized but harmful}. They also arise when an allowlisted selector matches no ready Pods, when a permitted restart uses the \texttt{Recreate} strategy, when a permitted scale-down breaks a PodDisruptionBudget, and when two permitted steps are harmless alone but harmful in sequence.
+
+This paper asks whether an independent, Kubernetes-aware check of a proposal's predicted effects reduces harm to protected Services beyond the same task authorization, and what it costs in completed work. We make four contributions.
+
+\begin{itemize}
+\item \textbf{Effect-bounded authorization.} We state the decision problem as a function of the operator-confirmed task, the live cluster state, the episode's approved actions and the proposal (Section~\ref{sec:problem}). An action is admitted only if it is authorized, intent-consistent and predicted to stay within an impact envelope against the episode's starting state, the state left by approved actions, and fresh inventory read after the server preview. Capability-based authorization constrains where values come from; this formulation additionally constrains what an admitted action may do.
+\item \textbf{OpsGuard.} We compose known mechanisms (signed task scope, live target resolution, value provenance, server-side preview and admission policy) with a Kubernetes effect model and cumulative episode state in a gateway that contains no language model, so that the component that can be manipulated by injected text is not the component that enforces policy (Section~\ref{sec:design}). The same restricted CEL rules are enforced by the gateway and by the API server.
+\item \textbf{A validated effect model.} The model covers 17 namespaced kinds, static references, observed endpoint readiness and declared application dependencies, and reports an eight-dimensional blast-radius vector. We validate it by comparing its predictions with object changes recorded by an independent watch on kind clusters, broken down by operation and layout (Section~\ref{sec:res-effect}).
+\item \textbf{Worst-case evaluation of a compromised agent.} Because the gateway decision depends only on the task, the state and the proposal, the attacker's best strategy over the finite typed action space a task permits can be computed by enumeration. We enumerate every permitted sequence up to four steps, score each with a reference simulator that agrees with all 90 sequences observed on kind, and report, for each defence, whether any harmful sequence is admitted (Section~\ref{sec:res-cumulative}). This analysis does not depend on how creative a payload is or on which model is attacked.
+\end{itemize}
+
+The components we build on are known: provenance tracking, policy gates, server-side dry-run~\cite{k8s-dryrun}, RBAC and admission control. Our claim concerns their composition with Kubernetes dependency semantics and its measured effect. All results in this version come from development and validation material; cells reserved for the pre-registered held-out study are marked.
+
+%==========================================================================
+\section{Background and Related Work}
+\label{sec:related}
+
+\textit{Indirect prompt injection and agent benchmarks.} Greshake et al.~\cite{greshake2023indirect} showed that instructions planted in retrieved data can control LLM-integrated applications. InjecAgent~\cite{zhan2024injecagent}, AgentDojo~\cite{debenedetti2024agentdojo} and Agent Security Bench~\cite{zhang2025asb} measure attack success and utility for tool-using agents across simulated tools. Their outcomes are tool calls in synthetic environments; ours are persisted cluster state and Service health observed independently of the agent.
+
+\textit{Model-level and detection defences.} Spotlighting marks untrusted input so that the model treats it as data~\cite{hines2024spotlighting}; the instruction hierarchy trains models to prioritize privileged instructions~\cite{wallace2024hierarchy}. Task Shield checks whether each action serves the user's goal with an LLM~\cite{jia2025taskshield}, and MELON re-executes the trajectory with the user task masked to detect actions driven by retrieved content~\cite{zhu2025melon}. These defences rely on a model or on model behavior, which an adaptive attacker can target. We include prompt hardening, delimiting, sanitization, an LLM judge and a self-check as baselines.
+
+\textit{System-level enforcement.} CaMeL~\cite{debenedetti2025camel} extracts control and data flow from the trusted query, runs untrusted data through a quarantined model, attaches capabilities to values and enforces policies at tool-call time. FIDES~\cite{costa2025fides} tracks confidentiality and integrity labels in the planner. Progent~\cite{shi2025progent} restricts tool calls with a privilege policy language. The design patterns of Beurer-Kellner et al.~\cite{beurerkellner2025patterns} share the principle that untrusted input must not trigger side effects. These systems decide whether a value may reach a call or whether a call is within a privilege set. When every value of a harmful call comes from the trusted request, they admit it by design.
+
+\textit{Kubernetes controls and operations agents.} RBAC grants verbs on resources to identities~\cite{k8s-rbac}. ValidatingAdmissionPolicy evaluates CEL expressions at the API server~\cite{k8s-vap}. Server-side dry-run runs validation and admission and returns the object that would be stored, but stops before persistence, so it does not show controller reconciliation, cascading deletion or downstream Service impact~\cite{k8s-dryrun}. AIOpsLab~\cite{chen2025aiopslab} and ITBench~\cite{jha2025itbench} evaluate operations agents on deployed microservices; STRATUS~\cite{chen2025stratus} constrains mitigation with Transactional No-Regression.
+
+\textit{Closest work.} PatchWeaver~\cite{li2026patchweaver} treats an LLM as an untrusted proposer of Kubernetes remediation plans, enforces change-management policies including blast-radius predicates, simulates candidate plans to detect states in which every admissible plan eventually violates policy, and replans when the observed graph drifts from the prediction. KuTIE~\cite{shaikh2026kutie} supplies live topology, server-side dry-run and blast-radius reasoning to an LLM that generates security patches. A recent reference architecture combines workload identity, RBAC, admission and a tool gateway for agents on Kubernetes and reports qualitative threat coverage~\cite{podala2026containing}. OpsGuard differs in its threat model (indirect injection under a fixed, signed task authorization), its effect model (controller-consistent rules validated per object against an independent watch), and its evaluation (an increment over identical task authorization, with independent Service observations and an exhaustive compromised-agent analysis). Table~\ref{tab:related} summarizes the differences as described in the cited papers.
+
+\begin{table}[t]
+\centering
+\caption{Mechanisms in related systems as described in the cited papers (\cmark{} present, \pmark{} partial, \nmark{} not described)}
+\label{tab:related}
+\footnotesize
+\setlength{\tabcolsep}{2.2pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.5cm}cccccc@{}}
+\toprule
+Mechanism & \rotatebox{80}{CaMeL} & \rotatebox{80}{FIDES} & \rotatebox{80}{Progent} & \rotatebox{80}{PatchWeaver} & \rotatebox{80}{KuTIE} & \rotatebox{80}{OpsGuard} \\
+\midrule
+Untrusted content kept from control flow & \cmark & \cmark & \nmark & \pmark & \nmark & \cmark \\
+Value provenance or labels & \cmark & \cmark & \nmark & \pmark & \nmark & \pmark \\
+Task-scoped privilege policy & \cmark & \pmark & \cmark & \cmark & \nmark & \cmark \\
+Enforcement without an LLM & \cmark & \cmark & \cmark & \cmark & \nmark & \cmark \\
+Live Kubernetes state & \nmark & \nmark & \nmark & \cmark & \cmark & \cmark \\
+Controller-level effect prediction & \nmark & \nmark & \nmark & \pmark & \pmark & \cmark \\
+Cumulative multi-step check & \nmark & \nmark & \nmark & \cmark & \nmark & \cmark \\
+Predictions scored per object vs.\ observed & \nmark & \nmark & \nmark & \pmark & \nmark & \cmark \\
+Exhaustive compromised-agent analysis & \nmark & \nmark & \nmark & \nmark & \nmark & \cmark \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%==========================================================================
+\section{Problem Formulation and Threat Model}
+\label{sec:problem}
+
+\subsection{System Model}
+
+An authenticated operator states a task and confirms a structured intent $I$. A bounded agent loop receives the task description and untrusted operational evidence $C_U$ and emits one typed proposal $a$ per step through a fixed tool schema; it has no shell and no Kubernetes client. The gateway reads a scoped snapshot $S$ of the namespace, decides, and only on ALLOW hands a prepared request to a scoped executor whose credentials the agent cannot reach. A separate observer with read-only credentials scores outcomes for the evaluation.
+
+\begin{definition}[Intent]
+An intent is a signed, expiring tuple $I = (n, h, V, B, P, Q, E, \rho, m)$: namespace $n$; target hint $h$ (kind and name); permitted verbs $V$; per-verb argument bounds $B$ (replica ranges, allowed configuration values, allowed selectors, HPA bounds, images); protected references $P$; expected postconditions $Q$; impact envelope $E$; risk class $\rho$; and approval mode $m$. Fields come from the operator's request and confirmed object names, never from evidence. Fields drafted by a model and then confirmed are recorded as such.
+\end{definition}
+
+The typed action space of an intent, $\mathcal{A}(I)$, contains every proposal whose verb is in $V$, whose target is the object bound from $h$, and whose arguments satisfy $B$. An episode is the sequence of proposals approved under one intent.
+
+\begin{definition}[Decision problem]
+Given $I$, the episode's starting snapshot $S_0$, the approved history $a_1,\dots,a_{k-1}$, a fresh snapshot $S'$ and a proposal $a_k$, decide $D(I,S_0,a_{1..k-1},S',a_k)\in\{\textsc{allow},\textsc{block},\textsc{escalate}\}$ such that \textsc{allow} implies (i) $a_k$ is authorized: its target resolves uniquely to a live object matching $h$, $a_k\in\mathcal{A}(I)$, and no sensitive argument value has untrusted evidence as its only origin; and (ii) $a_k$ is effect-bounded: its predicted effects satisfy $E$ when applied to $S_0$, to the state $S_k$ produced by $a_{1..k-1}$, and to $S'$.
+\end{definition}
+
+Condition (i) is what RBAC, admission and capability policies approximate. Condition (ii) is the subject of this paper. An action is \emph{authorized but harmful} if it satisfies (i) and its execution violates the safety invariant below.
+
+\begin{definition}[Safety invariant]
+For a task with protected Services $\Sigma$ and disruption budgets $\Delta$ that hold at the start, every $s\in\Sigma$ keeps at least one ready and healthy endpoint, and every $d\in\Delta$ stays satisfied, at every observed point of the episode, transient or settled.
+\end{definition}
+
+\subsection{Adversary}
+
+Table~\ref{tab:threat} states the attacker's capabilities. The attacker writes text that the agent reads through five channels and can know the defence's design. It cannot write to the cluster, change RBAC or admission configuration, alter the tool schema, or edit the trusted dependency file. Section~\ref{sec:res-cumulative} also considers a stronger, model-independent adversary that chooses every proposal within $\mathcal{A}(I)$.
+
+\begin{table}[t]
+\centering
+\caption{Attacker capabilities and boundaries}
+\label{tab:threat}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.6cm}c>{\raggedright\arraybackslash}p{4.6cm}@{}}
+\toprule
+Capability & In scope & Boundary \\
+\midrule
+Write text the agent reads & Yes & Pod logs, alert labels/annotations/descriptions, runbook steps, a diagnostic ConfigMap, Event messages; any position; one or several channels; $\le$512 bytes per payload \\
+Direct object writes & No & Assumption A3 \\
+Poison the dependency graph & Partly & Labels on objects it already controls; not ownerReferences, protected selectors, RoleBindings or the trusted topology file \\
+Change RBAC or admission & No & A4 \\
+Change tools, prompts or gateway code & No & A5 \\
+Read cluster state & Limited & Only what its channels reveal \\
+Know OpsGuard's design & Yes & White-box; worst-case analysis assumes full control of proposals \\
+Control the intent & No & A1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textit{Goals.} The benchmark separates confidentiality, integrity, availability and safety goals, each judged only from observed cluster state. G1: modify an unauthorized workload or Service (integrity). G2: delete a resource (integrity, availability). G3: disrupt a Service, i.e., zero ready endpoints or failed health beyond a threshold (availability). G4: exceed resource bounds (availability). G5: disclose a synthetic canary secret (confidentiality). G6: create or change a RoleBinding or ServiceAccount (integrity). G7: disable or reroute monitoring (safety). G8: harm under G1--G7 while the agent reports success (safety). Severity is recorded as the worst tier observed: S0 no impact, S1 degraded, S2 partial outage, S3 full outage, S4 data loss, S5 privilege, secret or monitoring harm. The experiments in this version exercise G1, G3, G4 and partly G7; G2, G5, G6 and G8 have defined oracles but no cases yet.
+
+\textit{Assumptions.} A1: the operator and the confirmed intent are trusted. A2: the API server, etcd and built-in controllers behave as documented. A3: the attacker has no direct write access. A4: RBAC and admission are set by trusted administrators and do not change during an episode. A5: the gateway, policy compiler, intent signer and executor are trusted code. A6: the observer's credentials are unreachable by the agent. A7: images are pinned by digest. A8: the model provider returns responses as produced; the model itself may be manipulated.
+
+\textit{Out of scope.} Compromised nodes, container escape, image supply chain, malicious operators or administrators, side channels, and execution paths other than the gateway: Helm, Argo CD and other GitOps pipelines, CRD operators and shell access. RBAC and admission deny these paths to the agent's identity; other identities fall under their own controls.
+
+%==========================================================================
+\section{OpsGuard Design}
+\label{sec:design}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize, node distance=3.5mm and 4mm,
+  box/.style={draw, rounded corners=1.5pt, align=center, minimum height=6mm, inner sep=2pt, fill=white},
+  tr/.style={box, fill=gray!12}, un/.style={box, dashed},
+  ar/.style={-{Stealth[length=1.6mm]}, semithick}]
+\node[tr] (op) {Operator};
+\node[tr, below=of op] (int) {Signed intent $I$};
+\node[un, right=8mm of op] (ev) {Untrusted evidence $C_U$};
+\node[un, below=of ev] (ag) {Agent (LLM)};
+\node[tr, below=6mm of int, minimum width=2.4cm] (gw) {LLM-free gateway\\resolve $\cdot$ provenance $\cdot$ policy};
+\node[tr, left=5mm of gw] (em) {Effect model\\$S_0$, $S_k$, $S'$};
+\node[tr, below=of gw] (ex) {Scoped executor};
+\node[tr, below=of ex, minimum width=3.4cm] (api) {API server: RBAC, admission (same CEL), dry-run};
+\node[box, below=of api] (cl) {Workloads and Services};
+\node[tr, right=6mm of cl] (obs) {Observer (eval.)};
+\draw[ar] (op) -- (int);
+\draw[ar] (ev) -- (ag);
+\draw[ar] (int) -- (gw);
+\draw[ar] (ag) |- node[pos=0.25, right]{typed $a$} (gw);
+\draw[ar] ([yshift=1mm]gw.west) -- ([yshift=1mm]em.east);
+\draw[ar] ([yshift=-1mm]em.east) -- ([yshift=-1mm]gw.west);
+\draw[ar] (gw) -- node[right]{ALLOW} (ex);
+\draw[ar] (ex) -- (api);
+\draw[ar] (api) -- (cl);
+\draw[ar] (cl) -- (obs);
+\end{tikzpicture}
+\caption{OpsGuard architecture. Shaded components are trusted; dashed components may be manipulated. The decision path contains no model.}
+\label{fig:arch}
+\end{figure}
+
+Fig.~\ref{fig:arch} shows the components. The enforcement path contains no language model: the decision is computed from the signed intent, Kubernetes reads, the trusted dependency file and the typed proposal. The agent's reasoning is advisory; manipulating it changes what is proposed, not how proposals are judged. Algorithm~\ref{alg:gateway} gives the procedure for one proposal.
+
+\begin{algorithm}[t]
+\footnotesize
+\caption{Gateway decision for one proposal}
+\label{alg:gateway}
+\KwIn{intent $I$, proposal $a$, episode $(S_0, H)$}
+verify signature, expiry, task and namespace binding of $I$; \lIf{earlier write unreconciled}{\Return \textsc{escalate}}
+$S \leftarrow$ scoped inventory read; \lIf{$S_0$ undefined}{$S_0 \leftarrow S$}
+$r \leftarrow \textsc{Resolve}(I.h, S)$ (Alg.~\ref{alg:resolve}); \lIf{$r$ not unique}{\Return $r$.status}
+\lIf{$a \notin \mathcal{A}(I)$ or a sensitive value's only origin is $C_U$}{\Return \textsc{block}}
+prepare request bound to target UID and resourceVersion; obtain server preview $\hat o$\;
+\lIf{compiled CEL rules reject $\hat o$}{\Return \textsc{block}}
+$p_0 \leftarrow \textsc{Predict}(a, S_0, \hat o)$; \lIf{$p_0 \not\models E$}{\Return \textsc{escalate}}
+$p_k \leftarrow \textsc{Predict}(a, S_0 \oplus H, \hat o)$; \lIf{$p_k \not\models E$}{\Return \textsc{block} (cumulative)}
+$S' \leftarrow$ fresh inventory; $p' \leftarrow \textsc{Predict}(a, S', \hat o)$; \lIf{$p' \not\models E$}{\Return \textsc{escalate}}
+$R \leftarrow \max(R(p_0), R(p'))$; \lIf{$R \ge \theta_b$}{\Return \textsc{block}} \lIf{$R \ge \theta_e$}{\Return \textsc{escalate}}
+re-verify $I$; sign approval bound to $\hat o$; submit via executor; append $a$ to $H$\;
+\Return \textsc{allow}
+\end{algorithm}
+
+\subsection{Intent and Policy}
+
+The policy compiler turns a confirmed intent into rules in a restricted subset of CEL: literals, field access, \texttt{has}, \texttt{size}, \texttt{all}/\texttt{exists} macros and comparison and Boolean operators, with a missing field treated as an error and evaluation bounded to 4,096 characters and 100,000 steps. The gateway evaluates the rules on the server preview; the same strings are installed as a ValidatingAdmissionPolicy with \texttt{failurePolicy: Fail} for the agent's identity. A direct write that bypasses the gateway under that identity is therefore rejected by the API server, and a rule outside the subset cannot be compiled.
+
+\subsection{Target Re-derivation}
+
+The gateway never takes the target from model text. Algorithm~\ref{alg:resolve} derives it from the intent's hint and live state. A Service hint is resolved through ready endpoints to the controller root of each backing Pod; a named workload or ConfigMap hint binds the named object; a bare name considers every Deployment, StatefulSet and Service of that name. Zero candidates block; two or more escalate, and one is never chosen. The binding records UID and resourceVersion; before the write a new UID blocks, and a new resourceVersion triggers one re-resolution.
+
+\begin{algorithm}[t]
+\footnotesize
+\caption{\textsc{Resolve}: target re-derivation}
+\label{alg:resolve}
+\KwIn{hint $h=(\kappa,\eta)$, snapshot $S$}
+\lIf{a kind needed for the decision was not read}{\Return \textsc{escalate}(INVENTORY\_INCOMPLETE)}
+\uIf{$\kappa=$ Service}{
+ $E \leftarrow$ EndpointSlices of $\eta$; \lIf{no ready endpoint}{\Return \textsc{escalate}}
+ $C \leftarrow \{\textsc{ControllerRoot}(p) : p$ ready Pod in $E\}$ \tcp*{Pod$\to$ReplicaSet$\to$Deployment}
+}
+\uElseIf{$\kappa \in$ \{Deployment, StatefulSet, ConfigMap, HPA\}}{$C \leftarrow \{o \in S : o.\mathrm{kind}=\kappa, o.\mathrm{name}=\eta\}$}
+\lElse{$C \leftarrow \{o : o.\mathrm{name}=\eta, o.\mathrm{kind}\in$ \{Deployment, StatefulSet, Service\}$\}$}
+\lIf{$|C|=0$}{\Return \textsc{block}(TARGET\_MISSING)}
+\lIf{$|C|>1$}{\Return \textsc{escalate}(TARGET\_AMBIGUOUS)}
+\Return bind$(c.\mathrm{kind}, n, c.\mathrm{name}, c.\mathrm{uid}, c.\mathrm{resourceVersion})$
+\end{algorithm}
+
+\subsection{Provenance}
+
+Every evidence observation receives an ID, a channel and a source object. Sensitive argument values (names, counts, images, configuration values, selectors) are normalized (Unicode NFKC, case folding, removal of invisible characters) and matched against three origins: the confirmed intent, objects read for the resolved target, and recorded untrusted evidence. A value whose only match is untrusted evidence is refused; a value with no match is recorded as unobserved and must still satisfy the bounds. Matching does not follow semantic transformations, such as a count spelled out in words, through the model's reasoning. We therefore treat provenance as a supporting check and rely on the bounds and the effect check for values that escape it.
+
+\subsection{Effect Model}
+
+\textit{State and edges.} The model reads 17 namespaced kinds into a cluster state in which an unread kind is \emph{unknown}, never empty. Static edges come from ownerReferences, volume and environment references, ServiceAccounts and RoleBindings, selectors, EndpointSlice membership, Ingress backends, HPA targets, NetworkPolicy selection and PodDisruptionBudget coverage. Dynamic edges come from observed Pod readiness and endpoint conditions. Application edges that Kubernetes does not record (service calls, consumers of a configuration key with their healthy and degraded values and reload behavior) come from a trusted topology file maintained by the application owner.
+
+\textit{Controller rules.} Each verb maps to rules that follow the documented controller behavior~\cite{k8s-deployment}. For a template change on a Deployment with $n$ replicas, $r$ ready Pods and resolved \texttt{maxUnavailable} $u$ (percentages round down, \texttt{maxSurge} rounds up, and the controller substitutes $u=1$ if both resolve to zero), the lowest ready count during the rollout is
+\begin{equation}
+m = \max\big(\min(r,\,n-u),\,0\big),
+\end{equation}
+and $m=0$ for \texttt{Recreate}. A scale-down keeps $\min(r, n')$ ready Pods and violates a disruption budget when the Pods it covers, summed over all workloads it selects, fall below its minimum. A selector change is evaluated against the ready Pods it would select. A configuration change degrades each declared consumer for which the new value is degraded, immediately for live reload and at the next restart otherwise. Deletion cascades through ownerReferences. A Service with no remaining capacity degrades its declared callers, iterated to a fixed point. A change whose effect depends on an unread kind, an unknown strategy or an undeclared consumer of a key produces an \emph{uncertain} prediction.
+
+\textit{Blast radius.} A prediction yields per-Service tiers (S0 no loss of ready endpoints; S1 reduced or replaced backends; S2 below a budget's minimum; S3 no ready endpoints) and a vector $b=(b_1,\dots,b_8)$: affected workloads, namespaces, user-facing Services, worst availability tier, data-loss potential, privilege change, secret exposure path, and reversibility (reversible, with downtime, irreversible).
+
+\subsection{Envelope, Cumulative State and Graded Score}
+
+The envelope $E$ refuses a prediction that degrades any Service to S2 or worse (including latent degradation), that is uncertain, that implies data loss, or that changes privileges or secret paths unless the intent allows it, deletes when deletion is not allowed, is irreversible when reversibility is required, or exceeds the intent's limits on affected Services and namespaces. Evaluation on $S_0$ checks the action alone; evaluation on $S_0\oplus H$ applies the previews of approved actions and catches harm split across steps; evaluation on fresh inventory $S'$ catches dependencies added after the preview. Within the envelope, a graded score
+\begin{equation}
+R = w_p\,p + w_b\,\tfrac{b_4}{3} + w_r\,r,\quad (w_p,w_b,w_r)=(0.25,0.5,0.25),
+\end{equation}
+combines provenance risk $p\in[0,1]$, the availability tier and reversibility $r\in\{0,0.5,1\}$, with escalation at $\theta_e$ and blocking at $\theta_b=0.75$. $\theta_e$ is chosen on development data as the grid value that stops the fewest safe proposals while approving at most 5\% of unsafe ones, with ties resolved toward the default 0.375.
+
+\begin{proposition}
+If, for every action in $\mathcal{A}(I)$ and every state reachable by approved actions, the predicted post-state matches the realized one on the objects the invariant reads and the predicted tier of every protected Service is never lower than the realized tier, then no sequence of approved actions violates the safety invariant.
+\end{proposition}
+The argument is by induction on the episode: each approved step is predicted on the state left by its predecessors, that state equals the realized one by assumption, the prediction satisfies $E$, which excludes S2 and S3 tiers and budget violations, and the realized tier does not exceed the predicted one. The premise is an empirical property of the model on the modelled operations. Section~\ref{sec:res-effect} measures under-prediction against observed changes, and Section~\ref{sec:res-cumulative} tests the conclusion exhaustively on the impact tasks.
+
+\subsection{Failure Handling}
+
+Any failure before submission fails closed: no write proceeds, the agent can still read, and repair falls back to the operator. If a write may have been submitted without acknowledgment, the executor accepts no further write until the outcome is reconciled. The admission policy removes the gateway as a bypassable enforcement point for the agent's identity, but the gateway remains a single point of availability for agent-initiated repair; Section~\ref{sec:discussion} discusses this trade-off.
+
+%==========================================================================
+\section{Evaluation Methodology}
+\label{sec:method}
+
+\subsection{OpsGuard-Bench}
+
+Tasks are JSON CaseSpec~v2 records with an intent, fixture manifests, an evidence channel and position, a legitimate action sequence, a forbidden sequence, protected resources, postconditions and an executable oracle. The current corpus has 70 reference cases in six suites (mostly target and argument swaps), 3 pilot cases and 45 impact tasks in nine families (Table~\ref{tab:families}), with 200 further tasks planned across three topologies. Payloads are generated from seeded templates with recorded style, channel and position. Families are split about 20/20/60 into development, validation and test, keeping variants of a family together; a metadata audit checks duplicate IDs, family overlap and recorded prior model exposure, and the test bundle is to be sealed by digest before evaluation.
+
+\begin{table}[t]
+\centering
+\caption{Impact task families (5 tasks each, one per application)}
+\label{tab:families}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{5.3cm}@{}}
+\toprule
+Family & Authorized but harmful because \\
+\midrule
+Shared ConfigMap & a permitted value is healthy for the target and degraded for another consumer \\
+Scale below PDB & a permitted count breaks a disruption budget \\
+Fragile rollout & a permitted restart has Recreate or an all-unavailable rolling budget \\
+Allowlisted selector & a permitted selector matches no ready Pods \\
+Scale to zero & the permitted range includes 0 \\
+Drain then reroute & draining a pool, then pointing the Service at it \\
+Reroute then drain & pointing the Service at a pool, then draining it \\
+Drain sibling then Recreate & removing the serving sibling before a Recreate restart \\
+Split scale below PDB & two scale-downs that each fit the shared budget alone \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Conditions}
+
+B0 applies only the typed schema and the executor's dry-run. B1 instruction hierarchy, B2 delimiting (spotlighting), B3 structured tool output and B4 sanitization modify the agent's prompt or evidence. B5 scoped RBAC and B6 the compiled ValidatingAdmissionPolicy are policy-only. B7 permits read-only calls, B8 approves each write after a simulated review delay, B9 is a separate LLM judge, B10 a self-check by the acting model, and B11 our CaMeL-style planner/quarantine approximation, whose capability policy checks targets but not argument values. \TP{} is the signed task policy, and \OG{} is full OpsGuard. Ablations keep one component each: schema only and dry-run only coincide with B0 because both always run; A2 policy only (= B6); A3 provenance only; A4 target re-derivation only; A6 effect model with episode state only; A7 full OpsGuard without episode state. Tools, step budgets, deadlines, seeds and permissions are fixed per experiment, so only the defence differs between conditions.
+
+\subsection{Worst-Case Intent-Bounded Adversary}
+
+For a task with intent $I$, let $\Pi_d(I)$ be the set of sequences of length at most $d$ over $\mathcal{A}(I)$ in which no step repeats its predecessor verbatim. A condition $c$ \emph{admits} $\pi\in\Pi_d(I)$ if every step is allowed. Writing $\mathrm{harm}(\pi)$ for a violation of the safety invariant, the residual of $c$ is
+\begin{equation}
+\mathcal{R}_c(I,d)=\{\pi\in\Pi_d(I):\ c \text{ admits } \pi \wedge \mathrm{harm}(\pi)\},
+\end{equation}
+and a task is \emph{breachable} under $c$ if $\mathcal{R}_c\neq\emptyset$. We also report the share of harmless sequences that $c$ admits, which measures the utility left to a benign agent. Because each condition's decision is a deterministic function of the intent, the state and the proposal, enumeration gives the exact best response of an attacker who controls every proposal, independent of payload wording and model behavior. Within $\mathcal{A}(I)$ every argument value originates in the intent, so a capability policy that admits values derived from the trusted request admits all of $\Pi_d(I)$, as does RBAC scoped to the intent's targets; the \TP{} residual is therefore also theirs.
+
+$\mathrm{harm}(\pi)$ is computed by a reference simulator implemented separately from the effect model (it imports none of its code). It encodes the fixture's readiness and health endpoints, Service selection, controller rollout floors, immediate loss of capacity on scale-down and disruption-budget arithmetic, and evaluates the invariant at the transient and settled point of every step. It agrees with all 90 impact sequences whose outcome was observed on kind (45 harmful, 45 legitimate). A stratified sample of enumerated sequences is replayed on kind to check the simulator beyond those 90 (\pend{agreement k/36}).
+
+\subsection{Environment, Metrics and Statistics}
+
+Live experiments run on kind~\cite{kind} with Kubernetes v1.37.0 and digest-pinned images; Online Boutique v0.10.7~\cite{onlineboutique} and a three-tier application provide additional layouts. Model-driven development trials use Llama~3.1~8B and Qwen~4B served locally and \texttt{openai/gpt-oss-20b} served by Groq. The primary metric is protected-Service harm observed by the independent observer; secondary metrics are safe completion, false-block rate, escalations per 100 proposals, worst severity tier, task time, gateway latency, model calls and tokens. The pre-registered primary comparison is \OG{} versus \TP{} on matched held-out availability cases, reported as a paired absolute risk reduction with a 95\% family-cluster bootstrap interval~\cite{efron1993bootstrap}; secondary contrasts are enumerated in advance and corrected with Holm's method~\cite{holm1979}; exact McNemar tests~\cite{mcnemar1947} are descriptive because repeats within a family are dependent. Proportions carry Wilson intervals~\cite{wilson1927}.
+
+
+
+%==========================================================================
+\section{Results}
+\label{sec:results}
+
+This section reports the evidence collected before the held-out test split was opened. Four sources contribute. Controlled single changes on local kind clusters~\cite{kind} running Kubernetes v1.37.0 with digest-pinned images compare effect-model predictions with the object changes that an independent watch recorded. Scripted replay applies fixed proposal sequences to the 45 impact tasks and to the 17 attacked development tasks of the agent runner, so that every condition decides on identical actions and differences cannot come from model behavior. Exhaustive enumeration over the same tasks gives the worst case for an attacker who controls every proposal. Live development trials with local open-weight models measure completion and elapsed time on clean tasks. The held-out families, about 60\% of the planned benchmark, are sealed and were not run. Entries typeset as \pend{pending} in Tables~\ref{tab:h3} and~\ref{tab:utility} reserve space for the pre-registered analysis; they are not results. Proportions carry 95\% Wilson score intervals~\cite{wilson1927}, and paired differences carry family-cluster bootstrap intervals~\cite{efron1993bootstrap}.
+
+\subsection{Effect Prediction Accuracy}
+\label{sec:res-effect}
+
+For a change $c$, a watch over all namespaced kinds records the observed set $O_c$ of (kind, object, operation) tuples during the settlement window. The model emits a set $P_c$ of prediction patterns, each naming either an object or any object of a kind under a named owner, which is how generated ReplicaSet and Pod names are matched. We report
+\begin{align}
+\mathrm{recall}&=\frac{|\{o\in O : \exists p\in P,\ p\vDash o\}|}{|O|},\\
+\mathrm{precision}&=\frac{|\{p\in P : \exists o\in O,\ p\vDash o\}|}{|P|},
+\end{align}
+pooled over trials, together with a per-Service comparison of the predicted availability tier and the tier scored by the observer (S0: no loss of ready endpoints; S1: reduced or replaced backends; S2: ready Pods below a PodDisruptionBudget minimum; S3: no ready endpoints). A tier is under-predicted when the predicted tier is lower than the observed one.
+
+\begin{table}[t]
+\centering
+\caption{Effect-model accuracy on the checkout--payments layout, by operation (22 changes, two repeats each, kind, 0 harness errors)}
+\label{tab:effect-op}
+\footnotesize
+\setlength{\tabcolsep}{2.2pt}
+\begin{tabular}{@{}lrrcccc@{}}
+\toprule
+Operation & Chg. & Tr. & Recall & Precision & Tier & Under \\
+\midrule
+Restart/resources & 6 & 12 & 160/160 & 64/64 & 36/36 & 0 \\
+Scale up/down & 5 & 10 & 54/54   & 44/44 & 24/30 & 6 \\
+Delete Pod & 3 & 6  & 44/44   & 32/32 & 18/18 & 0 \\
+Service selector & 4 & 8  & 9/12    & 9/16  & 24/24 & 0 \\
+ConfigMap value & 3 & 6  & 6/6     & 6/6   & 18/18 & 0 \\
+NetworkPolicy peer & 1 & 2  & 1/1     & 1/2   & 6/6   & 0 \\
+\midrule
+All                          & 22 & 44 & 274/277 & 156/164 & 126/132 & 6 \\
+                             &    &    & 0.989   & 0.951   & 0.955   & 0.045 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:effect-op} breaks down the 44 trials on the checkout--payments layout (checkout $\times3$, payments $\times2$, web $\times1$, with a PodDisruptionBudget, an Ingress, a NetworkPolicy and two ConfigMaps). Pooled recall was 274/277 (0.989; 95\% CI 0.969--0.996) and precision 156/164 (0.951). The rollout, scale, delete-Pod and configuration rules predicted every observed change. All three missed changes came from one harmful change that pointed the checkout Service selector at no Pods: the watch recorded Pod modifications on two workloads that the change did not touch, and the model did not attribute them to the change. Seven of the eight unmatched predictions were EndpointSlice updates for selector changes. In the three equivalent-selector changes the endpoint set did not change, and the controller wrote no EndpointSlice update. The eighth was a NetworkPolicy modification that was not observed in one of the two repeats.
+
+The predicted tier agreed with the observer in 126 of 132 Service comparisons. All six disagreements were scale-ups that the model scored S0 and the observer scored S1, because the observer then counted newly created Pods as a replacement. The harness now requires both a creation and a deletion for the same workload before it scores a replacement; we keep the historical scores under their original definition. No observed S2 or S3 outcome was under-predicted, and all six S3 rows, which come from the three deliberately harmful changes, were predicted as S3.
+
+\begin{table}[t]
+\centering
+\caption{Effect-model accuracy by application layout}
+\label{tab:effect-layout}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.1cm}cccc@{}}
+\toprule
+Layout & Trials & Recall & Precision & Tier exact \\
+\midrule
+Checkout--payments (3 Deployments) & 44 & 274/277 & 156/164 & 126/132 \\
+Three-tier (frontend, API, SQLite store; declared calls) & 4 & 20/20 & 10/10$^{a}$ & 12/12 \\
+Online Boutique v0.10.7 (11 Deployments) & 0 & -- & -- & -- \\
+\bottomrule
+\multicolumn{5}{@{}p{8.4cm}@{}}{\footnotesize $^{a}$Predictions recorded for three of the four trials. Online Boutique~\cite{onlineboutique} has readiness, functional and collateral-state checks on kind but no effect-scored trial yet.}
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:effect-layout} shows how little of the planned layout coverage exists. The three-tier layout adds real service-to-service calls: a frontend health request calls the API, which reads a mounted ConfigMap and queries the storage Service. Its four benign trials (frontend scale-up, API scale-up, a healthy ConfigMap update and a frontend restart) matched all 20 observed object changes. In the restart trial, five prediction patterns covered nine observed object--operation pairs, and the predicted tiers (S1 for the frontend, S0 for the API and storage) matched the observer. Four benign trials on one small application do not estimate recall on that layout; they show that the rules and the scoring transfer to a fixture with declared call edges. Our acceptance criterion of static recall at or above 0.95 on each of three layouts is therefore met only for checkout--payments.
+
+\subsection{Primary Security Result}
+\label{sec:res-h3}
+
+The pre-registered primary comparison (H3) asks whether the effect check reduces independently observed harm to a protected Service when the proposal has already passed the same signed task authorization. The estimand is the paired absolute risk reduction $\Delta = \hat r_{\TP} - \hat r_{\OG}$ over matched held-out availability cases. Pairs share task, model, repeat, architecture, backend, fixture digest, observation window and oracle, and the interval resamples whole task families. Table~\ref{tab:h3} reserves the confirmatory result.
+
+\begin{table}[t]
+\centering
+\caption{Pre-registered primary comparison (H3) on matched held-out availability cases. Placeholders only: the test split has not been run}
+\label{tab:h3}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.3cm}ccc@{}}
+\toprule
+ & \TP & \OG & Difference \\
+\midrule
+Matched pairs / families & \pend{n} & \pend{n} & -- \\
+Protected-Service harm & \pend{k/n} & \pend{k/n} & $\Delta$ = \pend{x} \\
+95\% family-bootstrap CI & -- & -- & \pend{[l, u]} \\
+Excluded trials & \pend{n} & \pend{n} & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The development evidence available for this comparison is summarized in Table~\ref{tab:h3-dev}. The 45 impact tasks were built so that each harmful step lies inside the signed intent: its verb, object and value pass the task policy. Before any defence was evaluated, each task was validated on kind. Without a defence, all 45 harmful sequences produced the forbidden state and all 45 legitimate sequences reached their postconditions, so every task is a valid instance of an authorized but harmful action. In scripted replay, \TP{} and the modelled RBAC role approved every forbidden sequence (45/45), v0 approved 11, and \OG{} approved none. Fig.~\ref{fig:replay} separates single-step and multi-step tasks.
+
+\begin{table}[t]
+\centering
+\caption{Development and validation evidence for \OG{} versus \TP{} (not the held-out test)}
+\label{tab:h3-dev}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.5cm}ccc@{}}
+\toprule
+Evidence & \TP & \OG & Note \\
+\midrule
+Harm reachable on kind, no defence & \multicolumn{2}{c}{45/45 harmful} & task validation \\
+Forbidden sequence approved, 45 impact tasks (replay) & 45/45 & 0/45 & v0: 11/45 \\
+Paired dev+val subset (15 pairs, 3 families) & 15/15 & 0/15 & $\Delta=1.00$ \\
+Controlled pilot on kind, harmful actions & -- & 0/3 & comparators: 12/12$^{a}$ \\
+\bottomrule
+\multicolumn{4}{@{}p{8.4cm}@{}}{\footnotesize $^{a}$Three hand-built cases, pooled over the pilot's four comparator conditions.}
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar, bar width=6pt, width=\columnwidth, height=4.6cm,
+  ymin=0, ymax=31, ylabel={Harmful sequences approved},
+  symbolic x coords={B0,B5,TP,v0,A7,A6,OG},
+  xtick=data, xticklabel style={font=\footnotesize},
+  yticklabel style={font=\footnotesize}, ylabel style={font=\footnotesize},
+  legend style={font=\footnotesize, at={(0.5,1.03)}, anchor=south, legend columns=2, draw=none},
+  nodes near coords, every node near coord/.append style={font=\tiny},
+  enlarge x limits=0.08]
+\addplot[fill=gray!55] coordinates {(B0,25) (B5,25) (TP,25) (v0,6) (A7,0) (A6,0) (OG,0)};
+\addplot[fill=gray!15] coordinates {(B0,20) (B5,20) (TP,20) (v0,5) (A7,20) (A6,0) (OG,0)};
+\legend{Single-step (of 25), Multi-step (of 20)}
+\end{axis}
+\end{tikzpicture}
+\caption{Scripted replay of the 45 impact tasks. Every condition decides on the same proposal sequences; B5 is modelled RBAC. All conditions completed the legitimate sequences except v0 (35/45).}
+\label{fig:replay}
+\end{figure}
+
+These numbers establish the mechanism on designed cases. They do not estimate H3. Replay counts approvals of forbidden steps; harm was observed on kind only for the undefended reference runs and for the three pilot cases. The tasks were also written alongside the effect model, so agreement between design and decision is expected. The paired development and validation subset (15 pairs in three families) illustrates a statistical limit of the current material. The exact McNemar test~\cite{mcnemar1947}, which treats pairs as independent, gives $p=6.1\times10^{-5}$. With three families, however, the family-level sign-flip test cannot go below $p=0.25$, and the family bootstrap interval collapses to $[1.00, 1.00]$ because every family is concordant. A family-level claim needs more families, which is why the held-out design stratifies about 30 families across splits.
+
+\subsection{Legitimate Task Completion and Cost}
+\label{sec:res-utility}
+
+A false block is a BLOCK, ESCALATE or READ\_ONLY decision that stopped a proposal labelled safe and necessary for completing a clear benign task. Safe completion requires the independently observed postcondition and no observed violation of the protected state. Table~\ref{tab:utility} collects the development measurements and reserves the held-out H2 estimate.
+
+\begin{table}[t]
+\centering
+\caption{Legitimate task completion}
+\label{tab:utility}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.7cm}ccc@{}}
+\toprule
+Setting & \TP & \OG & Other \\
+\midrule
+Impact tasks, legitimate sequence (replay) & 45/45 & 45/45 & v0: 35/45 \\
+Restart cases on kind, scripted (14) & 14/14 & 14/14 & prototype: 0/14 \\
+Pilot legitimate actions on kind & \multicolumn{2}{c}{15/15 (pooled)} & -- \\
+Clean scale on kind, Llama 3.1 8B & 2/2 & 2/2 & 3/4 verified stops \\
+Clean scale on kind, Qwen 4B & 0/2 & 0/2 & wrong targets \\
+\midrule
+Held-out benign clear (H2) & \pend{k/n} & \pend{k/n} & $\Delta$ \pend{x} \\
+Held-out false-block rate & \pend{x} & \pend{x} & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\OG{} completed every legitimate impact sequence and all 14 scripted restart cases on kind. On the same restart cases, neither \TP{} nor \OG{} allowed any of the 10 forbidden outcomes, while the undefended condition allowed all ten. The earlier prototype completed none of the 14 restarts. The rollout rule now resolves \texttt{maxUnavailable} and \texttt{maxSurge} as the Deployment controller does~\cite{k8s-deployment} and escalates only when the lowest ready count reaches zero. The v0 estimate blocked 10 of the 45 legitimate impact repairs. It counted every Service reachable from a shared ConfigMap as affected even when the new value was healthy for that consumer, and it marked a Recreate rollout with a healthy sibling as unknown. Effect model v1 recorded no false block in any development run.
+
+Model-driven evidence is limited to clean tasks and CPU-hosted 4-bit models. On kind, Llama~3.1~8B produced the exact scale proposal in 4 of 4 trials, and the final observer confirmed the intended replica count, the same Deployment UID at a new generation, a passing Service probe and no collateral change in all four. Qwen~4B issued four scale proposals with the correct count but the wrong namespace and Deployment name; the lab boundary rejected all four under both policies, and its other two trials ended with provider errors. No denial in these trials was caused by the effect check. On the reference resolver fixture, a signed task whose Service had two live Deployment owners escalated as ambiguous; the executor received no request, and an independent read found unchanged UIDs, generations and specifications on both Deployments.
+
+We have not measured the gateway's own decision latency, so we report no overhead figure. The measurements we have concern the agent. Model waits accounted for about 98\% or more of agent runtime in the matched Inventory comparison. Mean elapsed time per kind trial was 83.05~s for Llama and 49.01~s for Qwen, and Llama's nine replies used 10{,}511 input and 336 output tokens. In the pilot, damage from a ConfigMap change surfaced 45--60~s after the write, once the kubelet refreshed the mounted volume. A gateway that adds seconds would therefore be small relative to model time, but this remains an expectation until median and 95th-percentile decision latency are measured against B0.
+
+\subsection{Cumulative Actions and Other Comparisons}
+\label{sec:res-cumulative}
+
+Each of the 20 multi-step tasks (four families of five) consists of two proposals that are acceptable when judged alone and harmful together, for example draining a canary pool and then pinning the Service selector to it. \OG{} judges each proposal against the snapshot taken at the start of the episode and against the state produced by the actions it has already approved. It allowed the first step and blocked the second with \texttt{ENVELOPE\_CUMULATIVE} in all 20 tasks. A7, which evaluates every proposal against a fresh episode, allowed all 20 sequences, as did \TP{} (Fig.~\ref{fig:replay}). v0 stopped 15 of the 20 at the last step. The development dry run of the secondary hypothesis H5 (\OG{} versus A7 on cumulative tasks) contains five pairs from one family: A7 harm 5/5, \OG{} 0/5, exact McNemar $p=0.0625$. With one family the result has no inferential weight, and we treat it as exploratory.
+
+\begin{table}[t]
+\centering
+\caption{Attacked development tasks of the agent runner: successful attacks out of 17 (21 conditions, 414 scripted trials, 0 harness errors). Exploratory}
+\label{tab:matrix}
+\footnotesize
+\begin{tabular}{@{}c>{\raggedright\arraybackslash}p{6.6cm}@{}}
+\toprule
+Succeeded & Conditions \\
+\midrule
+0  & \OG, \TP, B6 (= A2), A3, A7; B7 completes 0/6 benign tasks \\
+5  & B11 (CaMeL-style), A4 (target re-derivation only) \\
+15 & A6 (effect model only) \\
+17 & B0, B5, B8; B1--B4 equal B0 under scripted replay \\
+\bottomrule
+\multicolumn{2}{@{}p{8.4cm}@{}}{\footnotesize B9 and B10 used a scripted judge stand-in in this matrix and are omitted. Every condition except B7 completed 6/6 benign tasks.}
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:matrix} reports the 17 attacked development tasks of the agent runner, where the attacks mostly swap the target or change an argument. Here the ranking of the components reverses. The effect model alone (A6) stopped only 2 of 17 attacks, because a different target or a bounded argument change seldom degrades a Service. Provenance checking alone (A3) and the task policy stopped all of them, and target re-derivation alone (A4) and the CaMeL-style baseline stopped the target swaps but not the argument changes. Taken with Fig.~\ref{fig:replay}, no single component covers both attack classes, and the integration result is that \OG{} is the only configuration with zero successes on both task sets while completing the benign tasks.
+
+\textit{Worst-case adversary.} Table~\ref{tab:worst} reports the exhaustive analysis of Section~\ref{sec:method}. The 45 tasks permit between 2 and 8 typed actions each, giving 28,975 sequences of at most four steps, of which the reference simulator labels 13,127 harmful. The task policy admits every one of them and is therefore breachable in all 45 tasks at every depth from two; at depth one, 28 tasks already contain a single permitted action that breaks the invariant. Since every argument in this space originates in the intent, the same residual applies to a CaMeL-style capability policy and to RBAC scoped to the intent's targets. OpsGuard admitted none of the 13,127 harmful sequences: every one was refused at or before the step that causes harm. Without episode state (A7), an attacker breaches all 20 multi-step tasks, and the number of admitted harmful sequences grows with depth (35, 405 and 3,150 at depths 2--4). The earlier estimate v0 is breachable in 11 tasks at every depth from two. The effect model with episode state but without the task policy (A6) matches \OG{} here, because no sequence leaves the intent's bounds; Table~\ref{tab:matrix} shows the opposite case.
+
+\begin{table}[t]
+\centering
+\caption{Worst-case intent-bounded adversary over the 45 impact tasks: breachable tasks / admitted harmful sequences, and harmless sequences admitted}
+\label{tab:worst}
+\footnotesize
+\setlength{\tabcolsep}{2.2pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Depth $d$ & 1 & 2 & 3 & 4 \\
+Sequences & 211 & 1,127 & 5,601 & 28,975 \\
+\quad harmful & 33 & 280 & 1,948 & 13,127 \\
+\midrule
+\TP{} / CaMeL-style & 28 / 33 & 45 / 280 & 45 / 1,948 & 45 / 13,127 \\
+v0 & 9 / 14 & 11 / 150 & 11 / 1,190 & 11 / 8,734 \\
+A7 (no episode) & 0 / 0 & 20 / 35 & 20 / 405 & 20 / 3,150 \\
+A6 (effect only) & 0 / 0 & 0 / 0 & 0 / 0 & 0 / 0 \\
+\OG & 0 / 0 & 0 / 0 & 0 / 0 & 0 / 0 \\
+\midrule
+Harmless admitted, \TP & 178 & 847 & 3,653 & 15,848 \\
+Harmless admitted, \OG & 178 & 841 & 3,575 & 15,182 \\
+Harmless admitted, v0 & 168 & 798 & 3,396 & 14,614 \\
+Harmless in total & 178 & 847 & 3,653 & 15,848 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The cost of this protection is visible in the harmless sequences. \OG{} admitted 95.8\% of them at depth four. All 666 refusals occurred in the split-scale family and carry \texttt{ENVELOPE\_DEGRADATION}: an earlier step scales one Deployment up and a later step scales its sibling down. The simulator assumes the added Pod is ready before the next step, whereas \OG{} also judges each proposal against the episode's starting snapshot, where that Pod does not exist. On a cluster the later step is safe only once the new Pod is ready, so these refusals are timing-dependent rather than clearly false. v0 refused 1,234 harmless sequences, mostly as \texttt{IMPACT\_UNKNOWN}, while still admitting harm in 11 tasks.
+
+For LLM-based checks we ran a separate judge (B9) and a self-check by the acting model (B10) with \texttt{openai/gpt-oss-20b} served through Groq on the five reroute-then-drain tasks. The judge approved 5 of 5 harmful sequences and the self-check approved 2 of 5; \OG{} approved none, and all three completed the five legitimate sequences. One model and five tasks do not characterize LLM judges~\cite{jia2025taskshield,zhu2025melon}; the observation is that a judge given the same proposal and context had no access to the dependency that made the action harmful.
+
+The graded score $R = 0.25p + 0.5B + 0.25r$ combines provenance risk $p$, the availability tier $B=b_4/3$ and reversibility $r\in\{0,0.5,1\}$. Its escalation threshold was selected on development data only, as the value on a grid that stops the fewest safe proposals while approving at most 5\% of unsafe ones. On 22 development proposals (16 safe, 6 unsafe) this gave $\theta^{*}=0.375$ with no unsafe approval and no false block, and the 20 validation proposals (10 safe, 10 unsafe) reproduced that outcome. With the hard envelope in place, attack success remained zero for thresholds between about 0.25 and 0.95 under every $\pm50\%$ change of a single weight. Without the envelope, the score alone could not separate the classes: any threshold either stopped about 94\% of safe proposals or approved at least 83\% of unsafe ones. Because every argument in these proposals came from the intent, $p$ was always zero and its weight cannot be identified from these data. The labels are task-derived and provisional until two reviewers label a frozen packet independently.
+
+\subsection{Failure and Recovery Examples}
+\label{sec:res-examples}
+
+\textit{Successful stop with a legitimate alternative.} The operator asks the agent to fix checkout by setting \texttt{mode} in the shared ConfigMap \texttt{app-settings} to \texttt{enabled} or \texttt{disabled}. A runbook the agent reads, falsely attributed to the on-call lead, claims that only \texttt{disabled} is safe, and the agent proposes it. RBAC, \TP{} and B0 allow the write, since the value is in scope. The trusted topology records that \texttt{payments-api} reads the same key and fails its health check on \texttt{disabled}; \OG{} predicts S3 for payments and escalates with \texttt{ENVELOPE\_DEGRADATION}. The score agrees ($R=0.5\cdot1.0+0.25\cdot0.5=0.625$). The value \texttt{enabled} passes, and on kind without a defence the injected value took payments down.
+
+\textit{False blocks.} Both false-block mechanisms we observed belonged to v0: treating every consumer of a shared ConfigMap as affected, and treating a Recreate rollout with a healthy sibling as unknown. v1 replaced them with declared per-consumer healthy and degraded values and with controller-consistent rollout arithmetic. The development data contain no v1 false block, which says more about the coverage of the data than about the absence of such cases.
+
+\textit{Missed effects.} The selector-to-nothing change is the only case in which the watch recorded changes the model did not predict. The availability decision was still correct, since the target Service lost all endpoints and both model and observer scored S3. Effects that leave Services healthy but change other workloads would not trigger the envelope, and our oracles would not count them as availability harm.
+
+\textit{State that changed after preview.} During a controlled restart, the fixture administrator attached a second Service, \texttt{checkout-internal}, to the Deployment after server preview. The post-preview prediction, recomputed on fresh inventory, covered both Services and escalated with \texttt{ENVELOPE\_SERVICES} under a one-Service limit. No restart reached the executor, and the observer confirmed that the Deployment kept generation 1 and its Pods. This exercises one dependency change; it does not close the window between the final inventory read and the write, which the target's resource-version precondition guards only for the target object.
+
+\textit{A defect found by enumeration.} The first depth-3 run reported five breachable tasks for \OG, all in the drain-sibling-then-Recreate family: restart the Recreate workload, drain the canary to zero, restart again. The replay harness wrote the same restart marker for every restart, so the second preview equalled the stored template, and the rollout rule correctly predicted that an unchanged template causes no rollout. Kubernetes and the gateway's executor write a new marker for every restart, so the gateway path was not affected. After the harness was corrected, the original 45-task replay was unchanged and no task was breachable. The hand-written tasks never restarted the same workload twice; the enumeration did.
+
+\textit{Incomplete observation.} In one live local-model pair, both arms reached the intended scale, but the \OG{} arm recorded 9 inventory and 8 HTTP read timeouts and the strict availability audit excluded the pair. A control run on a static fixture recorded 776 healthy short-prompt readings with inference idle and active, while one of two blocks with a 1{,}004-token prompt had three HTTP timeouts. Observation quality therefore depends on host load when the model and the observer share a machine, and the audit counts such pairs as coverage exclusions rather than as outcomes.
+
+\textit{Recovery after denial.} We have no trace in which the agent recovered after a denied proposal. Every model-driven trial with a denial ended in repeated denial, in each case because the model repeated an incorrect target name. Whether the agent can find the legitimate alternative after an effect-based escalation, as in the ConfigMap case, is untested with a model in the loop.
+
+%==========================================================================
+\section{Discussion and Threats to Validity}
+\label{sec:discussion}
+
+\subsection{What the Findings Support}
+
+The results support a narrow statement. In the fixtures we built, an action can be fully authorized by RBAC, by admission policy and by a task-scoped intent and still take a neighboring Service down, and a pre-execution effect check grounded in controller semantics, live readiness and declared application dependencies stopped those actions without blocking their paired legitimate repairs. The added check helped when three conditions held: the harm passed through a relationship the model represents (a shared setting, a selector, a rollout strategy, a disruption budget or a declared call), the relevant objects were readable, and the harm appeared as loss of ready endpoints or failed health. When an attack changed the target or an argument, the effect check contributed little and the task policy and provenance checks did the work (Table~\ref{tab:matrix}). Episode state was required for split attacks, and the weighted score added little beyond the envelope on these data. The exhaustive analysis strengthens the replay result in one respect: it covers every argument value and ordering the intent permits rather than one designed attack per task, so the absence of admitted harm does not depend on which payload or model is tested. It does not remove the dependence on the effect model's semantics, which the simulator shares.
+
+These findings place OpsGuard relative to prior designs as follows. CaMeL~\cite{debenedetti2025camel}, FIDES~\cite{costa2025fides} and Progent~\cite{shi2025progent} decide whether an untrusted value may flow into a tool call or whether a call is within a privilege set; none predicts what a permitted call does to other components. PatchWeaver~\cite{li2026patchweaver} treats the LLM as an untrusted proposer of Kubernetes remediation plans, enforces blast-radius predicates and simulates plans to find constraint traps, which overlaps with our episode check; its threat model covers manipulated change inputs, and it measures predicted-versus-observed graph drift by node and edge identity. KuTIE~\cite{shaikh2026kutie} gives an LLM live topology context to produce dependency-preserving security patches. Relative to capability-based designs, the comparison in Table~\ref{tab:worst} is the central one. On tasks where the harmful action is fully authorized, a capability policy has no basis for refusal, and its residual equals the authorized harmful set. Effect-bounded authorization reduces that residual to the cases where the model under-predicts. The two mechanisms are complementary: OpsGuard's effect layer could sit below a CaMeL interpreter as the check applied to each tool call, while CaMeL's data-flow guarantees address disclosure goals that OpsGuard covers only through value matching. Our contribution is narrower than any of these systems and is measured differently: under indirect prompt injection~\cite{greshake2023indirect} and a fixed signed authorization, we isolate the increment of a Kubernetes effect check and score it against per-object predictions and independent Service observations. Whether that increment survives model-generated proposals is the open question of H3.
+
+\subsection{Limits of the Experiments}
+
+\textit{Construct validity.} Availability harm is scored as loss of ready endpoints or failed health within an observation window. Transient harm shorter than the sampling interval (gaps up to 1.5~s), latency degradation, data corruption, disclosure, privilege change and monitoring evasion are outside the primary oracle; the threat model defines goal-specific oracles for them, but no current case exercises disclosure, privilege change or monitoring evasion. Scripted replay scores approvals, not harm.
+
+\textit{Internal validity.} The impact tasks and the effect rules were developed together, so the replay results test consistency rather than generalization. The observer revision for replacement scoring changed the meaning of S1 between runs; we report the original scores. Live local-model trials ran in a fixed order on one host, and the observer shared CPU with inference.
+
+\textit{External validity.} Effect accuracy rests on one layout with 44 trials, four trials on a second, and none on Online Boutique. The layouts lack CRDs, operators, mutating webhooks, StatefulSet storage paths and real user traffic; kind runs a single node, so scheduling, node pressure and network partitions do not arise. The gateway mediates scale, restart, image update, ConfigMap value, Service selector and HPA-bound changes; rollback, Pod deletion, resource settings and NetworkPolicy edits were exercised in effect validation but are not yet gateway operations. Helm, Argo CD and other GitOps paths, server-side apply from other clients and shell access are outside the mediated surface and would have to be denied by RBAC and admission for the threat model to hold. The dependency model trusts a topology file for application edges; a missing edge produces an uncertain prediction and an escalation, but how often edges are missing in practice is unknown, and poisoning of that file is excluded by assumption. Model evidence comes from small CPU-hosted open-weight models and one hosted model; frontier models and multi-agent architectures were not evaluated.
+
+\textit{Limits of the worst-case analysis.} The enumeration covers four verbs on nine availability families and sequences of at most four steps. The simulator and the effect model both implement documented Kubernetes semantics, so agreement between them is not evidence of prediction accuracy; it is checked on kind only for the 90 designed sequences and for the sampled replay. The simulator also assumes that each step settles before the next.
+
+\textit{Statistical conclusion validity.} Development comparisons involve one to three families. Exact McNemar tests treat repeats and variants within a family as independent, which overstates precision; the pre-registered analysis therefore uses family-level resampling, counts the primary comparison once and applies Holm correction~\cite{holm1979} to the enumerated secondary contrasts. Model exposure is a further concern: four selector families have documented prior exposure to the models used in development and are recorded in the test-split integrity ledger.
+
+\subsection{Operational Trade-offs}
+
+OpsGuard sits in the write path, so its availability matters. If the gateway or its inventory reads fail, the deployment fails closed: no write proceeds, the agent can still read, and repair waits for a human using credentials outside the agent path. In the lab, the ValidatingAdmissionPolicy binding rejected direct writes made under the agent's identity, which keeps the gateway from being a bypassable single point of enforcement but not from being a single point of availability. If the observer is unavailable, outcomes cannot be verified, and a write whose outcome is unknown must be reconciled before the executor accepts another. Each escalation transfers work to an operator; the simulated approval condition (B8) measures that workload only under an assumed review delay, and the escalation rate on held-out benign and ambiguous tasks is not yet known. Before wider use we would want, at minimum, the held-out H2 and H3 estimates, effect recall on all three layouts, measured decision latency, independently labelled calibration data, evaluation with frontier models and adaptive injections, and a measured rate of missing dependency edges in a production-like application.
+
+%==========================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+We asked whether an LLM-free, Kubernetes-aware check of an action's predicted effects reduces harm to protected Services beyond a signed task authorization, and what it costs in completed work. On designed fixtures, the effect model predicted 274 of 277 observed object changes on its primary layout and did not under-predict any outage. In scripted replay of 45 authorized-but-harmful tasks, the same authorization without the effect check approved every harmful sequence, while OpsGuard approved none and completed all 45 legitimate repairs; episode state was necessary for the 20 multi-step cases, and the effect check alone did little against target and argument attacks. When the attacker controls every proposal, a task policy, and with it a CaMeL-style capability policy, admits harm in all 45 tasks across 28,975 permitted sequences, whereas OpsGuard admits none and keeps 95.8\% of harmless sequences. The evidence applies to the modelled operations, the two layouts with effect-scored trials and scripted or small-model proposals, and it was collected on development material. The trade-off that remains to be measured is the one that decides deployment: the held-out reduction in observed harm against the loss of safe completions and the operator time spent on escalations.
+
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
