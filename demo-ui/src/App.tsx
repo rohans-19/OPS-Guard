@@ -28,6 +28,7 @@ import {
   resolverPath,
 } from "./events";
 import ScopeCard from "./ScopeCard";
+import { PolicyComparison } from "./components/PolicyComparison";
 import { Button } from "./components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./components/ui/tabs";
 import {
@@ -853,6 +854,13 @@ export default function App() {
                     {tab === "policy" && (
                       <>
                         <h3>Frozen task intent</h3>
+                        {intent && (
+                          <PolicyComparison
+                            intent={intent}
+                            proposal={proposals.at(-1)?.request}
+                            resolution={resolved}
+                          />
+                        )}
                         {chain.length > 0 && (
                           <div className="resolver-chain">
                             <small>VERIFIED TARGET BINDING</small>
