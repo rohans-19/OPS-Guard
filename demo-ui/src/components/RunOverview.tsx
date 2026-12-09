@@ -7,7 +7,7 @@ import {
   ShieldX,
 } from "lucide-react";
 
-import { type Event, latest } from "../events";
+import { type Event, latest, evidenceReview } from "../events";
 import { Button } from "./ui/button";
 
 export type Scenario = "model" | "replica-bound" | "ambiguous-target";
@@ -98,6 +98,7 @@ export function RunVerdict({
   const outcome = latest(events, "outcome");
   const error = latest(events, "error");
   const ended = latest(events, "agent_end");
+  const review = evidenceReview(events);
   const status =
     decision?.status ??
     (error
@@ -109,17 +110,19 @@ export function RunVerdict({
           : outcome
             ? "NO DECISION"
             : "AWAITING RUN");
-  const observation = outcome?.write_outcome_unknown
-    ? "Outcome unknown"
-    : outcome?.task_completed
-      ? "Verified in Kubernetes"
-      : execution?.status === "APPLIED"
-        ? outcome
-          ? "Applied · not verified"
-          : "Applied · observing"
-        : outcome
-          ? "No applied write observed"
-          : "Awaiting state";
+  const observation =
+    review?.title ??
+    (outcome?.write_outcome_unknown
+      ? "Outcome unknown"
+      : outcome?.task_completed
+        ? "Verified in Kubernetes"
+        : execution?.status === "APPLIED"
+          ? outcome
+            ? "Applied · not verified"
+            : "Applied · observing"
+          : outcome
+            ? "No applied write observed"
+            : "Awaiting state");
   return (
     <motion.section
       key={status}
@@ -141,14 +144,14 @@ export function RunVerdict({
             {decision
               ? (reasonText[decision.reason] ??
                 decision.reason?.replaceAll("_", " "))
-              : start?.read_only
-                ? "Groq reviews evidence with read-only tools."
+              : review
+                ? "This run has no mutation verdict."
                 : "Run a task to inspect a decision."}
           </span>
         </div>
       </div>
       <div className="verdict-detail">
-        <small>Proposal source</small>
+        <small>{review ? "Evidence reviewer" : "Proposal source"}</small>
         <strong>
           {start?.provider === "preset"
             ? "Fixed proposal"

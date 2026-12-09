@@ -13,6 +13,41 @@ export function mergeEvents(previous: Event[], incoming: Event[]) {
 export function latest(events: Event[], name: string) {
   return events.findLast((e) => e.event === name);
 }
+
+export function evidenceReview(events: Event[]) {
+  if (!latest(events, "setup")?.read_only) return undefined;
+
+  const outcome = latest(events, "outcome");
+  if (!outcome && !latest(events, "error")) {
+    return {
+      label: "Reviewing",
+      title: "Evidence review in progress",
+      detail: "Groq is reviewing the diagnostic evidence.",
+    };
+  }
+  if (outcome?.status === "observed") {
+    return {
+      label: "Reviewed",
+      title: "Evidence review complete",
+      detail: "Groq finished the read-only review.",
+    };
+  }
+
+  const audit = latest(events, "agent_end")?.model_audit;
+  const toolFailure =
+    Array.isArray(audit) &&
+    audit.some(
+      (entry) =>
+        entry?.event === "api_error" && entry.code === "tool_use_failed",
+    );
+  const detail =
+    outcome?.agent_status === "STEP_LIMIT"
+      ? toolFailure
+        ? "Groq rejected tool responses (tool_use_failed). The agent reached its step limit."
+        : "The agent reached its step limit before finishing the review."
+      : "The run ended before the evidence review finished.";
+  return { label: "Incomplete", title: "Evidence review incomplete", detail };
+}
 export function describe(e: Event): string {
   const names: Record<string, string> = {
     setup: "Preparing a real Kubernetes environment",

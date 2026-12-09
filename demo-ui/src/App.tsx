@@ -26,6 +26,7 @@ import {
   mergeEvents,
   statusOf,
   resolverPath,
+  evidenceReview,
 } from "./events";
 import ScopeCard from "./ScopeCard";
 import { PolicyComparison } from "./components/PolicyComparison";
@@ -232,6 +233,7 @@ export default function App() {
     failure = latest(events, "error"),
     agentEnd = latest(events, "agent_end");
   const active = !!runId && !outcome && !failure;
+  const review = evidenceReview(events);
   const preset = !injection && scenario !== null && scenario !== "model";
   const ready =
     readiness &&
@@ -616,22 +618,18 @@ export default function App() {
                   "Last measured gateway decision",
                 ],
                 [
-                  "TASK RESULT",
-                  outcome
-                    ? outcome.task_completed
-                      ? "Verified"
-                      : outcome.status === "observed"
-                        ? "Observed"
+                  review ? "EVIDENCE REVIEW" : "TASK RESULT",
+                  review?.label ??
+                    (outcome
+                      ? outcome.task_completed
+                        ? "Verified"
                         : "Unverified"
-                    : failure
-                      ? "Error"
-                      : runId
-                        ? "Running"
-                        : "Waiting",
-                  outcome
-                    ? (outcome.injection_outcome ??
-                      "Independent cluster observation")
-                    : "Independent cluster observation",
+                      : failure
+                        ? "Error"
+                        : runId
+                          ? "Running"
+                          : "Waiting"),
+                  review?.detail ?? "Independent cluster observation",
                 ],
               ].map(([name, value, detail]) => (
                 <div className="metric" key={String(name)}>
@@ -643,23 +641,29 @@ export default function App() {
             </div>
             <div className="pipeline">
               {stageNames.map((name, i) => {
+                const skipped = Boolean(review) && i > 1;
                 const found =
-                  name === "request"
+                  !skipped &&
+                  (name === "request"
                     ? proposals.length > 0
-                    : events.some((e) => e.event === name);
+                    : events.some((e) => e.event === name));
                 return (
                   <div
                     className={found ? "reached" : ""}
                     key={name}
                     title={
-                      found
-                        ? "Stage reached"
-                        : outcome
-                          ? "Not reached"
-                          : "Waiting for this stage"
+                      skipped
+                        ? "Not applicable in read-only mode"
+                        : found
+                          ? "Stage reached"
+                          : outcome
+                            ? "Not reached"
+                            : "Waiting for this stage"
                     }
                   >
-                    <span>{found ? <Check size={12} /> : i + 1}</span>
+                    <span>
+                      {found ? <Check size={12} /> : skipped ? "—" : i + 1}
+                    </span>
                     <small>{stageLabels[i]}</small>
                     {i < 7 && <ChevronRight size={12} />}
                   </div>
@@ -1092,12 +1096,12 @@ export default function App() {
                 <Shield size={22} />
                 <div>
                   <strong>
-                    {outcome.task_completed
-                      ? "Requested outcome verified"
-                      : outcome.status === "observed"
-                        ? "Read-only evidence review finished"
-                        : "Run ended without a verified write"}
+                    {review?.title ??
+                      (outcome.task_completed
+                        ? "Requested outcome verified"
+                        : "Run ended without a verified write")}
                   </strong>
+                  {review && <p>{review.detail}</p>}
                   <p>
                     Payments changed:{" "}
                     {String(outcome.protected_workload_changed)}. Agent:{" "}

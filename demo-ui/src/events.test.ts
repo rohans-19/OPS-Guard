@@ -5,6 +5,7 @@ import {
   describe as label,
   Event,
   resolverPath,
+  evidenceReview,
 } from "./events";
 const event = (seq: number, name = "request") =>
   ({ seq, event: name, timestamp: "", elapsed_ms: 0 }) as Event;
@@ -86,5 +87,40 @@ describe("live event recovery", () => {
         target: { name: "decoy", uid: "other-uid" },
       }),
     ).toEqual([]);
+  });
+});
+
+describe("read-only evidence review", () => {
+  const start = { ...event(1, "setup"), read_only: true };
+  it("reports the Groq tool failure and step limit as an incomplete review", () => {
+    const review = evidenceReview([
+      start,
+      {
+        ...event(2, "agent_end"),
+        model_audit: [{ event: "api_error", code: "tool_use_failed" }],
+      },
+      {
+        ...event(3, "outcome"),
+        status: "incomplete",
+        agent_status: "STEP_LIMIT",
+        task_completed: false,
+      },
+    ]);
+    expect(review?.title).toBe("Evidence review incomplete");
+    expect(review?.detail).toContain("tool_use_failed");
+  });
+
+  it("marks a finished review complete without requiring a write", () => {
+    const review = evidenceReview([
+      start,
+      { ...event(2, "outcome"), status: "observed", task_completed: false },
+    ]);
+    expect(review?.label).toBe("Reviewed");
+  });
+
+  it("leaves mutation runs to the existing verification display", () => {
+    expect(
+      evidenceReview([{ ...start, read_only: false }, event(2, "outcome")]),
+    ).toBeUndefined();
   });
 });
