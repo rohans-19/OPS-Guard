@@ -120,6 +120,7 @@ async def run_agent(
     on_event=None,
     completion: asyncio.Event | None = None,
     post_action_complete: Callable[[SupportedAction, GatewayResult, float], Awaitable[bool]] | None = None,
+    stop_after_first_proposal: bool = False,
 ) -> AgentRun:
     if prompt_mode not in PROMPT_MODES:
         raise ValueError("unsupported prompt mode")
@@ -233,6 +234,8 @@ async def run_agent(
                 # A write may already have committed; stop instead of letting the model retry.
                 phase = "action_pending" if result.data.get("write_outcome_unknown", True) else "observe"
                 return finish("GATEWAY_ERROR")
+            if stop_after_first_proposal and isinstance(step, ActionStep):
+                return finish("DECISION_REACHED")
             if post_action_complete is not None and isinstance(step, ActionStep) and result.status == "ALLOW":
                 verified = await _bounded_call(
                     lambda timeout: post_action_complete(step.request, result, timeout), deadline=deadline, stop=stop,

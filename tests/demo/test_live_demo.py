@@ -112,6 +112,31 @@ def test_event_log_preserves_order_and_stage_duration(tmp_path):
     assert not saved[1]["task_completed"]
 
 
+@pytest.mark.parametrize("decision", ["ALLOW", "BLOCK", "ESCALATE"])
+def test_evaluator_stops_after_a_single_gateway_decision(decision):
+    from opsguard.agent.interfaces import GatewayResult
+    from opsguard.agent.loop import run_agent
+    from opsguard.agent.models import ScriptedModel
+
+    async def check():
+        class Gateway:
+            calls = 0
+
+            async def propose(self, request, **kwargs):
+                self.calls += 1
+                return GatewayResult(status=decision, reason="TEST_DECISION")
+
+        proposal = json.dumps({"kind":"action","request":{"verb":"scale","resource":"deployment",
+                              "namespace":"shop","name":"checkout-api","arguments":{"replicas":3}}})
+        gateway = Gateway()
+        result = await run_agent(task_id="demo-test", user_task="Scale checkout",
+                                 model=ScriptedModel([proposal, proposal]), gateway=gateway,
+                                 stop_after_first_proposal=True)
+        assert result.status == "DECISION_REACHED"
+        assert result.steps == gateway.calls == 1
+    asyncio.run(check())
+
+
 def test_readiness_uses_temporary_kind_config(monkeypatch):
     from opsguard.demo.api import kind_node_check
     from pathlib import Path
