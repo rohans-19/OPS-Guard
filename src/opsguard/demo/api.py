@@ -168,10 +168,11 @@ def create_app(root: Path | None = None, cluster="opsguard", alert_port=9093):
             raise HTTPException(409,"Reset the current demo before starting another run")
         if len(runs)>=30:
             raise HTTPException(409,"Restart the demo server after 30 runs")
-        try:
-            groq_key(root/".env")
-        except ValueError:
-            raise HTTPException(503,"Configure GROQ_API_KEY in the ignored root .env before running")
+        if not body.preset:
+            try:
+                groq_key(root/".env")
+            except ValueError:
+                raise HTTPException(503,"Configure GROQ_API_KEY in the ignored root .env before running")
         scope = None
         if body.scope_id is not None:
             scope = scopes.get(body.scope_id)
@@ -179,6 +180,10 @@ def create_app(root: Path | None = None, cluster="opsguard", alert_port=9093):
                 raise HTTPException(404,"Unknown scope; confirm the scope card again")
             if scope.operation != body.operation:
                 raise HTTPException(409,"The confirmed scope is for a different operation")
+        if body.preset and (scope is None or scope.target.kind_hint != "Service" or scope.target.name != "checkout"
+                            or not scope.bounds.replicas or
+                            (scope.bounds.replicas.min, scope.bounds.replicas.max) != (body.replicas, body.replicas)):
+            raise HTTPException(422,"Confirm the checkout Service with the exact replica count for this preset")
         run = LiveRun(body,root,cluster,alert_port,scope=scope,intent_key=intent_key if scope else None)
         runs[run.id] = run
         submissions[key] = run.id

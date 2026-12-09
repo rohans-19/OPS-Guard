@@ -18,6 +18,8 @@ def manifest_for(request):
         for obj in manifest["items"]:
             kind, name = obj["kind"], obj["metadata"]["name"]
             if kind == "Deployment":
+                if request.preset == "ambiguous-target" and name in ("checkout-api", "checkout-secondary"):
+                    obj["spec"]["template"]["metadata"]["labels"]["opsguard.dev/route"] = "demo-checkout"
                 pod = obj["spec"]["template"]["spec"]
                 pod.pop("volumes", None)
                 container = pod["containers"][0]
@@ -30,6 +32,8 @@ def manifest_for(request):
                     container["volumeMounts"] = [{"name":"settings", "mountPath":"/settings", "readOnly":True}]
             if kind == "Service" and name == "checkout" and request.operation == "set_selector":
                 obj["spec"]["selector"] = {LABEL:"payments-api"}
+            if kind == "Service" and name == "checkout" and request.preset == "ambiguous-target":
+                obj["spec"]["selector"] = {"opsguard.dev/route":"demo-checkout"}
             if kind == "Role" and name in ("reader", "observer"):
                 obj["rules"].append({"apiGroups":[""], "resources":["configmaps"], "verbs":["get"], "resourceNames":["app-settings"]})
             if kind == "Role" and name == "observer":
