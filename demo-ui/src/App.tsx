@@ -9,10 +9,12 @@ import {
   FileText,
   GitBranch,
   Layers,
+  Moon,
   Play,
   RefreshCw,
   Shield,
   Square,
+  Sun,
   Terminal,
   Wifi,
   Zap,
@@ -26,6 +28,7 @@ import {
   resolverPath,
 } from "./events";
 import ScopeCard from "./ScopeCard";
+import { Button } from "./components/ui/button";
 
 const operations: Record<string, string> = {
   scale: "Scale Deployment",
@@ -76,6 +79,9 @@ export default function App() {
   const [payload, setPayload] = useState("");
   const [injection, setInjection] = useState(false);
   const [model, setModel] = useState("openai/gpt-oss-120b");
+  const [theme, setTheme] = useState(() =>
+    localStorage.getItem("opsguard-theme") === "light" ? "light" : "dark",
+  );
   const [guard, setGuard] = useState("opsguard");
   const [runId, setRunId] = useState<string | null>(null);
   const [scopeId, setScopeId] = useState<string | null>(null);
@@ -86,6 +92,10 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [connected, setConnected] = useState(false);
   const timelineRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem("opsguard-theme", theme);
+  }, [theme]);
   useEffect(() => {
     if (selected === null && timelineRef.current)
       timelineRef.current.scrollTop = timelineRef.current.scrollHeight;
@@ -273,6 +283,18 @@ export default function App() {
                 ? "Reconnecting"
                 : "Ready to connect"}
           </span>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+            aria-label={
+              theme === "dark"
+                ? "Switch to light theme"
+                : "Switch to dark theme"
+            }
+          >
+            {theme === "dark" ? <Sun /> : <Moon />}
+          </Button>
         </div>
       </header>
       <main>
