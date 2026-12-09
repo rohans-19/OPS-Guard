@@ -1,4 +1,20 @@
+@layer theme, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
 :root {
+  --canvas: #0d1320;
+  --surface: #141e2e;
+  --well: #101826;
+  --line: #28364b;
+  --ink: #f0f4fb;
+  --mute: #a3b3ca;
+  --accent: #75e0bf;
+  --accent-ink: #092820;
+  --chart-desired: #9eb8f5;
+  --allow: #75e0bf;
+  --block: #f4a8ad;
+  --escalate: #f8c889;
   font-family:
     Inter,
     ui-sans-serif,
