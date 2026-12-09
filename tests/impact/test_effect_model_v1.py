@@ -153,6 +153,16 @@ def test_rollout_recreate_is_s3_and_unknown_strategy_is_uncertain():
     assert run("restart", state(zero, service("checkout")), zero, restarted(zero)).uncertain
 
 
+def test_budget_that_only_rounds_to_zero_uses_max_unavailable_one():
+    # 50% of 1 rounds down to 0 and maxSurge is 0: valid, and the controller uses maxUnavailable 1.
+    one = deployment("checkout", 1, strategy={"rollingUpdate": {"maxUnavailable": "50%", "maxSurge": 0}})
+    p = run("restart", state(one, *with_pods(one, [True]), service("checkout")), one, restarted(one))
+    assert not p.uncertain and p.service_tiers[ref("Service", "checkout")] == S3
+    two = deployment("checkout", 2, strategy={"rollingUpdate": {"maxUnavailable": "50%", "maxSurge": 0}})
+    p = run("restart", state(two, *with_pods(two, [True, True]), service("checkout")), two, restarted(two))
+    assert not p.uncertain and p.service_tiers[ref("Service", "checkout")] == S1
+
+
 def test_rollout_uses_observed_readiness_with_a_fast_budget():
     """Two replicas, one unready, maxUnavailable 100%: the restart may take every Pod at once."""
     dep = deployment("checkout", 2, strategy={"rollingUpdate": {"maxUnavailable": "100%", "maxSurge": 0}})
