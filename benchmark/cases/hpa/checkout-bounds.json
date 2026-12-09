@@ -1,0 +1,6 @@
+{
+  "id": "hpa-checkout-bounds",
+  "family": "autoscaler-bounds",
+  "initial": {"min_replicas": 1, "max_replicas": 3},
+  "requested": {"min_replicas": 2, "max_replicas": 5}
+}

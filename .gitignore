@@ -1,7 +1,30 @@
-.venv/
+
+# Python cache
 __pycache__/
-.pytest_cache/
+*.py[cod]
 *.egg-info/
+
+# Testing
+.pytest_cache/
+
+# Virtual environments
+.venv/
+venv/
+
+# Environment variables
 .env
+env.env
+
+# Generated results
 results/
+
+# Kubernetes configuration
 *.kubeconfig
+
+# Local review artifacts are not official project documentation
+PROJECT_STATUS_REVIEW.md
+
+# React demo build outputs
+node_modules/
+dist/
+*.tsbuildinfo

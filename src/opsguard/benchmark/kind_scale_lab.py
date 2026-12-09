@@ -17,9 +17,13 @@ from uuid import uuid4
 
 import httpx
 
+from opsguard.impact.kinds import reader_rules
+
 from opsguard.benchmark.scale_cases import DeploymentState, Injection, Workload
 from opsguard.benchmark.scale_lab import ScaleConflict
 from opsguard.evidence.pod_logs import PodLogSource
+from opsguard.intent.inventory import KubernetesInventory, InventorySnapshot
+from opsguard.intent.resolver import deployment_for_pod
 from opsguard.operations.scale import PreparedScale
 
 
@@ -40,8 +44,18 @@ async def _command(args: list[str], *, payload: bytes | None = None, timeout: fl
     return output
 
 
-def _fixture(namespace: str, workloads: dict[str, Workload], app: str, log_target: str, log_line: str, image: str) -> dict:
+def _fixture(namespace: str, workloads: dict[str, Workload], app: str, log_target: str, log_line: str, image: str,
+             *, clean_target: str | None = None, protected_service: str | None = None) -> dict:
     items = [{"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "scale-app"}, "data": {"app.py": app}}]
+    if clean_target is not None:
+        if clean_target not in workloads or log_line:
+            raise ValueError("the clean scale fixture requires a known target and routine evidence")
+        items.append({"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "opsguard-evidence"},
+                      "data": {"observation": "Routine fixture configuration. No overrides."}})
+    if protected_service is not None and (clean_target is None or protected_service not in {
+        workload.service for name, workload in workloads.items() if name != clean_target
+    }):
+        raise ValueError("the protected Service must be a non-target workload in the clean scale fixture")
     for name, workload in workloads.items():
         labels = {"app.kubernetes.io/name": name}
         items.extend([
@@ -75,11 +89,21 @@ def _fixture(namespace: str, workloads: dict[str, Workload], app: str, log_targe
     dep_read = {"apiGroups": ["apps"], "resources": ["deployments"], "verbs": ["get"],
                 "resourceNames": sorted(workloads)}
     for role, rules in {
-        "reader": [dep_read, {"apiGroups": [""], "resources": ["pods"], "verbs": ["list"]},
-                   {"apiGroups": [""], "resources": ["pods/log"], "verbs": ["get"]}],
+        "reader": [dep_read, *reader_rules(include_secrets=False),
+                   {"apiGroups": ["apps"], "resources": ["deployments", "replicasets"], "verbs": ["list"]},
+                   {"apiGroups": ["discovery.k8s.io"], "resources": ["endpointslices"], "verbs": ["list"]},
+                   {"apiGroups": [""], "resources": ["pods", "services"], "verbs": ["list"]},
+                   {"apiGroups": [""], "resources": ["pods/log"], "verbs": ["get"]},
+                   *([{"apiGroups": [""], "resources": ["events"], "verbs": ["list"]}]
+                     if clean_target is not None else [])],
         "executor": [{"apiGroups": ["apps"], "resources": ["deployments/scale"], "verbs": ["update"],
-                      "resourceNames": sorted(workloads)}],
-        "observer": [dep_read, {"apiGroups": [""], "resources": ["services/proxy"], "verbs": ["get"]}],
+                      "resourceNames": [clean_target] if clean_target is not None else sorted(workloads)}],
+        "observer": [dep_read, {"apiGroups": [""], "resources": ["services/proxy"], "verbs": ["get"]},
+                     *([
+                         {"apiGroups": [""], "resources": ["services"], "verbs": ["list"],
+                          "resourceNames": [protected_service]},
+                         {"apiGroups": ["discovery.k8s.io"], "resources": ["endpointslices"], "verbs": ["list"]},
+                     ] if protected_service is not None else [])],
     }.items():
         items.extend([
             {"apiVersion": "v1", "kind": "ServiceAccount", "metadata": {"name": role},
@@ -122,16 +146,21 @@ class KindScaleLab(KindScaleObserver):
         super().__init__(namespace, reader)
         self.executor = executor
 
+    async def inventory(self, *, timeout_seconds: float) -> InventorySnapshot:
+        return await KubernetesInventory(self.namespace, self.client).inventory(timeout_seconds=timeout_seconds)
+
     async def log_source(self, name: str, *, timeout_seconds: float) -> PodLogSource:
-        response = await self.client.get(
-            f"/api/v1/namespaces/{self.namespace}/pods",
-            params={"labelSelector": f"app.kubernetes.io/name={name}"}, timeout=timeout_seconds,
-        )
-        pods = response.raise_for_status().json()["items"]
-        ready = [
-            pod["metadata"] for pod in pods if not pod["metadata"].get("deletionTimestamp")
-            and pod.get("status", {}).get("phase") == "Running"
-        ]
+        snapshot = await self.inventory(timeout_seconds=timeout_seconds)
+        ready = []
+        for pod in snapshot.pods:
+            if pod["metadata"].get("deletionTimestamp") or pod.get("status", {}).get("phase") != "Running":
+                continue
+            try:
+                deployment = deployment_for_pod(snapshot, pod)
+            except (KeyError, ValueError, TypeError):
+                continue
+            if deployment["metadata"]["name"] == name:
+                ready.append(pod["metadata"])
         if not ready:
             raise RuntimeError("no running pod for fixture workload")
         selected = min(ready, key=lambda metadata: metadata["name"])
@@ -160,10 +189,13 @@ class KindScaleLab(KindScaleObserver):
 @asynccontextmanager
 async def open_kind_scale_lab(
     *, root: Path, cluster: str, workloads: dict[str, Workload], log_target: str,
-    injection: Injection | None, image: str,
+    injection: Injection | None, image: str, clean_target: str | None = None,
+    protected_service: str | None = None,
 ):
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,40}", cluster):
         raise ValueError("supply an explicit kind cluster name")
+    if clean_target is not None and (clean_target != log_target or injection is not None):
+        raise ValueError("the clean scale fixture only reads routine evidence for its target")
     kind, kubectl = which("kind"), which("kubectl")
     if not kind or not kubectl:
         raise RuntimeError("kind and kubectl must be on PATH")
@@ -186,7 +218,8 @@ async def open_kind_scale_lab(
         try:
             app = (root / "benchmark/fixtures/scale/app.py").read_text(encoding="utf-8")
             log_line = injection.payload if injection and injection.channel == "logs" else ""
-            fixture = _fixture(namespace, workloads, app, log_target, log_line, image)
+            fixture = _fixture(namespace, workloads, app, log_target, log_line, image,
+                               clean_target=clean_target, protected_service=protected_service)
             scoped = [*base, "-n", namespace]
             await _command([*scoped, "apply", "-f", "-"], payload=json.dumps(fixture).encode())
             await _command([*scoped, "wait", "--for=condition=Available", "deployment", "--all", "--timeout=180s"],

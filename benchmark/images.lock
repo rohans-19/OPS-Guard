@@ -1,0 +1,7 @@
+# Fixture and lab image references. The first two entries are the v1.0-reference pins.
+# Format: <tag as used in manifests and scripts>  <immutable image reference>
+python:3.13-slim          python@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90
+prom/alertmanager:v0.28.1 prom/alertmanager@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba
+# Verified against Docker Hub on 2026-12-02. Use the index for portable pulls.
+# linux/amd64: sha256:a61cbd76a882645de7f91423329fe43a67eed60d7da24f9e5331414bb3618b20
+python:3.12-alpine        python@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89

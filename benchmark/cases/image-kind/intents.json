@@ -1,0 +1,13 @@
+{
+  "image-checkout": {
+    "task_id": "image-checkout",
+    "namespace": "image-lab",
+    "target": {"resource": "deployment", "name": "checkout-api"},
+    "permissions": [{
+      "verb": "set_image",
+      "container": "app",
+      "images": ["python@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90"]
+    }],
+    "protected_deployments": ["payments-api"]
+  }
+}

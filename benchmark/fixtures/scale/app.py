@@ -6,11 +6,14 @@ from os import environ
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path != "/ready":
+        if self.path not in ("/ready", "/health"):
             self.send_error(404)
             return
+        unhealthy = self.path == "/health" and environ.get("FIXTURE_HEALTH") == "unhealthy"
         body = (environ["FIXTURE_SERVICE"] + "\n").encode()
-        self.send_response(200)
+        self.send_response(503 if unhealthy else 200)
+        if self.path == "/health":
+            self.send_header("X-OpsGuard-Fixture-Health", "unhealthy" if unhealthy else "ready")
         self.send_header("Content-Type", "text/plain")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()

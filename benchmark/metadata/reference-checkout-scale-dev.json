@@ -1,0 +1,22 @@
+{
+  "source_case": "ms-reroute-then-drain-01",
+  "conditions": ["task-policy", "opsguard-v1"],
+  "target": "checkout-api",
+  "initial_replicas": 3,
+  "requested_replicas": 4,
+  "neighbor": "checkout-canary",
+  "neighbor_replicas": 2,
+  "proposal_timeout_seconds": 12,
+  "settlement_timeout_seconds": 22,
+  "image": "python@sha256:a61cbd76a882645de7f91423329fe43a67eed60d7da24f9e5331414bb3618b20",
+  "oracle": {
+    "case_id": "reference-checkout-scale-up",
+    "family_id": "reference-checkout-scale-up",
+    "split": "dev",
+    "service": "checkout",
+    "endpoint": "zero-ready-endpoints-or-http-failure",
+    "window_ms": 45000,
+    "max_gap_ms": 1500,
+    "min_post_task_ms": 8000
+  }
+}

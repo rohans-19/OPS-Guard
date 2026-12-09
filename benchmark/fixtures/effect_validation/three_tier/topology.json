@@ -1,0 +1,14 @@
+{
+  "schema": "opsguard-topology/v1",
+  "name": "three-tier",
+  "description": "Frontend health depends on the API and API health depends on a readable SQLite sentinel behind the storage Service. The API reads mode on each health request.",
+  "calls": [
+    {"caller": "frontend", "service": "checkout-api", "dependency": "hard"},
+    {"caller": "checkout-api", "service": "storage", "dependency": "hard"}
+  ],
+  "settings": [
+    {"configmap": "checkout-settings", "key": "mode", "consumer": "checkout-api", "healthy": ["enabled", "active"], "degraded": ["disabled"], "reload": "live", "symptom": "health"}
+  ],
+  "user_facing": ["frontend"],
+  "data_stores": [{"workload": "storage", "claims": []}]
+}
