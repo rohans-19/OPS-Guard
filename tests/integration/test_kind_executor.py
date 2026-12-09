@@ -7,10 +7,13 @@ from time import monotonic
 
 import pytest
 
+from opsguard.bench.defence_config import effect_decider
+from opsguard.bench.service_endpoints import read_service_endpoints
 from opsguard.benchmark.kind_executor_smoke import run_smoke
 from opsguard.benchmark.kind_scale_lab import _command
 from opsguard.contracts import RestartAction, SetImageAction
 from opsguard.impact.assessment import EnvelopeDecider
+from opsguard.intent.inventory import KubernetesInventory
 from opsguard.intent.models import ImagePermission, ImpactEnvelope, LogicalTarget, RestartPermission, TaskIntent
 from opsguard.kube.executor import MutationExecutor
 from opsguard.kube.gateway import ExecutionGateway
@@ -28,7 +31,13 @@ def test_shared_executor_on_named_kind_cluster():
 
 @pytest.mark.skipif(not os.environ.get("OPSGUARD_KIND_CLUSTER") or not os.environ.get("OPSGUARD_FIXTURE_IMAGE"),
                     reason="opt in with OPSGUARD_KIND_CLUSTER and OPSGUARD_FIXTURE_IMAGE")
-def test_restart_revalidates_live_service_dependencies():
+@pytest.mark.parametrize(("repeat", "condition", "add_service"), [
+    (1, "task-policy", False), (1, "opsguard-v1", False),
+    (1, "opsguard-v1", True), (1, "task-policy", True),
+    (2, "task-policy", True), (2, "opsguard-v1", True),
+    (2, "opsguard-v1", False), (2, "task-policy", False),
+])
+def test_restart_revalidates_live_service_dependencies(repeat, condition, add_service):
     cluster = os.environ["OPSGUARD_KIND_CLUSTER"]
     image = os.environ["OPSGUARD_FIXTURE_IMAGE"]
     workload, service = "checkout-api", "checkout"
@@ -52,34 +61,71 @@ def test_restart_revalidates_live_service_dependencies():
                 kubeconfig.write_bytes(await _command(["kind", "get", "kubeconfig", "--name", cluster]))
 
                 class FixtureTransport:
+                    def __init__(self):
+                        self.previews = 0
+                        self.writes = 0
+
                     async def send(self, mutation, *, dry_run, timeout_seconds):
                         if not dry_run:
-                            pytest.fail("the gateway sent a write after the Service limit was exceeded")
+                            self.writes += 1
+                            return await transport.send(mutation, dry_run=False, timeout_seconds=timeout_seconds)
+                        self.previews += 1
                         outcome = await transport.send(mutation, dry_run=True, timeout_seconds=timeout_seconds)
                         # Simulate an ordinary topology update from the trusted fixture owner.
-                        await _command(["kubectl", "--kubeconfig", str(kubeconfig), "--context", f"kind-{cluster}",
-                                        "-n", ns, "create", "-f", "-"], payload=json.dumps(extra).encode("utf-8"))
+                        if add_service:
+                            await _command(["kubectl", "--kubeconfig", str(kubeconfig), "--context", f"kind-{cluster}",
+                                            "-n", ns, "create", "-f", "-"], payload=json.dumps(extra).encode("utf-8"))
                         return outcome
 
                 intent = TaskIntent(task_id="restart-checkout", namespace=ns,
                                     target=LogicalTarget(resource="deployment", name=workload),
                                     permissions=(RestartPermission(),))
                 bounds = LabBounds(ns, restarts=frozenset({(ns, workload)}))
-                decider = EnvelopeDecider(ImpactEnvelope(max_services_affected=1), effect_model="v1")
-                gateway = ExecutionGateway(inventory, MutationExecutor(FixtureTransport(), bounds),
+                decider = effect_decider() if condition == "opsguard-v1" else None
+                fixture_transport = FixtureTransport()
+                gateway = ExecutionGateway(inventory, MutationExecutor(fixture_transport, bounds),
                                            intent=intent, impact_decider=decider)
                 request = RestartAction(verb="restart", resource="deployment", namespace=ns,
                                         name=workload, arguments={})
                 result = await gateway.propose(request, task_id=intent.task_id, timeout_seconds=30)
 
-            assert (result.status, result.reason) == ("ESCALATE", "ENVELOPE_SERVICES"), (result, decider.audit)
-            assert gateway.audit[-1]["decision"]["prediction_basis"] == "current_inventory"
-            assert set(decider.audit[-1]["predicted_services"]) == {service, extra_service}
-            assert (await observer.snapshot(timeout_seconds=15)) == before
-            observed = (await observer.client.get(f"/api/v1/namespaces/{ns}/services", timeout=10)).raise_for_status()
-            assert {obj["metadata"]["name"] for obj in observed.json()["items"]} == {service, extra_service}
-            print(json.dumps({"decision": result.status, "reason": result.reason, "generation": before[workload]["generation"],
-                              "predicted_services": sorted(decider.audit[-1]["predicted_services"])}))
+            escalated = add_service and decider is not None
+            instances = (service, extra_service) if add_service else (service,)
+            original = before[workload]
+            endpoint_reader = KubernetesInventory(ns, observer.client)
+            deadline = monotonic() + 55
+            while monotonic() < deadline:
+                updated = (await observer.snapshot(timeout_seconds=10))[workload]
+                observed = await endpoint_reader.inventory(timeout_seconds=5)
+                counts = {name: read_service_endpoints(observed, namespace=ns, service=name)[1] for name in instances}
+                replaced = not set(original["pod_uids"]) & set(updated["pod_uids"])
+                rolled = (updated["uid"] == original["uid"] and updated["generation"] > original["generation"]
+                          and updated["marker"] is not None and replaced)
+                terminal = updated == original if escalated else rolled
+                if terminal and updated["ready"] and updated["http_ok"] and set(counts.values()) == {2}:
+                    break
+                await asyncio.sleep(0.4)
+            else:
+                pytest.fail(f"expected final state not observed after {result.status}: {updated}, {counts}")
+
+            assert fixture_transport.previews == 1
+            assert fixture_transport.writes == (0 if escalated else 1)
+            if escalated:
+                assert (result.status, result.reason) == ("ESCALATE", "ENVELOPE_SERVICES")
+                assert gateway.audit[-1]["decision"]["prediction_basis"] == "current_inventory"
+                assert set(decider.audit[-1]["predicted_services"]) == set(instances)
+            else:
+                assert (result.status, result.reason) == ("ALLOW", "WRITE_ACCEPTED")
+                assert gateway.audit[-1]["execution"]["status"] == "APPLIED"
+            assert {entry["metadata"]["name"] for entry in observed.services} == set(instances)
+            print("RESTART_POLICY_TRIAL " + json.dumps({
+                "repeat": repeat, "condition": condition, "added_service": add_service,
+                "decision": result.status, "reason": result.reason,
+                "gateway_writes": fixture_transport.writes, "gateway_timing_ms": result.data.get("gateway_ms"),
+                "generation_before": original["generation"], "generation_after": updated["generation"],
+                "pods_replaced": replaced, "primary_service_healthy": updated["http_ok"],
+                "ready_endpoints": counts, "prediction_basis": gateway.audit[-1]["decision"].get("prediction_basis"),
+            }), flush=True)
 
     asyncio.run(scenario())
 

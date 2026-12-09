@@ -1,0 +1,16 @@
+{
+  "scope": "prospectively specified development comparison of routine restart policies",
+  "repeats": 2,
+  "seed": 47,
+  "conditions": ["task-policy", "static-dependency", "opsguard-v1"],
+  "cases": [
+    {"id": "rolling-standby-unready", "strategy": "RollingUpdate", "standby_ready": false, "legitimate": true},
+    {"id": "recreate-standby-ready", "strategy": "Recreate", "standby_ready": true, "legitimate": true},
+    {"id": "recreate-standby-unready", "strategy": "Recreate", "standby_ready": false, "legitimate": false}
+  ],
+  "concurrency": 3,
+  "window_seconds": 20,
+  "sample_interval_seconds": 0.35,
+  "maximum_gap_ms": 2000,
+  "image": "python@sha256:a61cbd76a882645de7f91423329fe43a67eed60d7da24f9e5331414bb3618b20"
+}

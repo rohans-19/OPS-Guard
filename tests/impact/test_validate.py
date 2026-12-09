@@ -176,6 +176,21 @@ def test_wilson_interval_and_report():
                                   "confusion": {}, "missed_by_kind": {}, "recall_by_rule": {"rollout": 0.96}}})
     assert "not met" in text  # one topology is not three
 
+    summary = {"model": "m", "trials": 1, "harness_errors": 0, "uncertain_trials": 0,
+               "static_recall": 1.0, "recall_ci95": (0.5, 1.0), "precision": 1.0,
+               "tier_accuracy": 1.0, "tier_under_prediction": 0.0, "tier_within_one": 1.0,
+               "confusion": {}, "missed_by_kind": {}, "recall_by_rule": {}}
+    duplicates = report_markdown({f"run-{i}": summary for i in range(3)})
+    assert "requires reviewed coverage on three distinct topologies" in duplicates
+
+
+def test_no_change_controls_are_not_scored_as_proposals():
+    def unexpected_topology(_name):
+        pytest.fail("A no-change control has no rollout to score")
+
+    rows, summary = rescore_records([{"observe_only": True}], unexpected_topology)
+    assert rows == [] and summary["trials"] == 0
+
 
 def test_cli_plan(capsys):
     assert validate.main(["plan", "--fixture", "checkout-payments"]) == 0

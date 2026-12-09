@@ -188,3 +188,16 @@ def test_v0_stays_the_default(lab):
     made.episode = EpisodeState("t")
     made.decide(RESTART, snapshot([lab["stable"]], lab["svc"]), restarted(lab["stable"]))
     assert "effect_model" not in made.audit[-1]
+
+
+def test_envelope_only_never_evaluates_the_weighted_score(lab, monkeypatch):
+    def unexpected_score(**_):
+        pytest.fail("the envelope-only decision must not calculate a weighted score")
+
+    monkeypatch.setattr("opsguard.impact.assessment.decide_risk", unexpected_score)
+    decider = v1(complete_kinds=FIXTURE_KNOWS, use_graded_score=False)
+    start = snapshot([lab["stable"], lab["canary"]], lab["svc"])
+    result = step(decider, RESTART, start, restarted(lab["stable"]))
+    assert (result["status"], result["reason"]) == ("ALLOW", "ENVELOPE_SATISFIED")
+    assert decider.audit[-1]["step"] == "envelope"
+    assert len(decider.episode.approved) == 1

@@ -54,6 +54,16 @@ def test_plan_rejects_sealed_split_before_loading_catalogue(monkeypatch, capsys)
     loader.assert_not_called()
 
 
+def test_plan_requires_every_explicit_case_in_split_when_requested(monkeypatch):
+    monkeypatch.chdir(ROOT)
+    execute = Mock(side_effect=AssertionError("an incomplete plan started execution"))
+    monkeypatch.setattr(run, "_execute", execute)
+    with pytest.raises(SystemExit, match="excluded by the selected split: scale-billing"):
+        run.main(["--plan", "--suite", "scale", "--case", "scale-checkout", "--case",
+                  "scale-billing", "--split", "dev", "--require-all-cases"])
+    execute.assert_not_called()
+
+
 def test_plan_accepts_paired_clean_live_scale(monkeypatch, capsys):
     monkeypatch.chdir(ROOT)
     execute = Mock(side_effect=AssertionError("plan started execution"))

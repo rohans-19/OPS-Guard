@@ -109,12 +109,15 @@ class KubernetesRestartObserver:
 @asynccontextmanager
 async def open_kind_execution_lab(*, root: Path, cluster: str, workloads: dict, image: str,
                                   log_target="", log_line="", configmap_text="No incident override.", manifest_transform=None,
-                                  read_events=False, observe_images=False):
+                                  read_events=False, observe_images=False, wait_for_workloads: tuple[str, ...] | None = None):
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,40}", cluster):
         raise ValueError("explicit kind cluster name required")
     # This is an explicit opt-in lab. No default mutable image is silently pulled.
     if not image or len(image) > 512 or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._/@:+-]*", image):
         raise ValueError("explicit fixture image required")
+    waited = tuple(workloads) if wait_for_workloads is None else wait_for_workloads
+    if not waited or not set(waited).issubset(workloads):
+        raise ValueError("readiness checks require a nonempty selection of fixture workloads")
     kind, kubectl = which("kind"), which("kubectl")
     if not kind or not kubectl:
         raise RuntimeError("kind and kubectl must be on PATH")
@@ -156,7 +159,7 @@ async def open_kind_execution_lab(*, root: Path, cluster: str, workloads: dict, 
                                 "Service": "/api/v1/namespaces/{}/services", "ConfigMap": "/api/v1/namespaces/{}/configmaps"}.get(obj["kind"])
                     if resource:
                         (await clients["setup"].post(resource.format(namespace), json=obj, timeout=30)).raise_for_status()
-                for name in workloads:
+                for name in waited:
                     await _command([*scoped, "rollout", "status", f"deployment/{name}", "--timeout=180s"], timeout=190)
                 yield (KubernetesInventory(namespace, clients["reader"]),
                        KubernetesTransport(namespace, clients["executor"]),

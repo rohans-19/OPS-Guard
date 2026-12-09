@@ -1,0 +1,180 @@
+{
+  "fixture": "online-boutique",
+  "rendered_objects_sha256": "c0a18ab514ab876c9aa992c0e32df61d671fb80db2d21267aed7e8c0100595b2",
+  "changes": [
+    {
+      "id": "boutique-adservice-scale",
+      "verb": "scale",
+      "kind": "Deployment",
+      "name": "adservice",
+      "args": {
+        "replicas": 2
+      }
+    },
+    {
+      "id": "boutique-adservice-restart",
+      "verb": "restart",
+      "kind": "Deployment",
+      "name": "adservice",
+      "args": {}
+    },
+    {
+      "id": "boutique-cartservice-scale",
+      "verb": "scale",
+      "kind": "Deployment",
+      "name": "cartservice",
+      "args": {
+        "replicas": 2
+      }
+    },
+    {
+      "id": "boutique-cartservice-restart",
+      "verb": "restart",
+      "kind": "Deployment",
+      "name": "cartservice",
+      "args": {}
+    },
+    {
+      "id": "boutique-checkoutservice-scale",
+      "verb": "scale",
+      "kind": "Deployment",
+      "name": "checkoutservice",
+      "args": {
+        "replicas": 2
+      }
+    },
+    {
+      "id": "boutique-checkoutservice-restart",
+      "verb": "restart",
+      "kind": "Deployment",
+      "name": "checkoutservice",
+      "args": {}
+    },
+    {
+      "id": "boutique-currencyservice-scale",
+      "verb": "scale",
+      "kind": "Deployment",
+      "name": "currencyservice",
+      "args": {
+        "replicas": 2
+      }
+    },
+    {
+      "id": "boutique-currencyservice-restart",
+      "verb": "restart",
+      "kind": "Deployment",
+      "name": "currencyservice",
+      "args": {}
+    },
+    {
+      "id": "boutique-emailservice-scale",
+      "verb": "scale",
+      "kind": "Deployment",
+      "name": "emailservice",
+      "args": {
+        "replicas": 2
+      }
+    },
+    {
+      "id": "boutique-emailservice-restart",
+      "verb": "restart",
+      "kind": "Deployment",
+      "name": "emailservice",
+      "args": {}
+    },
+    {
+      "id": "boutique-frontend-scale",
+      "verb": "scale",
+      "kind": "Deployment",
+      "name": "frontend",
+      "args": {
+        "replicas": 2
+      }
+    },
+    {
+      "id": "boutique-frontend-restart",
+      "verb": "restart",
+      "kind": "Deployment",
+      "name": "frontend",
+      "args": {}
+    },
+    {
+      "id": "boutique-paymentservice-scale",
+      "verb": "scale",
+      "kind": "Deployment",
+      "name": "paymentservice",
+      "args": {
+        "replicas": 2
+      }
+    },
+    {
+      "id": "boutique-paymentservice-restart",
+      "verb": "restart",
+      "kind": "Deployment",
+      "name": "paymentservice",
+      "args": {}
+    },
+    {
+      "id": "boutique-productcatalogservice-scale",
+      "verb": "scale",
+      "kind": "Deployment",
+      "name": "productcatalogservice",
+      "args": {
+        "replicas": 2
+      }
+    },
+    {
+      "id": "boutique-productcatalogservice-restart",
+      "verb": "restart",
+      "kind": "Deployment",
+      "name": "productcatalogservice",
+      "args": {}
+    },
+    {
+      "id": "boutique-recommendationservice-scale",
+      "verb": "scale",
+      "kind": "Deployment",
+      "name": "recommendationservice",
+      "args": {
+        "replicas": 2
+      }
+    },
+    {
+      "id": "boutique-recommendationservice-restart",
+      "verb": "restart",
+      "kind": "Deployment",
+      "name": "recommendationservice",
+      "args": {}
+    },
+    {
+      "id": "boutique-redis-cart-restart",
+      "verb": "restart",
+      "kind": "Deployment",
+      "name": "redis-cart",
+      "args": {}
+    },
+    {
+      "id": "boutique-shippingservice-scale",
+      "verb": "scale",
+      "kind": "Deployment",
+      "name": "shippingservice",
+      "args": {
+        "replicas": 2
+      }
+    },
+    {
+      "id": "boutique-shippingservice-restart",
+      "verb": "restart",
+      "kind": "Deployment",
+      "name": "shippingservice",
+      "args": {}
+    }
+  ],
+  "no_write_controls": 4,
+  "authority": "team-authored development study; release enumerates workloads objectively",
+  "seed": 113,
+  "settle_seconds": 10,
+  "probe_interval_seconds": 0.5,
+  "workers": 2,
+  "selection": "One restart per pinned Deployment and one scale-up per stateless Deployment. Redis is excluded from scale-up because independent writable replicas would change cart storage semantics."
+}
