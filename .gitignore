@@ -11,6 +11,8 @@ __pycache__/
 .venv/
 venv/
 
+
+
 # Environment variables
 .env
 env.env
@@ -28,3 +30,6 @@ PROJECT_STATUS_REVIEW.md
 node_modules/
 dist/
 *.tsbuildinfo
+
+
+frontend_prompt.txt
