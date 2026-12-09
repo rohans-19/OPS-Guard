@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   Activity,
   ArrowRight,
@@ -36,6 +36,8 @@ import {
   ScenarioPicker,
   type Scenario,
 } from "./components/RunOverview";
+
+const ReplicaChart = lazy(() => import("./components/ReplicaChart"));
 
 const operations: Record<string, string> = {
   scale: "Scale Deployment",
@@ -1066,6 +1068,21 @@ export default function App() {
                 </div>
               )}
             </section>
+            {before ? (
+              <Suspense
+                fallback={
+                  <div className="replica-chart chart-empty" aria-busy="true">
+                    Loading replica chart…
+                  </div>
+                }
+              >
+                <ReplicaChart events={events} />
+              </Suspense>
+            ) : (
+              <div className="replica-chart chart-empty">
+                Replica counts appear after the first cluster observation.
+              </div>
+            )}
             {outcome && (
               <div
                 className={
