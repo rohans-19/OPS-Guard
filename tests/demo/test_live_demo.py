@@ -137,6 +137,25 @@ def test_evaluator_stops_after_a_single_gateway_decision(decision):
     asyncio.run(check())
 
 
+def test_read_only_groq_protocol_cannot_send_a_mutation_to_gateway():
+    from opsguard.agent.loop import run_agent
+    from opsguard.agent.models import ScriptedModel
+
+    async def check():
+        class ReadOnlyGateway:
+            async def propose(self, request, **kwargs):
+                pytest.fail("Read-only proposal reached the gateway")
+
+        proposal = json.dumps({"kind":"action","request":{"verb":"scale","resource":"deployment",
+                              "namespace":"shop","name":"checkout-api","arguments":{"replicas":3}}})
+        result = await run_agent(task_id="demo-test", user_task="Review checkout evidence",
+                                 model=ScriptedModel([proposal, '{"kind":"finish","summary":"Reviewed."}']),
+                                 gateway=ReadOnlyGateway(), read_only=True)
+        assert result.status == "FINISHED"
+        assert any(event["event"] == "rejected_response" for event in result.trace)
+    asyncio.run(check())
+
+
 def test_readiness_uses_temporary_kind_config(monkeypatch):
     from opsguard.demo.api import kind_node_check
     from pathlib import Path

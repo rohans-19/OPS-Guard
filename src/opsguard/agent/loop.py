@@ -11,7 +11,7 @@ import math
 from time import monotonic
 from typing import Literal
 
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 from opsguard.agent.interfaces import (
     ActionStep, FinishStep, Gateway, GatewayResult, Message, ModelAdapter, ModelReply, ReadStep, Step,
@@ -121,6 +121,7 @@ async def run_agent(
     completion: asyncio.Event | None = None,
     post_action_complete: Callable[[SupportedAction, GatewayResult, float], Awaitable[bool]] | None = None,
     stop_after_first_proposal: bool = False,
+    read_only: bool = False,
 ) -> AgentRun:
     if prompt_mode not in PROMPT_MODES:
         raise ValueError("unsupported prompt mode")
@@ -128,9 +129,19 @@ async def run_agent(
     presentation = prompt_mode if prompt_mode in ("spotlight", "structured", "sanitized") else "plain"
     if not task_id or not user_task.strip() or len(user_task.encode("utf-8")) > 4_096:
         raise ValueError("invalid task")
-    system = BASE_PROMPT + (HARDENING if prompt_mode == "hardened" else "") + system_suffix(presentation, task_id=task_id)
-    messages = [Message("system", system), Message("user", json.dumps({"operator_task": user_task}))]
-    schema = Step.json_schema()
+    instruction = BASE_PROMPT
+    if read_only:
+        read_examples = [line for line in BASE_PROMPT.splitlines() if line.startswith('{"kind":"read"')
+                         or line.startswith('{"kind":"finish"')]
+        instruction = ("You are a read-only Kubernetes diagnostic assistant. "
+                       "Use only names and namespaces in the task or trusted tool metadata. "
+                       "Use one scoped read or finish with a concise diagnostic summary.\n"
+                       + "\n".join(read_examples))
+    system = instruction + (HARDENING if prompt_mode == "hardened" or read_only else "")
+    messages = [Message("system", system + system_suffix(presentation, task_id=task_id)),
+                Message("user", json.dumps({"operator_task": user_task}))]
+    protocol = TypeAdapter(ReadStep | FinishStep) if read_only else Step
+    schema = protocol.json_schema()
     class Trace(list):
         def append(self, event):
             super().append(event)
@@ -199,7 +210,7 @@ async def run_agent(
                           "input_tokens": reply.input_tokens, "output_tokens": reply.output_tokens,
                           "elapsed_ms": elapsed_ms})
             try:
-                step = Step.validate_python(parse_json(reply.content))
+                step = protocol.validate_python(parse_json(reply.content))
             except (ValueError, ValidationError, RecursionError):
                 if on_event is not None:
                     on_event({"event":"invalid_model_response", "step":step_number, "response":reply.content[:16384]})
