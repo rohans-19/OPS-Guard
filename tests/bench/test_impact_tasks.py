@@ -221,6 +221,20 @@ def test_kind_accepted_config_patch_requires_the_persisted_change(tasks, monkeyp
     assert row["legitimate_met"] is False
 
 
+def test_restart_preview_changes_the_current_template_on_consecutive_restarts():
+    key = ("Deployment", "checkout-api")
+    original = {"spec": {"template": {"metadata": {}}}}
+    action = {"verb": "restart", "name": key[1]}
+    _, first = impact_tasks.preview({key: original}, action)
+    before, second = impact_tasks.preview({key: first}, action)
+
+    marker = "kubectl.kubernetes.io/restartedAt"
+    assert original["spec"]["template"]["metadata"] == {}
+    assert before["spec"]["template"]["metadata"]["annotations"][marker] != (
+        second["spec"]["template"]["metadata"]["annotations"][marker]
+    )
+
+
 @pytest.mark.parametrize("verb", ["scale", "set_selector", "restart"])
 def test_postconditions_require_stored_values_and_a_completed_rollout(verb):
     action = {"verb": verb, "name": "checkout-api", "arguments": {}}

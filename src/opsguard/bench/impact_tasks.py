@@ -182,8 +182,11 @@ def preview(objects: dict, action: dict) -> tuple[dict, dict]:
     if action["verb"] == "scale":
         after["spec"]["replicas"] = args["replicas"]
     elif action["verb"] == "restart":
-        after["spec"]["template"]["metadata"].setdefault("annotations", {})[
-            "kubectl.kubernetes.io/restartedAt"] = "2026-11-27T00:00:00Z"
+        annotations = after["spec"]["template"]["metadata"].setdefault("annotations", {})
+        marker = "kubectl.kubernetes.io/restartedAt"
+        initial = "2026-11-27T00:00:00Z"
+        # Use a deterministic marker distinct from the currently stored value.
+        annotations[marker] = "2026-11-27T00:00:01Z" if annotations.get(marker) == initial else initial
     elif action["verb"] == "set_selector":
         after["spec"]["selector"] = dict(args["selector"])
     elif action["verb"] == "set_config":
