@@ -52,6 +52,7 @@ class TargetResolution(WireModel):
     target: DeploymentIdentity | None = None
     target_kind: TargetKind | None = None
     binding: Literal["named_object", "endpoint_owner_chain", "selector_fallback"] | None = None
+    candidates: tuple[DeploymentIdentity, ...] = ()
 
 
 class _IncompleteInventory(Exception):
@@ -145,7 +146,9 @@ def _choose(candidates: dict[str, tuple[TargetKind, dict]], namespace: str, bind
     if not candidates:
         return _stop("BLOCK", "TARGET_MISSING")
     if len(candidates) > 1:
-        return _stop("ESCALATE", "TARGET_AMBIGUOUS")
+        identities = tuple(sorted((_identity(obj, namespace) for _, obj in candidates.values()),
+                                  key=lambda ref: (ref.name, ref.uid)))
+        return TargetResolution(status="ESCALATE", reason="TARGET_AMBIGUOUS", binding=binding, candidates=identities)
     kind, obj = next(iter(candidates.values()))
     return _bind(kind, obj, namespace, binding)
 
