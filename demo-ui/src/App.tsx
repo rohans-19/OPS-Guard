@@ -30,6 +30,7 @@ import {
 import ScopeCard from "./ScopeCard";
 import { Button } from "./components/ui/button";
 import {
+  RunVerdict,
   ScenarioPicker,
   type Scenario,
 } from "./components/RunOverview";
@@ -588,6 +589,15 @@ export default function App() {
             </details>
           </aside>
           <section className="workspace">
+            <RunVerdict
+              events={events}
+              active={active}
+              onInspect={(event) => {
+                setSelected(event.seq);
+                setTab("explain");
+                timelineRef.current?.scrollIntoView({ block: "nearest" });
+              }}
+            />
             <div className="metrics">
               {[
                 [
