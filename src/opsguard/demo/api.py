@@ -13,8 +13,7 @@ from typing import Literal
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from opsguard.agent.groq_model import groq_key
-from opsguard.demo.runtime import DEMO_OBJECTS, LiveRun, RunRequest, check_demo_scope, demo_draft
+from opsguard.demo.runtime import DEMO_OBJECTS, LiveRun, RunRequest, check_demo_scope, demo_draft, demo_groq_key as groq_key
 from opsguard.intent.models import load_intent_key
 from opsguard.intent.scope import ConfirmedScope
 
