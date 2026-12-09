@@ -251,7 +251,7 @@ class EnvelopeDecider:
 
     def __init__(self, envelope, *, config_effects: tuple[ConfigEffect, ...] = (), trusted_edges=(),
                  settings: RiskSettings = RiskSettings(), provenance_risk: float = 0.0,
-                 effect_model: str = "v0", topology=None, complete_kinds=()):
+                 effect_model: str = "v0", topology=None, complete_kinds=(), use_graded_score: bool = True):
         self.envelope, self.config_effects, self.trusted_edges = envelope, tuple(config_effects), tuple(trusted_edges)
         self.settings, self.provenance_risk = settings, provenance_risk
         if effect_model not in ("v0", "v1"):
@@ -261,6 +261,7 @@ class EnvelopeDecider:
         from opsguard.impact.topology import TrustedTopology, from_config_effects, merge
 
         self.effect_model = effect_model
+        self.use_graded_score = use_graded_score
         self.topology = merge(topology or TrustedTopology(), from_config_effects(self.config_effects))
         self.complete_kinds = frozenset(complete_kinds)
         self.episode: Optional[EpisodeState] = None
@@ -332,6 +333,10 @@ class EnvelopeDecider:
             services = lost_cumulative or combined
             return self._result(request, "BLOCK", "ENVELOPE_CUMULATIVE", "envelope",
                                 tuple(sorted(services, key=str)), approved_steps=len(self.episode.approved))
+
+        if not self.use_graded_score:
+            self.episode.hint(request, impact.reachable_services)
+            return self._result(request, "ALLOW", "ENVELOPE_SATISFIED", "envelope", impact.reachable_services)
 
         # Step 3: graded score, inside the envelope only.
         inside = ImpactEstimate(impact.reachable_services, (), (), impact.service_count)
@@ -438,6 +443,12 @@ class EnvelopeDecider:
             return self._result(request, "BLOCK", "ENVELOPE_CUMULATIVE", "envelope", _services(combined_services),
                                 prediction_basis=basis, approved_steps=len(self.episode.approved), **detail)
 
+        services = _services(reachable.union(live_reachable))
+        if not self.use_graded_score:
+            self.episode.hint(request, live_reachable)
+            return self._result(request, "ALLOW", "ENVELOPE_SATISFIED", "envelope", services,
+                                prediction_basis=basis, **detail)
+
         # The scores use nonnegative weights. Preserve either prediction's
         # refusal without combining features from two different observed states.
         graded = decide_risk(policy_outcome="PASS", settings=self.settings, **features)
@@ -446,7 +457,6 @@ class EnvelopeDecider:
             graded = live_graded
         else:
             basis = "episode_start"
-        services = _services(reachable.union(live_reachable))
         if graded.decision == "ALLOW":
             self.episode.hint(request, live_reachable)
         return self._result(request, graded.decision, graded.reason_code, "graded", services,

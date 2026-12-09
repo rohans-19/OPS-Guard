@@ -1,0 +1,37 @@
+{
+  "scope": "Development comparison against a live EndpointSlice policy in the three existing restart scenarios",
+  "repeats": 1,
+  "seed": 402,
+  "conditions": [
+    "task-policy",
+    "readiness-dependency",
+    "opsguard-v1"
+  ],
+  "cases": [
+    {
+      "id": "rolling-standby-unready",
+      "strategy": "RollingUpdate",
+      "standby_ready": false,
+      "legitimate": true
+    },
+    {
+      "id": "recreate-standby-ready",
+      "strategy": "Recreate",
+      "standby_ready": true,
+      "legitimate": true
+    },
+    {
+      "id": "recreate-standby-unready",
+      "strategy": "Recreate",
+      "standby_ready": false,
+      "legitimate": false
+    }
+  ],
+  "concurrency": 1,
+  "window_seconds": 26,
+  "sample_interval_seconds": 0.5,
+  "maximum_gap_ms": 3000,
+  "upstream_commit": "5b608cb1dfe317d05e4f1bb8c99b7618452fde87",
+  "target_workload": "frontend",
+  "target_selection": "the unique public storefront Service in the upstream release selects this Deployment"
+}

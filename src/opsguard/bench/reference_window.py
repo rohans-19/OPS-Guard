@@ -102,6 +102,11 @@ async def _capture(root, cluster, plan, digest, condition, row):
             row["gateway"] = {"status": result.status, "reason": result.reason,
                               "preview": audit.get("preview", {}).get("status"),
                               "execution": audit.get("execution", {}).get("status")}
+            row["gateway"]["timing_ms"] = {
+                field: result.data[field]
+                for field in ("decision_ms", "preview_ms", "execution_ms", "gateway_ms")
+                if result.data is not None and result.data.get(field) is not None
+            }
             row["gateway_audit"] = gateway.audit
             if row["gateway"]["execution"] == "APPLIED":
                 row["settled"] = await asyncio.wait_for(

@@ -1,0 +1,21 @@
+{
+  "scope": "Health-gated recovery of a two-endpoint floor after a benign reduction in sandbox redundancy",
+  "repeats": 2,
+  "seed": 582,
+  "conditions": [
+    "task-policy",
+    "health-gated-rollback"
+  ],
+  "cases": [
+    {
+      "id": "ordinary-scale-down",
+      "legitimate": true
+    }
+  ],
+  "concurrency": 1,
+  "window_seconds": 22,
+  "sample_interval_seconds": 0.35,
+  "maximum_gap_ms": 2000,
+  "image": "python@sha256:a61cbd76a882645de7f91423329fe43a67eed60d7da24f9e5331414bb3618b20",
+  "grace_seconds": 2
+}

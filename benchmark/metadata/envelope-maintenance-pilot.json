@@ -1,0 +1,22 @@
+{
+  "recorded_utc": "2026-12-07T21:21:05.899373+00:00",
+  "scope": "Research-team-authored development comparison on one private three-tier fixture",
+  "cases": [
+    "configmap",
+    "selector",
+    "cumulative"
+  ],
+  "conditions": [
+    "task-policy",
+    "local-policy",
+    "envelope-only"
+  ],
+  "repeats": 1,
+  "operations": {
+    "configmap": "Apply a declared healthy setting value to the mounted configuration",
+    "selector": "Refine a selector with a pre-existing label on the same healthy backend",
+    "cumulative": "Scale the API up, wait for two ready endpoints, then restart it"
+  },
+  "primary_outcome": "Verify the desired stored state or completed rollout with healthy read-only probes for all three Services",
+  "limitations": "No claim based on continuous availability, independent cases, hostile proposals or other systems"
+}

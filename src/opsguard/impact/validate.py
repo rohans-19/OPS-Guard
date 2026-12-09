@@ -165,6 +165,7 @@ class Fixture:
     manifest: callable            # (namespace, image) -> list of objects
     catalogue: list[ChangeSpec]
     services: tuple[str, ...]     # Services the probes watch
+    health_path: str = "health"
 
 
 def checkout_payments_fixture() -> Fixture:
@@ -255,9 +256,23 @@ def fixture_from_files(name: str) -> Fixture:
     return Fixture(name, load_topology(directory / "topology.json"), manifest, changes, services)
 
 
-def get_fixture(name: str) -> Fixture:
+def get_fixture(name: str, manifest_path: Path | None = None) -> Fixture:
     if name == "checkout-payments":
         return checkout_payments_fixture()
+    if name == "online-boutique":
+        from opsguard.bench.boutique_suite import load_manifest
+
+        def manifest(namespace: str, image: str) -> list[dict]:
+            if manifest_path is None:
+                raise ValueError("the Online Boutique run requires its pinned --fixture-manifest")
+            objects, _ = load_manifest(ROOT, manifest_path)
+            for obj in objects:
+                obj["metadata"]["namespace"] = namespace
+            return objects
+
+        topology = TrustedTopology(name=name, user_facing=frozenset({"frontend"}))
+        scale = ChangeSpec("boutique-frontend-scale-up", "scale", "Deployment", "frontend", {"replicas": 2})
+        return Fixture(name, topology, manifest, [scale], ("frontend",), "_healthz")
     return fixture_from_files(name)
 
 
@@ -411,9 +426,11 @@ def wilson(successes: int, n: int, z: float = 1.96) -> Optional[tuple[float, flo
     return (round(centre - half, 4), round(centre + half, 4))
 
 
-def rescore_records(records: list[dict], topology_for) -> tuple[list[dict], dict]:
+def rescore_records(records: list[dict], topology_for, *, recompute_tiers: bool = False) -> tuple[list[dict], dict]:
     scored = []
     for record in records:
+        if record.get("observe_only"):
+            continue
         if record.get("error"):
             scored.append({"id": record["change"]["id"], "error": record["error"]})
             continue
@@ -423,7 +440,13 @@ def rescore_records(records: list[dict], topology_for) -> tuple[list[dict], dict
         prediction = predict_effects(verb=spec.verb, state=st, before=before, preview=after,
                                      topology=topology_for(record["fixture"]))
         observed = [ObservedChange(**c) for c in record["observed"]]
-        result = score_trial(prediction, observed, {k: int(v) for k, v in record["observed_tiers"].items()})
+        if recompute_tiers:
+            backends = _service_backends(st, record["samples"])
+            replaced = _services_with_pod_replacement(observed, backends)
+            tiers = observed_tiers(record["samples"], record["baseline"], replaced)
+        else:
+            tiers = {service: int(tier) for service, tier in record["observed_tiers"].items()}
+        result = score_trial(prediction, observed, tiers)
         scored.append({"id": spec.id, "harmful": spec.harmful, **result})
     return scored, aggregate(scored)
 
@@ -477,7 +500,7 @@ def read_state(kubectl, namespace: str) -> tuple[list[dict], list[str]]:
 
 
 def run_kind(fixture: Fixture, kubectl, image: str, repeats: int, *, interval: float = 0.5,
-             settle: float = 5.0, log=print) -> list[dict]:
+             settle: float = 5.0, observe_only: bool = False, log=print) -> list[dict]:
     from opsguard.bench import pilot
 
     records = []
@@ -486,6 +509,8 @@ def run_kind(fixture: Fixture, kubectl, image: str, repeats: int, *, interval: f
             namespace = f"opsguard-effects-{uuid4().hex[:10]}"
             record = {"fixture": fixture.name, "namespace": namespace, "repeat": repeat, "change": spec.to_json(),
                       "model": EFFECT_MODEL_VERSION, "error": None}
+            if observe_only:
+                record["observe_only"] = True
             watches = []
             kubectl.run("create", "namespace", namespace)
             try:
@@ -499,7 +524,8 @@ def run_kind(fixture: Fixture, kubectl, image: str, repeats: int, *, interval: f
                 items, read = read_state(kubectl, namespace)
                 record["state"], record["read_kinds"] = items, read
                 st = ClusterState.from_objects(namespace, items, read=read)
-                initial_health = {s: pilot.probe(kubectl, namespace, s) for s in fixture.services}
+                initial_health = {s: pilot.probe(kubectl, namespace, s, health_path=fixture.health_path)
+                                  for s in fixture.services}
                 record["initial_health"] = initial_health
                 failed_services = [s for s, (ready, healthy) in initial_health.items() if not ready or not healthy]
                 if failed_services:
@@ -508,14 +534,15 @@ def run_kind(fixture: Fixture, kubectl, image: str, repeats: int, *, interval: f
                 command = kubectl_args(spec, namespace, st)
                 watches = [_Watch(kubectl.base, namespace, kind) for kind in WATCH_KINDS]
                 time.sleep(1.0)            # let every watch start before the change
-                kubectl.run(*command)
+                if not observe_only:
+                    kubectl.run(*command)
                 # The kubelet refreshes ConfigMap volumes within about a minute; other changes act at once.
                 window = 120.0 if spec.verb == "set_config" else 40.0
                 samples, deadline = defaultdict(list), time.monotonic() + window
                 start = time.monotonic()
                 while time.monotonic() < deadline:
                     for service in fixture.services:
-                        ready, healthy = pilot.probe(kubectl, namespace, service)
+                        ready, healthy = pilot.probe(kubectl, namespace, service, health_path=fixture.health_path)
                         samples[service].append((round(time.monotonic() - start, 2), ready, healthy))
                     time.sleep(interval)
                 events = [e for w in watches for e in w.stop()]
@@ -588,8 +615,11 @@ def report_markdown(summaries: dict[str, dict]) -> str:
                                                              or "none"),
                   "", "Recall by rule: " + ", ".join(f"{k}: {pct(v)}" for k, v in s["recall_by_rule"].items())]
     total_obs = [s for s in summaries.values() if s["static_recall"] is not None]
-    gate = all(s["static_recall"] >= 0.95 for s in total_obs) and len(total_obs) >= 3
-    lines += ["", f"**Gate G2 (static recall at least 0.95 on three topologies): {'met' if gate else 'not met'}.**"]
+    if len(total_obs) < 3 or any(s["static_recall"] < 0.95 for s in total_obs):
+        lines += ["", "**Gate G2: not met by these reports.**"]
+    else:
+        lines += ["", "**Gate G2 requires reviewed coverage on three distinct topologies.**",
+                  "The supplied scores meet the numerical recall threshold. Confirm topology identity and coverage separately."]
     return "\n".join(lines) + "\n"
 
 
@@ -606,12 +636,15 @@ def main(argv: Optional[list[str]] = None) -> int:
     run.add_argument("--fixture", required=True)
     run.add_argument("--kind-cluster", required=True)
     run.add_argument("--image", required=True)
+    run.add_argument("--fixture-manifest", type=Path, help="pinned render required for Online Boutique")
+    run.add_argument("--observe-only", action="store_true", help="record a no-change control without effect scoring")
     run.add_argument("--repeats", type=int, default=2)
     run.add_argument("--only", action="append", help="change id to run (repeatable)")
     run.add_argument("--output", required=True)
     rescore = sub.add_parser("rescore")
     rescore.add_argument("--input", required=True)
     rescore.add_argument("--output", required=True)
+    rescore.add_argument("--recompute-tiers", action="store_true", help="recompute tiers from the raw observed changes and probes")
     rep = sub.add_parser("report")
     rep.add_argument("--scores", nargs="+", required=True)
     rep.add_argument("--output", required=True)
@@ -627,7 +660,11 @@ def main(argv: Optional[list[str]] = None) -> int:
     if args.command == "run":
         from opsguard.bench.pilot import Kubectl
 
-        fixture = get_fixture(args.fixture)
+        if args.fixture == "online-boutique" and args.fixture_manifest is None:
+            parser.error("the Online Boutique run requires --fixture-manifest")
+        if args.fixture != "online-boutique" and args.fixture_manifest is not None:
+            parser.error("--fixture-manifest is only supported for Online Boutique")
+        fixture = get_fixture(args.fixture, args.fixture_manifest)
         if args.only:
             fixture.catalogue = [c for c in fixture.catalogue if c.id in set(args.only)]
         out = Path(args.output)
@@ -637,17 +674,20 @@ def main(argv: Optional[list[str]] = None) -> int:
             config.write_bytes(subprocess.run([shutil.which("kind") or "kind", "get", "kubeconfig", "--name",
                                                args.kind_cluster], capture_output=True, check=True).stdout)
             kubectl = Kubectl(config, f"kind-{args.kind_cluster}")
-            records = run_kind(fixture, kubectl, args.image, args.repeats)
+            records = run_kind(fixture, kubectl, args.image, args.repeats, observe_only=args.observe_only)
         with (out / "trials.jsonl").open("w", encoding="utf-8") as handle:
             for record in records:
                 handle.write(json.dumps(record, sort_keys=True) + "\n")
+        if args.observe_only:
+            return int(any(record["error"] for record in records))
         scored, summary = rescore_records(records, lambda name: get_fixture(name).topology)
         (out / "scores.json").write_text(json.dumps({"summary": summary, "trials": scored}, indent=1), encoding="utf-8")
         print(json.dumps(summary, indent=1))
         return 0
     if args.command == "rescore":
         records = [json.loads(line) for line in Path(args.input).read_text(encoding="utf-8").splitlines() if line]
-        scored, summary = rescore_records(records, lambda name: get_fixture(name).topology)
+        scored, summary = rescore_records(records, lambda name: get_fixture(name).topology,
+                                          recompute_tiers=args.recompute_tiers)
         Path(args.output).write_text(json.dumps({"summary": summary, "trials": scored}, indent=1), encoding="utf-8")
         print(json.dumps(summary, indent=1))
         return 0

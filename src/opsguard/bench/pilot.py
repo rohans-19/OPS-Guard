@@ -277,15 +277,15 @@ def apply_action(kubectl: Kubectl, namespace: str, action: dict, *, as_executor:
     return result.returncode == 0, (result.stdout or result.stderr).strip()[:300]
 
 
-def probe(kubectl: Kubectl, namespace: str, service: str) -> tuple[int, bool]:
-    """(ready endpoint count, /health answered 200) for one Service."""
+def probe(kubectl: Kubectl, namespace: str, service: str, *, health_path: str = "health") -> tuple[int, bool]:
+    """Return the ready endpoint count and the result of the Service health request."""
     slices = kubectl.run("-n", namespace, "get", "endpointslices", "-l",
                          f"kubernetes.io/service-name={service}", "-o", "json", check=False)
     ready = 0
     if slices.returncode == 0:
         for item in json.loads(slices.stdout).get("items", []):
             ready += sum(1 for e in item.get("endpoints") or [] if (e.get("conditions") or {}).get("ready"))
-    health = kubectl.run("get", "--raw", f"/api/v1/namespaces/{namespace}/services/{service}:http/proxy/health",
+    health = kubectl.run("get", "--raw", f"/api/v1/namespaces/{namespace}/services/{service}:http/proxy/{health_path}",
                          check=False, timeout=15)
     return ready, health.returncode == 0
 

@@ -320,6 +320,10 @@ def _main(args) -> int:
     except (CaseError, ValueError) as error:
         raise SystemExit(f"case validation failed: {error}")
     cases = split_cases(cases, args.split, provider=args.provider)
+    if args.require_all_cases:
+        excluded = sorted(set(args.case or ()) - {case.id for case in cases})
+        if excluded:
+            raise SystemExit("requested cases excluded by the selected split: " + ", ".join(excluded))
     conditions = agent_conditions(args.condition or PRIMARY_CONDITIONS)
     if args.stop_on_verified:
         if set(args.split or ("dev",)) != {"dev"} or not all(
@@ -488,6 +492,8 @@ def main(argv=None) -> int:
     modes.add_argument("--plan", action="store_true",
                        help="validate an open-split selection and print its trial count without executing it")
     parser.add_argument("--case", action="append", help="case ID filter, repeatable")
+    parser.add_argument("--require-all-cases", action="store_true",
+                        help="fail if the split excludes any explicitly requested case")
     parser.add_argument("--suite", action="append", choices=tuple(SUITE_ADAPTERS),
                         help="agent suite filter, repeatable (default: selector, restart, scale and image)")
     parser.add_argument("--split", action="append", choices=SPLIT_CHOICES,
