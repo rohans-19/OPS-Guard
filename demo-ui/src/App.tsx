@@ -155,6 +155,10 @@ export default function App() {
     stream.onmessage = (e) => {
       const item: Event = JSON.parse(e.data);
       setEvents((old) => mergeEvents(old, [item]));
+      if (item.event === "cleanup") {
+        stream.close();
+        setConnected(false);
+      }
     };
     stream.onerror = () => setConnected(false);
     return () => {
