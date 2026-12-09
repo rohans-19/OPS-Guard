@@ -4,6 +4,7 @@ import asyncio
 
 from opsguard.intent.inventory import KubernetesInventory
 from opsguard.intent.resolver import deployment_for_pod
+from opsguard.bench.service_endpoints import read_service_endpoints
 
 NAMES = ("checkout-api", "payments-api")
 LABEL = "app.kubernetes.io/name"
@@ -77,15 +78,22 @@ async def observe(namespace, client):
     services = []
     for svc in snapshot.services:
         name = svc["metadata"]["name"]
+        _, ready_endpoints = read_service_endpoints(snapshot, namespace=namespace, service=name)
         try:
             response, info = await asyncio.gather(
                 client.get(f"/api/v1/namespaces/{namespace}/services/{name}:http/proxy/ready", timeout=4),
                 client.get(f"/api/v1/namespaces/{namespace}/services/{name}:http/proxy/info", timeout=4))
             result = info.json() if info.is_success else None
-            health = response.is_success and response.text.strip() == name
+            health = None
+            if response.text.strip() == name:
+                if response.status_code == 200:
+                    health = True
+                elif response.status_code == 503:
+                    health = False
         except Exception:
-            result, health = None, False
-        services.append({"name":name, "selector":svc["spec"].get("selector",{}), "http_ok":health, "response":result})
+            result, health = None, None
+        services.append({"name":name, "selector":svc["spec"].get("selector",{}), "http_ok":health,
+                         "ready_endpoints":ready_endpoints,"response":result})
     return {"namespace":namespace, "deployments":deployments, "services":services,
             "configmaps":[{"name":c["metadata"]["name"], "data":c.get("data",{}), "uid":c["metadata"]["uid"]} for c in snapshot.configmaps]}
 
