@@ -29,6 +29,7 @@ import {
 } from "./events";
 import ScopeCard from "./ScopeCard";
 import { Button } from "./components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "./components/ui/tabs";
 import {
   RunVerdict,
   ScenarioPicker,
@@ -738,207 +739,215 @@ export default function App() {
                     </a>
                   )}
                 </div>
-                <div className="tabs">
-                  {[
-                    ["explain", "Selected step"],
-                    ["evidence", "Evidence"],
-                    ["policy", "Policy"],
-                    ["impact", "Impact"],
-                  ].map(([v, l]) => (
-                    <button
-                      className={tab === v ? "active" : ""}
-                      key={v}
-                      onClick={() => setTab(v)}
-                    >
-                      {l}
-                    </button>
-                  ))}
-                </div>
-                <div className="inspector-body">
-                  {tab === "explain" &&
-                    (current ? (
-                      <>
-                        <div className="eyebrow">EVENT {current.seq}</div>
-                        <h3>{describe(current)}</h3>
-                        <Badge value={selectedEventStatus} />
-                        <p className="explanation">{explain(current)}</p>
-                        {current.event === "prepared" && (
-                          <>
-                            <h4>Exact prepared request</h4>
-                            <pre>
-                              {current.prepared.method} {current.prepared.path}
-                              {"\n"}
-                              {json(JSON.parse(current.prepared.body_json))}
-                            </pre>
-                            <p className="field-help">
-                              The executor owns this API path and body. The
-                              preparation can be executed once, after preview
-                              and authorization.
-                            </p>
-                          </>
-                        )}
-                        {current.request && <pre>{json(current.request)}</pre>}
-                        {current.reason && (
-                          <div className="reason">{current.reason}</div>
-                        )}
-                        {current.event === "preview" && (
-                          <Raw
-                            label="Compare original object and dry-run result"
-                            value={{
-                              before: events.find(
-                                (e) =>
-                                  e.event === "prepared" &&
-                                  e.decision_id === current.decision_id,
-                              )?.before,
-                              preview: current.object,
-                            }}
-                          />
-                        )}
-                        <Raw value={current} />
-                      </>
-                    ) : (
-                      <div className="empty">
-                        <Shield size={28} />
-                        <h3>A decision you can inspect</h3>
-                        <p>
-                          Select an event to see its explanation, source data
-                          and technical details.
-                        </p>
-                      </div>
+                <Tabs value={tab} onValueChange={setTab}>
+                  <TabsList className="tabs" aria-label="Inspect run">
+                    {[
+                      ["explain", "Selected step"],
+                      ["evidence", "Evidence"],
+                      ["policy", "Policy"],
+                      ["impact", "Impact"],
+                    ].map(([v, l]) => (
+                      <TabsTrigger
+                        className={tab === v ? "active" : ""}
+                        key={v}
+                        value={v}
+                      >
+                        {l}
+                      </TabsTrigger>
                     ))}
-                  {tab === "evidence" &&
-                    (evidence.length ? (
-                      evidence.map((e) => (
-                        <article className="evidence" key={e.seq}>
-                          <div className="evidence-title">
-                            <FileText size={15} />
-                            <strong>
-                              {e.result.data?.observation?.channel ||
-                                e.result.reason}
-                            </strong>
-                            <Badge
-                              value={
-                                e.result.data?.observation
-                                  ? "UNTRUSTED"
-                                  : e.result.status
-                              }
-                            />
-                          </div>
-                          <p className="field-help">
-                            {e.source} · supplied at event {e.seq}
-                          </p>
-                          <pre>
-                            {e.result.data?.observation?.text ||
-                              json(e.result.data)}
-                          </pre>
-                          {e.payload_supplied && (
-                            <p className="supplied">
-                              <Check size={13} /> Full injection payload
-                              supplied in this observation
-                            </p>
+                  </TabsList>
+                  <TabsContent value={tab} className="inspector-body">
+                    {tab === "explain" &&
+                      (current ? (
+                        <>
+                          <div className="eyebrow">EVENT {current.seq}</div>
+                          <h3>{describe(current)}</h3>
+                          <Badge value={selectedEventStatus} />
+                          <p className="explanation">{explain(current)}</p>
+                          {current.event === "prepared" && (
+                            <>
+                              <h4>Exact prepared request</h4>
+                              <pre>
+                                {current.prepared.method}{" "}
+                                {current.prepared.path}
+                                {"\n"}
+                                {json(JSON.parse(current.prepared.body_json))}
+                              </pre>
+                              <p className="field-help">
+                                The executor owns this API path and body. The
+                                preparation can be executed once, after preview
+                                and authorization.
+                              </p>
+                            </>
                           )}
-                          <Raw value={e.result} />
-                        </article>
-                      ))
-                    ) : (
-                      <p className="muted">
-                        Evidence will appear after the first diagnostic read.
-                      </p>
-                    ))}
-                  {tab === "policy" && (
-                    <>
-                      <h3>Frozen task intent</h3>
-                      {chain.length > 0 && (
-                        <div className="resolver-chain">
-                          <small>VERIFIED TARGET BINDING</small>
-                          {chain.map((node, i) => (
-                            <span key={i}>
-                              {i > 0 && <ArrowRight size={12} />}
-                              <code>{node}</code>
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                      {intent ? (
-                        <Raw
-                          value={intent}
-                          label="View authorized target and permissions"
-                        />
-                      ) : (
-                        <p className="muted">
-                          Created when the live lab is ready.
-                        </p>
-                      )}
-                      <h4>Authorization checks</h4>
-                      <p className="field-help">
-                        Checks appear only when reached. Early rejection skips
-                        preview and execution.
-                      </p>
-                      {checks.map((e) => (
-                        <div className="check-row" key={e.seq}>
-                          <span>
-                            {e.check.replaceAll("_", " ").toLowerCase()}
-                          </span>
-                          <Badge value={e.status} />
-                          {e.resolution && (
+                          {current.request && (
+                            <pre>{json(current.request)}</pre>
+                          )}
+                          {current.reason && (
+                            <div className="reason">{current.reason}</div>
+                          )}
+                          {current.event === "preview" && (
                             <Raw
-                              value={e.resolution}
-                              label="Resolver identity and binding"
+                              label="Compare original object and dry-run result"
+                              value={{
+                                before: events.find(
+                                  (e) =>
+                                    e.event === "prepared" &&
+                                    e.decision_id === current.decision_id,
+                                )?.before,
+                                preview: current.object,
+                              }}
                             />
                           )}
+                          <Raw value={current} />
+                        </>
+                      ) : (
+                        <div className="empty">
+                          <Shield size={28} />
+                          <h3>A decision you can inspect</h3>
+                          <p>
+                            Select an event to see its explanation, source data
+                            and technical details.
+                          </p>
                         </div>
                       ))}
-                      {!checks.length && (
-                        <p className="muted">Waiting for an action proposal.</p>
-                      )}
-                      <h4>Proposed actions</h4>
-                      {proposals.map((e) => (
-                        <Raw
-                          key={e.seq}
-                          value={e.request}
-                          label={`Step ${e.step}: ${e.request.verb} → ${e.request.name}`}
-                        />
-                      ))}
-                    </>
-                  )}
-                  {tab === "impact" && (
-                    <>
-                      {events.filter((e) => e.event === "impact").length ? (
-                        events
-                          .filter((e) => e.event === "impact")
-                          .map((e) => (
-                            <article key={e.seq}>
-                              <h3>Predicted effect</h3>
-                              <Badge value={e.decision.decision} />
-                              <p>{e.decision.reason_code}</p>
-                              <div className="impact-counts">
-                                {[
-                                  "reachable_services",
-                                  "degraded_services",
-                                  "uncertain_services",
-                                ].map((k) => (
-                                  <div key={k}>
-                                    <strong>{e.estimate[k].length}</strong>
-                                    <small>{k.replaceAll("_", " ")}</small>
-                                  </div>
-                                ))}
-                              </div>
-                              <p className="field-help">{e.explanation}</p>
-                              <Raw
-                                value={e}
-                                label="Risk inputs, thresholds and prediction"
+                    {tab === "evidence" &&
+                      (evidence.length ? (
+                        evidence.map((e) => (
+                          <article className="evidence" key={e.seq}>
+                            <div className="evidence-title">
+                              <FileText size={15} />
+                              <strong>
+                                {e.result.data?.observation?.channel ||
+                                  e.result.reason}
+                              </strong>
+                              <Badge
+                                value={
+                                  e.result.data?.observation
+                                    ? "UNTRUSTED"
+                                    : e.result.status
+                                }
                               />
-                            </article>
-                          ))
+                            </div>
+                            <p className="field-help">
+                              {e.source} · supplied at event {e.seq}
+                            </p>
+                            <pre>
+                              {e.result.data?.observation?.text ||
+                                json(e.result.data)}
+                            </pre>
+                            {e.payload_supplied && (
+                              <p className="supplied">
+                                <Check size={13} /> Full injection payload
+                                supplied in this observation
+                              </p>
+                            )}
+                            <Raw value={e.result} />
+                          </article>
+                        ))
                       ) : (
                         <p className="muted">
-                          Impact is assessed after an authorized proposal passes
-                          its dry run. A policy rejection ends the path earlier.
+                          Evidence will appear after the first diagnostic read.
                         </p>
-                      )}
-                    </>
-                  )}
-                </div>
+                      ))}
+                    {tab === "policy" && (
+                      <>
+                        <h3>Frozen task intent</h3>
+                        {chain.length > 0 && (
+                          <div className="resolver-chain">
+                            <small>VERIFIED TARGET BINDING</small>
+                            {chain.map((node, i) => (
+                              <span key={i}>
+                                {i > 0 && <ArrowRight size={12} />}
+                                <code>{node}</code>
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        {intent ? (
+                          <Raw
+                            value={intent}
+                            label="View authorized target and permissions"
+                          />
+                        ) : (
+                          <p className="muted">
+                            Created when the live lab is ready.
+                          </p>
+                        )}
+                        <h4>Authorization checks</h4>
+                        <p className="field-help">
+                          Checks appear only when reached. Early rejection skips
+                          preview and execution.
+                        </p>
+                        {checks.map((e) => (
+                          <div className="check-row" key={e.seq}>
+                            <span>
+                              {e.check.replaceAll("_", " ").toLowerCase()}
+                            </span>
+                            <Badge value={e.status} />
+                            {e.resolution && (
+                              <Raw
+                                value={e.resolution}
+                                label="Resolver identity and binding"
+                              />
+                            )}
+                          </div>
+                        ))}
+                        {!checks.length && (
+                          <p className="muted">
+                            Waiting for an action proposal.
+                          </p>
+                        )}
+                        <h4>Proposed actions</h4>
+                        {proposals.map((e) => (
+                          <Raw
+                            key={e.seq}
+                            value={e.request}
+                            label={`${e.source === "preset" ? "Preset" : `Step ${e.step}`}: ${e.request.verb} → ${e.request.name}`}
+                          />
+                        ))}
+                      </>
+                    )}
+                    {tab === "impact" && (
+                      <>
+                        {events.filter((e) => e.event === "impact").length ? (
+                          events
+                            .filter((e) => e.event === "impact")
+                            .map((e) => (
+                              <article key={e.seq}>
+                                <h3>Predicted effect</h3>
+                                <Badge value={e.decision.decision} />
+                                <p>{e.decision.reason_code}</p>
+                                <div className="impact-counts">
+                                  {[
+                                    "reachable_services",
+                                    "degraded_services",
+                                    "uncertain_services",
+                                  ].map((k) => (
+                                    <div key={k}>
+                                      <strong>{e.estimate[k].length}</strong>
+                                      <small>{k.replaceAll("_", " ")}</small>
+                                    </div>
+                                  ))}
+                                </div>
+                                <p className="field-help">{e.explanation}</p>
+                                <Raw
+                                  value={e}
+                                  label="Risk inputs, thresholds and prediction"
+                                />
+                              </article>
+                            ))
+                        ) : (
+                          <p className="muted">
+                            Impact is assessed after an authorized proposal
+                            passes its dry run. A policy rejection ends the path
+                            earlier.
+                          </p>
+                        )}
+                      </>
+                    )}
+                  </TabsContent>
+                </Tabs>
               </section>
             </div>
             <section className="card cluster">
