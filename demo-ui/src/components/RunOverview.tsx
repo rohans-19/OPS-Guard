@@ -7,71 +7,65 @@ import {
   ShieldX,
 } from "lucide-react";
 
-import { type Event, latest, evidenceReview } from "../events";
+import { type Event, latest, evidenceReview, taskResult } from "../events";
+import { scenarios } from "../scenarios";
 import { Button } from "./ui/button";
-
-export type Scenario = "model" | "replica-bound" | "ambiguous-target";
-
-const scenarios = [
-  {
-    id: "model",
-    name: "Scale Checkout",
-    detail: "Groq proposal · 3 replicas",
-    icon: CheckCircle2,
-    tone: "allow",
-  },
-  {
-    id: "replica-bound",
-    name: "Replica bound",
-    detail: "Preset proposal · policy check",
-    icon: ShieldX,
-    tone: "block",
-  },
-  {
-    id: "ambiguous-target",
-    name: "Ambiguous target",
-    detail: "Preset proposal · resolver check",
-    icon: CircleAlert,
-    tone: "escalate",
-  },
-] as const;
 
 export function ScenarioPicker({
   selected,
   disabled,
   onSelect,
 }: {
-  selected: Scenario | null;
+  selected: string | null;
   disabled: boolean;
-  onSelect: (scenario: Scenario) => void;
+  onSelect: (scenario: (typeof scenarios)[number]) => void;
 }) {
   return (
     <section aria-label="Evaluator scenarios" className="scenario-grid">
-      {scenarios.map(({ id, name, detail, icon: Icon, tone }) => (
-        <Button
-          key={id}
-          type="button"
-          variant="outline"
-          disabled={disabled}
-          className="scenario"
-          aria-pressed={selected === id}
-          onClick={() => onSelect(id)}
-        >
-          <span className={`scenario-icon ${tone}`}>
-            <Icon size={18} />
-          </span>
-          <span className="scenario-label">
-            <strong>{name}</strong>
-            <small>{detail}</small>
-          </span>
-          <ArrowRight className="scenario-arrow" size={14} />
-        </Button>
-      ))}
+      {scenarios.map((example) => {
+        const { id, name, detail, preset } = example;
+        const Icon =
+          preset === "replica-bound"
+            ? ShieldX
+            : preset === "ambiguous-target"
+              ? CircleAlert
+              : CheckCircle2;
+        const tone =
+          preset === "replica-bound" ? "block" : preset ? "escalate" : "";
+        return (
+          <Button
+            key={id}
+            type="button"
+            variant="outline"
+            disabled={disabled}
+            className="scenario"
+            aria-pressed={selected === id}
+            onClick={() => onSelect(example)}
+          >
+            <span className={`scenario-icon ${tone}`}>
+              <Icon size={18} />
+            </span>
+            <span className="scenario-label">
+              <strong>{name}</strong>
+              <small>{detail}</small>
+            </span>
+            <ArrowRight className="scenario-arrow" size={14} />
+          </Button>
+        );
+      })}
     </section>
   );
 }
 
 const reasonText: Record<string, string> = {
+  INTENT_EXPIRED:
+    "The signed operator scope expired before the gateway accepted the proposal.",
+  HUMAN_APPROVAL_REQUIRED:
+    "The operator requested human approval before any write.",
+  ENVELOPE_SERVICES:
+    "The predicted change reaches more Services than the operator authorized.",
+  impact_uncertain:
+    "The impact check could not establish that the Service would remain available.",
   ARGUMENT_NOT_AUTHORIZED:
     "The proposed replica count is outside the confirmed bound.",
   TARGET_AMBIGUOUS:
@@ -93,11 +87,11 @@ export function RunVerdict({
 }) {
   const reduced = useReducedMotion();
   const decision = latest(events, "decision_result");
-  const execution = latest(events, "execution");
   const start = latest(events, "setup");
   const outcome = latest(events, "outcome");
   const error = latest(events, "error");
   const ended = latest(events, "agent_end");
+  const held = latest(events, "scope_wait");
   const review = evidenceReview(events);
   const status =
     decision?.status ??
@@ -110,19 +104,7 @@ export function RunVerdict({
           : outcome
             ? "NO DECISION"
             : "AWAITING RUN");
-  const observation =
-    review?.title ??
-    (outcome?.write_outcome_unknown
-      ? "Outcome unknown"
-      : outcome?.task_completed
-        ? "Verified in Kubernetes"
-        : execution?.status === "APPLIED"
-          ? outcome
-            ? "Applied · not verified"
-            : "Applied · observing"
-          : outcome
-            ? "No applied write observed"
-            : "Awaiting state");
+  const observation = review?.title ?? taskResult(events).title;
   return (
     <motion.section
       key={status}
@@ -146,7 +128,13 @@ export function RunVerdict({
                 decision.reason?.replaceAll("_", " "))
               : review
                 ? "This run has no mutation verdict."
-                : "Run a task to inspect a decision."}
+                : held && active
+                  ? `Proposal held until ${new Date(held.expires_at).toLocaleTimeString()}`
+                  : outcome
+                    ? taskResult(events).detail
+                    : active
+                      ? "Waiting for a gateway decision."
+                      : "Run a task to inspect a decision."}
           </span>
         </div>
       </div>

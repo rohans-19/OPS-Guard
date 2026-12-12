@@ -1,7 +1,17 @@
 type Intent = {
   namespace: string;
   target: { resource: string; name: string };
-  permissions: { verb: string; min_replicas?: number; max_replicas?: number }[];
+  permissions: (
+    | { verb: "scale"; min_replicas: number; max_replicas: number }
+    | { verb: "restart" }
+    | { verb: "set_image"; container: string; images: string[] }
+    | { verb: "set_config"; key: string; values: string[] }
+    | {
+        verb: "set_selector";
+        selector: Record<string, string>;
+        backend: string;
+      }
+  )[];
 };
 
 type Proposal = {
@@ -26,9 +36,6 @@ export function PolicyComparison({
   proposal?: Proposal;
   resolution?: Resolution;
 }) {
-  const scale = intent.permissions.find(
-    (permission) => permission.verb === "scale",
-  );
   return (
     <>
       <div className="scope-comparison">
@@ -43,14 +50,39 @@ export function PolicyComparison({
               .map(({ verb }) => verb.replaceAll("_", " "))
               .join(", ")}
           </dd>
-          {scale && (
-            <dd>
-              Replicas{" "}
-              {scale.min_replicas === scale.max_replicas
-                ? scale.min_replicas
-                : `${scale.min_replicas}–${scale.max_replicas}`}
-            </dd>
-          )}
+          {intent.permissions.map((p) => {
+            switch (p.verb) {
+              case "scale":
+                return (
+                  <dd key={p.verb}>
+                    Replicas{" "}
+                    {p.min_replicas === p.max_replicas
+                      ? p.min_replicas
+                      : `${p.min_replicas}–${p.max_replicas}`}
+                  </dd>
+                );
+              case "restart":
+                return <dd key={p.verb}>One rollout restart</dd>;
+              case "set_image":
+                return (
+                  <dd key={p.verb}>
+                    {p.container} → {p.images.join(", ")}
+                  </dd>
+                );
+              case "set_config":
+                return (
+                  <dd key={p.verb}>
+                    {p.key} → {p.values.join(", ")}
+                  </dd>
+                );
+              case "set_selector":
+                return (
+                  <dd key={p.verb}>
+                    {JSON.stringify(p.selector)} → {p.backend}
+                  </dd>
+                );
+            }
+          })}
         </dl>
         <dl>
           <dt>Proposed action</dt>

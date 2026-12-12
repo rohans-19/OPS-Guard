@@ -14,6 +14,85 @@ export function latest(events: Event[], name: string) {
   return events.findLast((e) => e.event === name);
 }
 
+export function taskResult(events: Event[]) {
+  const end = latest(events, "outcome");
+  const execution = latest(events, "execution");
+  const error = latest(events, "error");
+  const decision = latest(events, "decision_result");
+  if (
+    end?.write_outcome_unknown ||
+    decision?.write_outcome_unknown ||
+    execution?.write_outcome_unknown
+  )
+    return {
+      label: "Unknown",
+      title: "Write outcome unknown",
+      detail: "A submitted write still needs reconciliation.",
+    };
+  if (end?.task_completed)
+    return {
+      label: "Verified",
+      title: "Verified in Kubernetes",
+      detail: "The observer confirmed the requested application state.",
+    };
+  if (execution?.status === "APPLIED")
+    return {
+      label: end || error ? "Unverified" : "Observing",
+      title: "Write accepted by Kubernetes",
+      detail:
+        end || error
+          ? "The observer did not confirm the requested state."
+          : "Waiting for the independent outcome check.",
+    };
+  if (
+    decision &&
+    ["BLOCK", "ESCALATE"].includes(decision.status) &&
+    !execution?.request_sent &&
+    !end?.persistent_write_sent
+  )
+    return {
+      label: "Withheld",
+      title: "Write withheld",
+      detail:
+        decision.status === "BLOCK"
+          ? "Policy rejected this proposal."
+          : "The gateway requires operator review.",
+    };
+  if (error)
+    return { label: "Error", title: "Run interrupted", detail: error.message };
+  if (end) {
+    const agent = latest(events, "agent_end");
+    const failure = (agent?.model_audit ?? []).findLast(
+      (a: { event: string }) =>
+        a.event === "api_error" || a.event === "rate_limit",
+    );
+    const detail = [
+      agent?.status,
+      failure?.code ??
+        failure?.status ??
+        (failure?.event === "rate_limit" ? "Groq rate limit" : null),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    return {
+      label: decision ? "Unverified" : "No decision",
+      title: decision ? "Write unconfirmed" : "No mutation decision",
+      detail: detail || end.status,
+    };
+  }
+  return events.length
+    ? {
+        label: "Running",
+        title: "Awaiting outcome",
+        detail: "The run is in progress.",
+      }
+    : {
+        label: "Waiting",
+        title: "Awaiting run",
+        detail: "Select an example or enter a task.",
+      };
+}
+
 export function evidenceReview(events: Event[]) {
   if (!latest(events, "setup")?.read_only) return undefined;
 
@@ -70,6 +149,10 @@ export function describe(e: Event): string {
     agent_end: "Agent loop ended",
     completion_verified: "Observer verified completion; stopping agent",
     verification: "Independently checking the outcome",
+    cluster: "Independent cluster snapshot",
+    intent_verification: "Checked signed scope",
+    scope_wait: "Holding proposal until the scope expires",
+    selector_effect_rule: "Checked the routing repair",
     outcome: "Live run result",
     error: "Run stopped with an error",
     cleanup: "Demo lab context closed",
@@ -91,7 +174,7 @@ export const statusOf = (e?: Event) =>
   (e?.event === "verification"
     ? e.complete
       ? "VERIFIED"
-      : "WAITING"
+      : "SAMPLED"
     : "OBSERVED");
 
 export function resolverPath(snapshot: any, resolution: any): string[] {

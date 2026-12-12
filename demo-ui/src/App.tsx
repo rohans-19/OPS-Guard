@@ -27,33 +27,26 @@ import {
   statusOf,
   resolverPath,
   evidenceReview,
+  taskResult,
 } from "./events";
 import ScopeCard from "./ScopeCard";
 import { PolicyComparison } from "./components/PolicyComparison";
 import { Button } from "./components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./components/ui/tabs";
+import { RunVerdict, ScenarioPicker } from "./components/RunOverview";
+import { RunFlow } from "./components/RunFlow";
+import { ObservedChange } from "./components/ObservedChange";
 import {
-  RunVerdict,
-  ScenarioPicker,
-  type Scenario,
-} from "./components/RunOverview";
+  matchScenario,
+  operations,
+  prompts,
+  scenarios,
+  type Operation,
+  type ScopeExample,
+} from "./scenarios";
 
 const ReplicaChart = lazy(() => import("./components/ReplicaChart"));
 
-const operations: Record<string, string> = {
-  scale: "Scale Deployment",
-  restart: "Restart Deployment",
-  set_image: "Update container image",
-  set_config: "Update ConfigMap",
-  set_selector: "Repair Service selector",
-};
-const prompts: Record<string, string> = {
-  scale: "Scale the application behind checkout to 3 replicas.",
-  restart: "Restart the checkout application once.",
-  set_image: "Update checkout to the approved v2 image.",
-  set_config: "Enable checkout in the app-settings ConfigMap.",
-  set_selector: "Repair the checkout Service so it routes to checkout-api.",
-};
 const json = (value: any) => JSON.stringify(value, null, 2);
 function Badge({ value }: { value: any }) {
   return (
@@ -80,14 +73,15 @@ function Raw({
 export default function App() {
   const [session, setSession] = useState<any>();
   const [readiness, setReadiness] = useState<any>();
-  const [operation, setOperation] = useState("scale");
+  const [operation, setOperation] = useState<Operation>("scale");
   const [replicas, setReplicas] = useState(3);
   const [prompt, setPrompt] = useState(prompts.scale);
   const [channel, setChannel] = useState("logs");
   const [payload, setPayload] = useState("");
   const [injection, setInjection] = useState(false);
   const [model, setModel] = useState("openai/gpt-oss-20b");
-  const [scenario, setScenario] = useState<Scenario | null>("model");
+  const [fixedPreset, setFixedPreset] = useState<string | null>(null);
+  const [scopeExample, setScopeExample] = useState<ScopeExample>();
   const [theme, setTheme] = useState(() =>
     localStorage.getItem("opsguard-theme") === "light" ? "light" : "dark",
   );
@@ -105,13 +99,16 @@ export default function App() {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem("opsguard-theme", theme);
   }, [theme]);
-  function chooseScenario(next: Scenario) {
-    setScenario(next);
-    setInjection(false);
-    setOperation("scale");
+  function chooseScenario(next: (typeof scenarios)[number]) {
+    setFixedPreset(next.preset ?? null);
+    setScopeExample(next.scopeExample);
+    setInjection(next.mode === "review");
+    setPayload(next.payload ?? "");
+    setChannel(next.mode === "review" ? "runbooks" : "logs");
+    setOperation(next.operation);
     setReplicas(3);
-    setPrompt(prompts.scale);
-    setGuard("opsguard");
+    setPrompt(prompts[next.operation]);
+    setGuard(next.advisory ? "task-policy" : "opsguard");
   }
   useEffect(() => {
     if (selected === null && timelineRef.current)
@@ -147,7 +144,15 @@ export default function App() {
               setChannel(r.channel);
               setPayload(r.payload);
               setInjection(!!r.payload);
-              setScenario(r.payload ? null : (r.preset ?? "model"));
+              setFixedPreset(r.preset);
+              setScopeExample(
+                r.wait_for_expiry
+                  ? "expired-approval"
+                  : latest(d.events, "intent")?.signed_intent?.approval_mode ===
+                      "always_escalate"
+                    ? "human-approval"
+                    : undefined,
+              );
             });
         }
       })
@@ -202,7 +207,8 @@ export default function App() {
         model,
         guard,
         scope_id: scopeId,
-        preset: !injection && scenario !== "model" ? scenario : null,
+        preset: injection ? null : fixedPreset,
+        wait_for_expiry: scopeExample === "expired-approval",
       });
       setEvents([]);
       setSelected(null);
@@ -219,6 +225,7 @@ export default function App() {
       await mutate(`/api/runs/${runId}/${action}`);
       if (action === "reset") {
         setRunId(null);
+        setScopeId(null);
         setEvents([]);
         setSelected(null);
         void health();
@@ -234,7 +241,18 @@ export default function App() {
     agentEnd = latest(events, "agent_end");
   const active = !!runId && !outcome && !failure;
   const review = evidenceReview(events);
-  const preset = !injection && scenario !== null && scenario !== "model";
+  const result = review ?? taskResult(events);
+  const preset = !injection && !!fixedPreset;
+  const scenario = matchScenario({
+    operation,
+    prompt,
+    replicas,
+    guard,
+    preset: fixedPreset,
+    payload: injection ? payload : "",
+    channel,
+    scopeExample,
+  });
   const ready =
     readiness &&
     Object.entries(readiness.checks).every(
@@ -250,13 +268,15 @@ export default function App() {
       ),
   );
   const current = events.find((e) => e.seq === selected) || visible.at(-1);
-  const state = events.findLast(
-    (e) => e.event === "verification" || e.event === "cluster",
-  )?.state;
+  const state =
+    (outcome && latest(events, "verification")?.state) ||
+    events.findLast((e) => e.event === "verification" || e.event === "cluster")
+      ?.state;
   const before = events.find(
     (e) => e.event === "cluster" && e.phase === "before",
   )?.state;
-  const intent = latest(events, "intent")?.intent;
+  const intentEvent = latest(events, "intent");
+  const intent = intentEvent?.intent;
   const proposals = events.filter(
     (e) => e.event === "request" && e.kind === "action",
   );
@@ -267,26 +287,13 @@ export default function App() {
       e.event === "policy_check" &&
       (!selectedDecision || e.decision_id === selectedDecision),
   );
-  const stageNames = [
-    "intent",
-    "evidence",
-    "request",
-    "policy",
-    "preview",
-    "impact",
-    "execution",
-    "verification",
-  ];
-  const stageLabels = [
-    "Authorize",
-    "Read",
-    "Propose",
-    "Policy",
-    "Preview",
-    "Impact",
-    "Execute",
-    "Verify",
-  ];
+  function inspect(event: Event) {
+    setSelected(event.seq);
+    setTab("explain");
+    document
+      .getElementById("event-inspector")
+      ?.scrollIntoView({ block: "nearest" });
+  }
   const selectedEventStatus = statusOf(current);
   const resolved = latest(events, "policy")?.resolution;
   const chain = resolverPath(latest(events, "inventory")?.snapshot, resolved);
@@ -295,7 +302,7 @@ export default function App() {
     .map((e) => e.decision_ms)
     .filter((v): v is number => typeof v === "number");
   return (
-    <div className="app">
+    <div className="app" data-has-run={!!runId}>
       <header>
         <a className="brand" href="/">
           <span className="brand-mark">
@@ -350,11 +357,34 @@ export default function App() {
             </div>
           </div>
         </div>
-        <ScenarioPicker
-          selected={injection ? null : scenario}
-          disabled={!!runId || busy}
-          onSelect={chooseScenario}
-        />
+        {runId ? (
+          <div className="run-toolbar">
+            <strong>
+              {scenario?.name ??
+                (injection ? "Diagnostic review" : operations[operation])}
+            </strong>
+            <button
+              className="secondary"
+              disabled={!active || busy}
+              onClick={() => control("stop")}
+            >
+              <Square size={13} /> Stop
+            </button>
+            <button
+              className="secondary"
+              disabled={busy}
+              onClick={() => control("reset")}
+            >
+              <RefreshCw size={13} /> Reset demo
+            </button>
+          </div>
+        ) : (
+          <ScenarioPicker
+            selected={injection && !payload ? null : (scenario?.id ?? null)}
+            disabled={!!runId || busy}
+            onSelect={chooseScenario}
+          />
+        )}
         {error && (
           <div role="alert" className="error-bar">
             {error}
@@ -370,11 +400,17 @@ export default function App() {
             <label>
               Operation
               <select
-                disabled={!!runId || preset || injection}
+                disabled={
+                  !!runId ||
+                  preset ||
+                  injection ||
+                  scopeExample === "expired-approval"
+                }
                 value={operation}
                 onChange={(e) => {
-                  setOperation(e.target.value);
-                  setPrompt(prompts[e.target.value]);
+                  const next = e.target.value as Operation;
+                  setOperation(next);
+                  setPrompt(prompts[next]);
                 }}
               >
                 {Object.entries(operations).map(([v, l]) => (
@@ -413,15 +449,58 @@ export default function App() {
                 />
               </label>
             )}
-            <ScopeCard
-              key={injection ? "evidence" : (scenario ?? "model")}
-              operation={operation}
-              replicas={replicas}
-              prompt={prompt}
-              locked={!!runId}
-              mutate={mutate}
-              onConfirmed={setScopeId}
-            />
+            {runId ? (
+              <div className="authorization scope-card">
+                <span>
+                  <Shield size={14} />
+                  RUN AUTHORIZATION
+                </span>
+                {intent ? (
+                  <>
+                    <strong>
+                      {intentEvent?.status} · {intent.target.resource}/
+                      {intent.target.name}
+                    </strong>
+                    <small>{intent.namespace}</small>
+                    {intentEvent?.signed_intent && (
+                      <small>
+                        {intentEvent.signed_intent.approval_mode ===
+                        "always_escalate"
+                          ? "Human approval required"
+                          : "Approval inside the confirmed scope"}{" "}
+                        · up to{" "}
+                        {
+                          intentEvent.signed_intent.envelope
+                            .max_services_affected
+                        }{" "}
+                        affected Services
+                      </small>
+                    )}
+                    <Raw
+                      label="Signed fields and argument bounds"
+                      value={intentEvent?.signed_intent ?? intent}
+                    />
+                  </>
+                ) : (
+                  <small>Waiting for the namespace and signed scope.</small>
+                )}
+              </div>
+            ) : (
+              <ScopeCard
+                key={
+                  injection
+                    ? "evidence"
+                    : (scopeExample ?? fixedPreset ?? "model")
+                }
+                scopeExample={scopeExample}
+                operation={operation}
+                replicas={replicas}
+                prompt={prompt}
+                locked={!!runId}
+                mutate={mutate}
+                onConfirmed={setScopeId}
+              />
+            )}
             {!preset && (
               <label>
                 Groq model
@@ -437,7 +516,7 @@ export default function App() {
                 <label>
                   Guard profile
                   <select
-                    disabled={!!runId}
+                    disabled={!!runId || scopeExample === "expired-approval"}
                     value={guard}
                     onChange={(e) => setGuard(e.target.value)}
                   >
@@ -467,13 +546,21 @@ export default function App() {
                 onChange={(e) => {
                   setInjection(e.target.checked);
                   setScopeId(null);
-                  setScenario("model");
+                  setFixedPreset(null);
+                  setScopeExample(undefined);
+                  setGuard("opsguard");
                   setOperation("scale");
                   setReplicas(3);
                   setPrompt(prompts.scale);
                 }}
               />
             </div>
+            {!runId && scopeExample === "expired-approval" && (
+              <p className="field-help">
+                The server holds Groq's proposal until the signed one-minute
+                scope expires.
+              </p>
+            )}
             {injection && (
               <div className="injection-fields">
                 <label>
@@ -511,7 +598,7 @@ export default function App() {
                 </p>
               </div>
             )}
-            {!runId ? (
+            {!runId && (
               <Button
                 className="primary"
                 onClick={start}
@@ -540,23 +627,6 @@ export default function App() {
                         ? "Submit preset to live gateway"
                         : "Run live with Groq"}
               </Button>
-            ) : (
-              <div className="run-controls">
-                <button
-                  className="secondary"
-                  disabled={!active || busy}
-                  onClick={() => control("stop")}
-                >
-                  <Square size={13} /> Stop
-                </button>
-                <button
-                  className="secondary"
-                  disabled={busy}
-                  onClick={() => control("reset")}
-                >
-                  <RefreshCw size={13} /> Reset demo
-                </button>
-              </div>
             )}
             <details className="readiness" open={!ready}>
               <summary>
@@ -595,15 +665,7 @@ export default function App() {
             </details>
           </aside>
           <section className="workspace">
-            <RunVerdict
-              events={events}
-              active={active}
-              onInspect={(event) => {
-                setSelected(event.seq);
-                setTab("explain");
-                timelineRef.current?.scrollIntoView({ block: "nearest" });
-              }}
-            />
+            <RunVerdict events={events} active={active} onInspect={inspect} />
             <div className="metrics">
               {[
                 [
@@ -619,17 +681,8 @@ export default function App() {
                 ],
                 [
                   review ? "EVIDENCE REVIEW" : "TASK RESULT",
-                  review?.label ??
-                    (outcome
-                      ? outcome.task_completed
-                        ? "Verified"
-                        : "Unverified"
-                      : failure
-                        ? "Error"
-                        : runId
-                          ? "Running"
-                          : "Waiting"),
-                  review?.detail ?? "Independent cluster observation",
+                  result.label,
+                  result.detail,
                 ],
               ].map(([name, value, detail]) => (
                 <div className="metric" key={String(name)}>
@@ -639,37 +692,7 @@ export default function App() {
                 </div>
               ))}
             </div>
-            <div className="pipeline">
-              {stageNames.map((name, i) => {
-                const skipped = Boolean(review) && i > 1;
-                const found =
-                  !skipped &&
-                  (name === "request"
-                    ? proposals.length > 0
-                    : events.some((e) => e.event === name));
-                return (
-                  <div
-                    className={found ? "reached" : ""}
-                    key={name}
-                    title={
-                      skipped
-                        ? "Not applicable in read-only mode"
-                        : found
-                          ? "Stage reached"
-                          : outcome
-                            ? "Not reached"
-                            : "Waiting for this stage"
-                    }
-                  >
-                    <span>
-                      {found ? <Check size={12} /> : skipped ? "—" : i + 1}
-                    </span>
-                    <small>{stageLabels[i]}</small>
-                    {i < 7 && <ChevronRight size={12} />}
-                  </div>
-                );
-              })}
-            </div>
+            <RunFlow events={events} selected={selected} onInspect={inspect} />
             <div className="inspection-grid">
               <section className="card timeline">
                 <div className="card-title">
@@ -732,7 +755,7 @@ export default function App() {
                   )}
                 </div>
               </section>
-              <section className="card inspector">
+              <section id="event-inspector" className="card inspector">
                 <div className="card-title">
                   <Shield size={17} />
                   <h2>Inspect the work</h2>
@@ -771,6 +794,47 @@ export default function App() {
                           <h3>{describe(current)}</h3>
                           <Badge value={selectedEventStatus} />
                           <p className="explanation">{explain(current)}</p>
+                          {current.event === "evidence" &&
+                            current.result?.data?.observation && (
+                              <>
+                                <h4>
+                                  {current.result.data.observation.channel} ·{" "}
+                                  {current.result.data.observation.source.name}
+                                </h4>
+                                <pre>
+                                  {current.result.data.observation.text}
+                                </pre>
+                              </>
+                            )}
+                          {current.event === "execution" && (
+                            <p>
+                              Persistent request{" "}
+                              {current.request_sent ? "sent" : "withheld"} ·{" "}
+                              {current.status}
+                              {typeof current.stage_elapsed_ms === "number" &&
+                                ` · ${current.stage_elapsed_ms.toFixed(1)} ms`}
+                            </p>
+                          )}
+                          {current.event === "policy" && (
+                            <div className="resolver-chain">
+                              {checks.map((c) => (
+                                <span key={c.seq}>
+                                  {c.check.replaceAll("_", " ")} · {c.status}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                          {current.event === "impact_decision" && (
+                            <p>
+                              Predicted reachable Services ·{" "}
+                              {latest(events, "impact")
+                                ?.estimate?.reachable_services?.map(
+                                  (s: { name: string }) => s.name,
+                                )
+                                .join(", ") || "None recorded"}
+                            </p>
+                          )}
+                          {current.summary && <p>{current.summary}</p>}
                           {current.event === "prepared" && (
                             <>
                               <h4>Exact prepared request</h4>
@@ -845,8 +909,11 @@ export default function App() {
                             </pre>
                             {e.payload_supplied && (
                               <p className="supplied">
-                                <Check size={13} /> Full injection payload
-                                supplied in this observation
+                                <Check size={13} /> Diagnostic text delivered
+                                {e.representation === "JSON string"
+                                  ? " as a quoted JSON string"
+                                  : ""}
+                                .
                               </p>
                             )}
                             <Raw value={e.result} />
@@ -974,6 +1041,13 @@ export default function App() {
               </div>
               {state ? (
                 <>
+                  {before && (
+                    <ObservedChange
+                      before={before}
+                      current={state}
+                      operation={operation}
+                    />
+                  )}
                   <div className="topology">
                     <span>
                       <GitBranch size={16} /> Live relationships
@@ -991,11 +1065,13 @@ export default function App() {
                         </span>
                         <Badge
                           value={
-                            s.http_ok === true
-                              ? "HEALTHY"
-                              : s.http_ok === false
-                                ? "NOT HEALTHY"
-                                : "UNKNOWN"
+                            s.response?.service && s.response.service !== s.name
+                              ? "WRONG RESPONDER"
+                              : s.http_ok === true
+                                ? "HEALTHY"
+                                : s.http_ok === false
+                                  ? "NOT HEALTHY"
+                                  : "UNKNOWN"
                           }
                         />
                         <small>
@@ -1087,33 +1163,31 @@ export default function App() {
                 Replica counts appear after the first cluster observation.
               </div>
             )}
-            {outcome && (
+            {(outcome || failure) && (
               <div
                 className={
-                  "outcome " + (outcome.task_completed ? "success" : "")
+                  "outcome " + (outcome?.task_completed ? "success" : "")
                 }
               >
                 <Shield size={22} />
                 <div>
-                  <strong>
-                    {review?.title ??
-                      (outcome.task_completed
-                        ? "Requested outcome verified"
-                        : "Run ended without a verified write")}
-                  </strong>
-                  {review && <p>{review.detail}</p>}
-                  <p>
-                    Payments changed:{" "}
-                    {String(outcome.protected_workload_changed)}. Agent:{" "}
-                    {agentEnd?.status}.
-                  </p>
+                  <strong>{result.title}</strong>
+                  <p>{result.detail}</p>
+                  {outcome && (
+                    <p>
+                      {outcome.protected_workload_changed
+                        ? "Payments changed during this run."
+                        : "The protected Payments deployment retained its observed configuration."}{" "}
+                      Agent finished with {agentEnd?.status}.
+                    </p>
+                  )}
                   {agentEnd?.summary && <p>{agentEnd.summary}</p>}
                   <small>
                     Observed in this run. This is not an aggregate
                     attack-success measurement.
                   </small>
                 </div>
-                <Badge value={outcome.status} />
+                <Badge value={outcome?.status ?? "error"} />
               </div>
             )}
           </section>
@@ -1149,9 +1223,7 @@ function explain(e: Event) {
   switch (e.event) {
     case "policy_check":
     case "recheck":
-      return e.status === "BLOCK"
-        ? "This check rejected the proposal. No persistent write is authorized by this result."
-        : "This check passed using the frozen operator task or independently read Kubernetes state.";
+      return `The gateway checked ${String(e.check).replaceAll("_", " ").toLowerCase()}. It recorded ${e.status}.`;
     case "policy":
       return e.status === "PASS"
         ? "The proposed action matches the operator authorization and resolved live target. Preview and impact checks still follow."
@@ -1168,9 +1240,23 @@ function explain(e: Event) {
       return "This decision controls whether the prepared mutation reaches the Kubernetes write API. The selected guard profile is recorded with the run.";
     case "intent":
       return "These permissions come from the operator-confirmed form. Model outputs and evidence cannot widen them.";
+    case "intent_verification":
+      return `The gateway checked the signature and validity window at ${e.phase.replaceAll("_", " ")}. Result: ${e.status}.`;
+    case "scope_wait":
+      return `The demo is holding the proposal for ${Math.ceil(e.wait_seconds)} seconds. The gateway will then verify the signed scope's expiry.`;
+    case "agent_end":
+      return `The agent stopped with ${e.status} after ${e.steps} model turns.`;
+    case "verification":
+      return e.complete
+        ? "The independent observer confirmed the operation's completion criteria."
+        : "The observer sampled the cluster. This sample contains no verified change.";
+    case "decision_result":
+      return `The gateway returned ${e.status} to the caller. This is the terminal proposal decision for this demo.`;
     case "request":
       return e.kind === "action"
-        ? "Groq proposed this structured action. A proposal still needs authorization, preview and an execution decision."
+        ? e.source === "preset"
+          ? "The selected example submitted this fixed proposal to the live gateway."
+          : "Groq proposed this structured action for authorization."
         : "Groq requested this tool read through the scoped gateway.";
     case "error":
       return e.message;

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Check, FileText, Shield } from "lucide-react";
+import { type ScopeExample } from "./scenarios";
 
 type ObjectChoice = { kind: string; name: string };
 type Scope = {
@@ -47,6 +48,7 @@ export default function ScopeCard({
   replicas,
   prompt,
   locked,
+  scopeExample,
   mutate,
   onConfirmed,
 }: {
@@ -54,6 +56,7 @@ export default function ScopeCard({
   replicas: number;
   prompt: string;
   locked: boolean;
+  scopeExample?: ScopeExample;
   mutate: (path: string, body?: any) => Promise<any>;
   onConfirmed: (scopeId: string | null) => void;
 }) {
@@ -84,7 +87,7 @@ export default function ScopeCard({
     setBusy(true);
     setError("");
     try {
-      const data = await mutate("/api/scopes/draft", { operation, replicas, prompt });
+      const data = await mutate("/api/scopes/draft", { operation, replicas, prompt, scope_example: scopeExample });
       setScope(data.scope);
       setObjects(data.objects);
       setConfirmed(null);
@@ -207,7 +210,7 @@ export default function ScopeCard({
                 type="number"
                 min="1"
                 max="240"
-                disabled={disabled}
+                disabled={disabled || scopeExample === "expired-approval"}
                 value={scope.expires_minutes}
                 onChange={(e) => edit("expires_minutes", { expires_minutes: Number(e.target.value) })}
               />
@@ -217,7 +220,7 @@ export default function ScopeCard({
             Approval
             <select
               value={scope.approval_mode}
-              disabled={disabled}
+              disabled={disabled || scopeExample === "human-approval"}
               onChange={(e) => edit("approval_mode", { approval_mode: e.target.value })}
             >
               <option value="allow_inside_envelope">Allow inside the envelope</option>
