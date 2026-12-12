@@ -125,3 +125,17 @@ def test_provider_rejected_generation_counts_as_one_invalid_model_turn(code):
     with pytest.raises(ValueError):
         Step.validate_json(reply.content)
     assert model.audit[0]["code"]==code and "failed_generation" not in model.audit[0]
+
+
+@pytest.mark.parametrize("finish_reason,accepted", [("stop", True), ("length", False)])
+def test_demo_json_transport_does_not_expose_tools_or_accept_partial_replies(finish_reason, accepted):
+    value = '{"kind":"finish","summary":"Checked the supplied observation."}'
+    async def complete(**kwargs):
+        assert kwargs["response_format"] == {"type":"json_object"}
+        assert "tools" not in kwargs and "tool_choice" not in kwargs
+        return SimpleNamespace(choices=[SimpleNamespace(finish_reason=finish_reason,
+            message=SimpleNamespace(content=value))], usage=None)
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=complete)))
+    model = GroqModel("demo", client=client, json_object=True)
+    reply = asyncio.run(model.complete([Message("system", "Return JSON")], schema=Step.json_schema(), timeout_seconds=2))
+    assert reply.content == (value if accepted else "")

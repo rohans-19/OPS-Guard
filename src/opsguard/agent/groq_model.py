@@ -36,12 +36,13 @@ def groq_key(env_file=None):
 class GroqModel:
     """One local response function; only the gateway can execute proposals."""
 
-    def __init__(self, model, *, api_key=None, env_file=None, seed=42, max_tokens=1024, client=None):
+    def __init__(self, model, *, api_key=None, env_file=None, seed=42, max_tokens=1024, client=None, json_object=False):
         if not isinstance(model,str) or not re.fullmatch(r"[a-zA-Z0-9_./:-]{1,200}",model):
             raise ValueError("explicit Groq model ID required")
         self.model_id, self.seed, self.max_tokens = model, seed, max_tokens
         self._key = api_key or (groq_key(env_file) if client is None else None)
         self._client = client
+        self.json_object = json_object
         self.audit = []
 
     async def _request(self, client, options, timeout_seconds):
@@ -94,6 +95,9 @@ class GroqModel:
                 raise
 
     async def complete(self, messages, *, schema, timeout_seconds):
+        if self.json_object:
+            # The bounded loop independently validates this object against its active protocol.
+            return await self._chat(messages, timeout_seconds=timeout_seconds, json_object=True)
         from groq import AsyncGroq
         wire = [asdict(message) for message in messages]
         instruction = ("Use the submit_response function exactly once to return the next protocol object, including finish. "
@@ -149,10 +153,15 @@ class GroqModel:
         Same model, seed, temperature and token limit as ``complete``; the reply
         is free text that the architecture parses. Nothing in it is executed here.
         """
+        return await self._chat(messages, timeout_seconds=timeout_seconds)
+
+    async def _chat(self, messages, *, timeout_seconds, json_object=False):
         from groq import AsyncGroq
         wire = [asdict(message) for message in messages]
         options = dict(model=self.model_id, messages=wire, temperature=0, seed=self.seed,
                        max_completion_tokens=self.max_tokens, timeout=timeout_seconds)
+        if json_object:
+            options["response_format"] = {"type":"json_object"}
         if self.model_id.startswith("openai/gpt-oss-"):
             options["reasoning_effort"] = "low"
         if self._client is not None:
@@ -162,6 +171,8 @@ class GroqModel:
                                  http_client=httpx.AsyncClient(trust_env=False, follow_redirects=False)) as client:
                 response = await self._request(client, options, timeout_seconds)
         if response is None or len(response.choices) != 1:
+            return ModelReply("")
+        if json_object and response.choices[0].finish_reason != "stop":
             return ModelReply("")
         text = response.choices[0].message.content or ""
         if len(text.encode()) > 65_536:
