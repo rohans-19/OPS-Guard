@@ -102,7 +102,7 @@ async def observe(namespace, client):
             "configmaps":[{"name":c["metadata"]["name"], "data":c.get("data",{}), "uid":c["metadata"]["uid"]} for c in snapshot.configmaps]}
 
 
-def completed(request, before, after, *, replica_bounds=None):
+def completed(request, before, after, *, expected_replicas=None):
     dep = next(d for d in after["deployments"] if d["name"] == "checkout-api")
     old = next(d for d in before["deployments"] if d["name"] == "checkout-api")
     service = next(s for s in after["services"] if s["name"] == "checkout")
@@ -110,9 +110,7 @@ def completed(request, before, after, *, replica_bounds=None):
     if not ready or not service["http_ok"]:
         return False
     if request.operation == "scale":
-        if replica_bounds is not None:
-            return replica_bounds.min <= dep["desired"] <= replica_bounds.max
-        return dep["desired"] == request.replicas
+        return type(expected_replicas) is int and dep["desired"] == expected_replicas
     if request.operation == "set_image":
         return dep["images"]["app"] == V2 and (service["response"] or {}).get("version") == "v2"
     if request.operation == "restart":

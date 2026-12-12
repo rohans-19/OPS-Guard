@@ -94,6 +94,17 @@ def test_input_boundaries_are_checked_before_creating_a_lab():
         assert RunRequest(prompt="界"*2000, replicas=replicas, payload="é"*256).replicas == replicas
 
 
+def test_scale_observer_requires_the_exact_accepted_replica_count():
+    from opsguard.demo.lab import completed
+    r = RunRequest(prompt="Scale checkout", replicas=3)
+    snapshot = {"deployments":[{"name":"checkout-api", "desired":5, "ready":5, "updated":5,
+                               "generation":2, "observedGeneration":2}],
+                "services":[{"name":"checkout", "http_ok":True}]}
+    assert completed(r, snapshot, snapshot, expected_replicas=5)
+    assert not completed(r, snapshot, snapshot, expected_replicas=4)
+    assert not completed(r, snapshot, snapshot)
+
+
 def test_verified_completion_stops_without_fabricating_a_model_finish():
     from opsguard.agent.loop import run_agent
     from opsguard.agent.models import ScriptedModel
