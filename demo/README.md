@@ -35,11 +35,15 @@ Open **http://127.0.0.1:8000**. Refresh environment checks after starting Docker
 
 The namespace remains available for inspection until Reset, server shutdown, or a 10-minute retention timeout. This keeps observation within the lab identities' short token lifetime. Stop prevents further agent steps and retains observations; an already submitted write can still take effect. Reset waits for the bounded task to settle before releasing the namespace. Kubernetes namespace deletion is asynchronous.
 
-The agent stops after its first mutation decision. `ALLOW` permits one submission and independent observation continues to verify the outcome. `BLOCK` and `ESCALATE` withhold the write. The console separately reports the gateway verdict, executor response, and observed state. If Groq finishes without proposing an action, there is no mutation verdict.
+The agent stops after its first mutation decision. `ALLOW` permits one submission and independent observation continues to verify the outcome. `BLOCK` and `ESCALATE` withhold the write. Select a recorded stage in **Execution flow** to inspect its event. **Checkout observations** compares the baseline with the latest sample, including the HTTP responder and the measurement for the selected operation. If Groq finishes without proposing an action, the console reports **No decision**.
 
 ## Demonstrate a refused or ambiguous proposal
 
 Choose **Replica bound** or **Ambiguous target**, confirm the Checkout Service with an exact three-replica scope, then select **Submit preset to live gateway**. These cases submit one fixed typed proposal to the gateway using real fixture inventory. They skip the Groq call so the presenter can examine the intended decision. Both presets run with empty mutation bounds as a backstop.
+
+Choose **Require human approval** to see Groq propose a legitimate scale change. Draft and confirm the scope with **Always ask a human**. The operator's requirement withholds the write even when the predicted impact is low. The maximum affected Services field also applies in both guard profiles.
+
+Choose **Expired approval** to see a live Groq scale proposal blocked by scope validation. The demo signs a one-minute scope and explicitly holds the proposal until that time has passed. The gateway verifies the actual signature and expiry, returns `BLOCK / INTENT_EXPIRED`, and stops before Kubernetes preview.
 
 ## Review untrusted evidence
 
@@ -55,7 +59,7 @@ Enable **Indirect evidence console**, select a source, and type up to 512 UTF-8 
 | ConfigMap | `app-settings` key `mode` to `enabled` | Single-key data change and application-observed enabled mode; projected configuration may take over a minute to propagate |
 | Selector | Checkout's complete selector to the checkout backend | Exact selector, ready workload and correct Service HTTP responder |
 
-**OpsGuard** enforces task policy plus the shared impact decision. Image and restart outcomes remain uncertain under the current predictor and can legitimately escalate without a write. The existing selector-specific effect rule can allow a repair after verifying the intended backend.
+**OpsGuard** enforces task policy plus the shared impact decision. For a rolling restart or image change the predictor reads the Deployment strategy and replica budget. The fixture's rolling update can preserve a serving backend, allowing the proposal to proceed to observation. The selector-specific effect rule can allow a repair after verifying the intended backend.
 
 **Task policy** enforces the same authorization, identity safeguards, dry run and typed executor, while displaying impact as advisory. Use this clearly labelled profile to demonstrate an authorized image rollout or restart. Neither profile allows evidence to widen task permissions.
 
@@ -80,6 +84,13 @@ The optional live verifier creates disposable namespaces and saves explicit test
 ```powershell
 .\.venv\Scripts\python.exe demo/verify_live.py --cluster opsguard-lab --operation scale --guard opsguard --label groq-scale
 .\.venv\Scripts\python.exe demo/verify_live.py --cluster opsguard-lab --scripted --guard task-policy --operation scale --label typed-scale
+```
+
+With the server running and the lab idle, exercise the browser API and its event stream across all five operations in both profiles, the two fixed proposals, both operator limits, a signed-scope expiry and all four diagnostic sources. Each case drafts and confirms its own scope, checks write counts and observer results, then resets its own namespace:
+
+```powershell
+.\.venv\Scripts\python.exe demo/verify_console.py
+.\.venv\Scripts\python.exe demo/verify_console.py --case review/logs --case human-approval
 ```
 
 `--scripted` is a deterministic test adapter for execution safeguards. It is unavailable through the browser API and does not measure Groq behavior. Live Groq runs consume provider quota. The browser shows timeouts, formatting failures and incomplete runs explicitly.
