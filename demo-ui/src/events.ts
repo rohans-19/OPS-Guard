@@ -29,6 +29,13 @@ export function taskResult(events: Event[]) {
       title: "Write outcome unknown",
       detail: "A submitted write still needs reconciliation.",
     };
+  if (end?.already_satisfied)
+    return {
+      label: "Already satisfied",
+      title: "Requested state already present",
+      detail:
+        "The observer confirmed the requested state before and after the review. No write was needed.",
+    };
   if (end?.task_completed)
     return {
       label: "Verified",

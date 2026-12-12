@@ -83,7 +83,7 @@ export function flowStages(events: Event[]) {
               held &&
                 (decision
                   ? "Scope expired before submission"
-                : `Until ${new Date(held.expires_at).toLocaleTimeString()}`),
+                  : `Until ${new Date(held.expires_at).toLocaleTimeString()}`),
             ),
           ]
         : []),
@@ -122,7 +122,7 @@ export function flowStages(events: Event[]) {
     step(
       "Observe cluster",
       observed,
-      observed?.complete ? "Requested change verified" : "State sampled",
+      observed?.complete ? "Requested state verified" : "State sampled",
     ),
     step("Outcome", ended, result?.title),
   );

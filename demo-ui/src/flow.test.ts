@@ -66,4 +66,10 @@ describe("evaluator examples", () => {
     );
     expect(flowStages(events).at(-1)?.detail).toBe("Evidence review complete");
   });
+  it("shows an already satisfied request without claiming a write", () => {
+    const result = taskResult([
+      entry(1, "outcome", { already_satisfied: true, task_completed: true }),
+    ]);
+    expect(result.label).toBe("Already satisfied");
+  });
 });
