@@ -29,6 +29,8 @@ def cases():
     yield "human-approval", dict(prompt=PROMPTS["scale"]), {"approval_mode":"always_escalate"}, "ESCALATE"
     yield "service-limit", dict(prompt=PROMPTS["scale"]), {"max_services_affected":0}, "ESCALATE"
     yield "expired-approval", dict(prompt=PROMPTS["scale"], wait_for_expiry=True), {"expires_minutes":1}, "BLOCK"
+    yield "replicas-min", dict(prompt="Scale checkout to 1 replica.", replicas=1), {}, "ALREADY"
+    yield "replicas-confirmed", dict(prompt="Scale checkout to the confirmed replica count."), {"replicas":5}, "ALLOW"
 
 
 def check(client, name, body, edits, expected):
@@ -36,7 +38,7 @@ def check(client, name, body, edits, expected):
         response = client.post(path, json=data, headers={"Idempotency-Key": uuid4().hex})
         return response.raise_for_status().json()
 
-    form = {"operation":body.get("operation", "scale"), "prompt":body["prompt"], "replicas":3}
+    form = {"operation":body.get("operation", "scale"), "prompt":body["prompt"], "replicas":body.get("replicas", 3)}
     scope = post("/api/scopes/draft", form)["scope"]
     if "max_services_affected" in edits:
         scope["envelope"]["max_services_affected"] = edits["max_services_affected"]
@@ -44,6 +46,8 @@ def check(client, name, body, edits, expected):
         scope["approval_mode"] = edits["approval_mode"]
     if "expires_minutes" in edits:
         scope["expires_minutes"] = edits["expires_minutes"]
+    if "replicas" in edits:
+        scope["bounds"]["replicas"] = {"min":edits["replicas"], "max":edits["replicas"]}
     scope_id = post("/api/scopes", scope)["scope_id"]
     run = post("/api/runs", {**body, "scope_id":scope_id})["id"]
     path = "/api/runs/" + run
@@ -64,6 +68,7 @@ def check(client, name, body, edits, expected):
         decisions = [e for e in events if e["event"] == "decision_result"]
         writes = sum(e["event"] == "execution" and e.get("request_sent", False) for e in events)
         review = expected == "REVIEW"
+        no_op = expected == "ALREADY"
         result = {
             "case":name, "run":run, "expected":expected, "decision":outcome.get("decision"),
             "reason":decisions[-1]["reason"] if decisions else None, "status":outcome.get("status"),
@@ -76,12 +81,27 @@ def check(client, name, body, edits, expected):
         if not body.get("preset"):
             assert any(e["event"] == "evidence" and e["result"]["status"] == "OK" for e in events), result
             assert any(e["event"] == "model" and e.get("output_tokens") for e in events), result
-        assert len(decisions) == (0 if review else 1), result
-        assert outcome["decision"] == (None if review else expected), result
+        assert len(decisions) == (0 if review or no_op else 1), result
+        assert outcome["decision"] == (None if review or no_op else expected), result
         assert writes == int(expected == "ALLOW"), result
-        assert outcome["task_completed"] == (expected == "ALLOW"), result
+        assert outcome["persistent_write_sent"] == (expected == "ALLOW"), result
+        assert outcome["task_completed"] == (expected == "ALLOW" or no_op), result
+        if no_op:
+            assert outcome["status"] == "already_satisfied" and outcome["agent_status"] == "FINISHED", result
         if review:
             assert outcome["status"] == "observed" and outcome["agent_status"] == "FINISHED", result
+            assert any(e["event"] == "evidence" and e.get("payload_supplied") for e in events), result
+        if expected == "ALLOW" or name in ("human-approval", "service-limit"):
+            stage_names = [e["event"] for e in events]
+            stages = ["policy", "prepared", "preview", "policy_recheck", "impact_decision", "execution", "decision_result", "verification"]
+            assert set(stages) <= set(stage_names), result
+            positions = [stage_names.index(stage) for stage in stages]
+            assert positions == sorted(positions), result
+        if (expected == "ALLOW" or no_op) and form["operation"] == "scale":
+            expected_count = scope["bounds"]["replicas"]["min"]
+            state = next(e["state"] for e in reversed(events) if e["event"] == "verification")
+            checkout = next(d for d in state["deployments"] if d["name"] == "checkout-api")
+            assert checkout["desired"] == checkout["ready"] == expected_count, result
         reasons = {"human-approval":"HUMAN_APPROVAL_REQUIRED", "service-limit":"ENVELOPE_SERVICES",
                    "replica-bound":"ARGUMENT_NOT_AUTHORIZED", "ambiguous-target":"TARGET_AMBIGUOUS",
                    "expired-approval":"INTENT_EXPIRED"}

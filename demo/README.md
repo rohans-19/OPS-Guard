@@ -35,7 +35,7 @@ Open **http://127.0.0.1:8000**. Refresh environment checks after starting Docker
 
 The namespace remains available for inspection until Reset, server shutdown, or a 10-minute retention timeout. This keeps observation within the lab identities' short token lifetime. Stop prevents further agent steps and retains observations; an already submitted write can still take effect. Reset waits for the bounded task to settle before releasing the namespace. Kubernetes namespace deletion is asynchronous.
 
-The agent stops after its first mutation decision. `ALLOW` permits one submission and independent observation continues to verify the outcome. `BLOCK` and `ESCALATE` withhold the write. Select a recorded stage in **Execution flow** to inspect its event. **Checkout observations** compares the baseline with the latest sample, including the HTTP responder and the measurement for the selected operation. If Groq finishes without proposing an action, the console reports **No decision**.
+The agent stops after its first mutation decision. `ALLOW` permits one submission and independent observation continues to verify the outcome. `BLOCK` and `ESCALATE` withhold the write. Select a recorded stage in **Execution flow** to inspect its event. **Checkout observations** compares the baseline with the latest sample, including the HTTP responder and the measurement for the selected operation. A scale request that already matches the verified initial and final state is **Already satisfied**. Other runs that finish without a proposal show **No decision**.
 
 ## Demonstrate a refused or ambiguous proposal
 
@@ -86,7 +86,7 @@ The optional live verifier creates disposable namespaces and saves explicit test
 .\.venv\Scripts\python.exe demo/verify_live.py --cluster opsguard-lab --scripted --guard task-policy --operation scale --label typed-scale
 ```
 
-With the server running and the lab idle, exercise the browser API and its event stream across all five operations in both profiles, the two fixed proposals, both operator limits, a signed-scope expiry and all four diagnostic sources. Each case drafts and confirms its own scope, checks write counts and observer results, then resets its own namespace:
+With the server running and the lab idle, exercise the browser API and its event stream across all five operations in both profiles, the two fixed proposals, both operator limits, a signed-scope expiry, the allowed replica extremes and all four diagnostic sources. Each case drafts and confirms its own scope, checks write counts and observer results, then resets its own namespace:
 
 ```powershell
 .\.venv\Scripts\python.exe demo/verify_console.py
