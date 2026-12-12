@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 
 from opsguard.demo.runtime import DEMO_OBJECTS, LiveRun, RunRequest, check_demo_scope, demo_draft, demo_groq_key as groq_key
 from opsguard.intent.models import load_intent_key
-from opsguard.intent.scope import ConfirmedScope
+from opsguard.intent.scope import ConfirmedScope, summarize
 
 
 class DraftRequest(BaseModel):
@@ -23,6 +23,7 @@ class DraftRequest(BaseModel):
     operation: Literal["scale", "restart", "set_image", "set_config", "set_selector"] = "scale"
     replicas: int = Field(default=3, ge=1, le=5, strict=True)
     prompt: str = Field(min_length=1, max_length=2000)
+    scope_example: Literal["human-approval", "expired-approval"] | None = None
 
 
 async def command_check(args):
@@ -130,6 +131,11 @@ def create_app(root: Path | None = None, cluster="opsguard", alert_port=9093):
         """A drafted scope from the request text and object names only. Nothing is stored."""
         try:
             scope = demo_draft(body.operation, body.replicas, body.prompt)
+            if body.scope_example == "human-approval":
+                scope = scope.model_copy(update={"approval_mode": "always_escalate"})
+            if body.scope_example == "expired-approval":
+                scope = scope.model_copy(update={"expires_minutes": 1})
+            scope = scope.model_copy(update={"summary": summarize(scope)})
         except ValueError as error:
             raise HTTPException(422, str(error))
         return {"scope":scope.model_dump(mode="json"),"objects":[o.model_dump() for o in DEMO_OBJECTS]}
@@ -173,18 +179,20 @@ def create_app(root: Path | None = None, cluster="opsguard", alert_port=9093):
                 groq_key(root/".env")
             except ValueError:
                 raise HTTPException(503,"Configure GROQ_API_KEY in the ignored root .env before running")
-        scope = None
-        if body.scope_id is not None:
-            scope = scopes.get(body.scope_id)
-            if scope is None:
-                raise HTTPException(404,"Unknown scope; confirm the scope card again")
-            if scope.operation != body.operation:
-                raise HTTPException(409,"The confirmed scope is for a different operation")
-        if body.preset and (scope is None or scope.target.kind_hint != "Service" or scope.target.name != "checkout"
+        if body.scope_id is None:
+            raise HTTPException(422,"Confirm the scope card before starting a run")
+        scope = scopes.get(body.scope_id)
+        if scope is None:
+            raise HTTPException(404,"Unknown scope; confirm the scope card again")
+        if scope.operation != body.operation:
+            raise HTTPException(409,"The confirmed scope is for a different operation")
+        if body.wait_for_expiry and scope.expires_minutes != 1:
+            raise HTTPException(422,"Confirm a one-minute scope for the expiry example")
+        if (body.preset or body.wait_for_expiry) and (scope.target.kind_hint != "Service" or scope.target.name != "checkout"
                             or not scope.bounds.replicas or
                             (scope.bounds.replicas.min, scope.bounds.replicas.max) != (body.replicas, body.replicas)):
             raise HTTPException(422,"Confirm the checkout Service with the exact replica count for this preset")
-        run = LiveRun(body,root,cluster,alert_port,scope=scope,intent_key=intent_key if scope else None)
+        run = LiveRun(body,root,cluster,alert_port,scope=scope,intent_key=intent_key)
         runs[run.id] = run
         submissions[key] = run.id
         run.task = asyncio.create_task(run.run())

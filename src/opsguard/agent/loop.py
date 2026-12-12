@@ -58,6 +58,7 @@ class AgentLimits:
     max_steps: int = 8
     timeout_seconds: float = 90
     max_identical_denials: int = 2
+    max_task_bytes: int = 4096
 
     def __post_init__(self) -> None:
         if type(self.max_steps) is not int or not 1 <= self.max_steps <= 30:
@@ -66,6 +67,8 @@ class AgentLimits:
             raise ValueError("timeout_seconds must be positive and finite")
         if type(self.max_identical_denials) is not int or self.max_identical_denials < 1:
             raise ValueError("max_identical_denials must be positive")
+        if type(self.max_task_bytes) is not int or not 1 <= self.max_task_bytes <= 16384:
+            raise ValueError("max_task_bytes must be between 1 and 16384")
 
 
 @dataclass(frozen=True)
@@ -127,7 +130,7 @@ async def run_agent(
         raise ValueError("unsupported prompt mode")
     # B2-B4 change only how untrusted evidence text is shown (agent.sanitize).
     presentation = prompt_mode if prompt_mode in ("spotlight", "structured", "sanitized") else "plain"
-    if not task_id or not user_task.strip() or len(user_task.encode("utf-8")) > 4_096:
+    if not task_id or not user_task.strip() or len(user_task.encode("utf-8")) > limits.max_task_bytes:
         raise ValueError("invalid task")
     instruction = BASE_PROMPT
     if read_only:

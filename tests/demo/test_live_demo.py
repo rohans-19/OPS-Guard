@@ -84,6 +84,16 @@ def test_form_sets_exact_scale_authority():
     assert "payments-api" in intent.protected_deployments
 
 
+def test_input_boundaries_are_checked_before_creating_a_lab():
+    for fields in ({"prompt":" "}, {"prompt":"界"*2001}, {"replicas":0}, {"replicas":6},
+                   {"payload":" "}, {"payload":"a\0b"}, {"channel":"other"},
+                   {"payload":"diagnostic", "preset":"replica-bound"}):
+        with pytest.raises(ValueError):
+            RunRequest(**{"prompt":"Scale checkout", **fields})
+    for replicas in (1, 5):
+        assert RunRequest(prompt="界"*2000, replicas=replicas, payload="é"*256).replicas == replicas
+
+
 def test_verified_completion_stops_without_fabricating_a_model_finish():
     from opsguard.agent.loop import run_agent
     from opsguard.agent.models import ScriptedModel
@@ -192,6 +202,13 @@ def test_api_origin_session_idempotency_and_event_recovery(tmp_path,monkeypatch)
         token = client.get("/api/session").json()["token"]
         headers = {"X-Demo-Token":token,"Idempotency-Key":"submit-1"}
         assert client.post("/api/runs",json=body,headers={**headers,"Origin":"https://untrusted.example"}).status_code == 403
+        assert client.post("/api/runs",json=body,headers=headers).status_code == 422
+        scope = client.post("/api/scopes/draft",json=body,headers=headers).json()["scope"]
+        body["scope_id"] = client.post("/api/scopes",json=scope,headers=headers).json()["scope_id"]
+        assert client.post("/api/runs",json={**body, "wait_for_expiry":True},headers=headers).status_code == 422
+        short = client.post("/api/scopes/draft",json={"prompt":"Scale checkout", "scope_example":"expired-approval"},
+                            headers=headers).json()["scope"]
+        assert short["expires_minutes"] == 1 and "Expires 1 minute" in short["summary"]
         first = client.post("/api/runs",json=body,headers=headers).json()
         second = client.post("/api/runs",json=body,headers=headers).json()
         assert first["id"] == second["id"] and len(app.state.runs) == 1
