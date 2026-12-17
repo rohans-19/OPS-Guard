@@ -15,6 +15,7 @@ from typing import Literal
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
+from opsguard.demo.history import history_router
 from opsguard.demo.runtime import (
     DEFAULT_GROQ_MODEL, DEMO_OBJECTS, LiveRun, RunRequest, check_demo_scope,
     demo_draft, demo_groq_key as groq_key,
@@ -303,6 +304,7 @@ def create_app(root: Path | None = None, cluster="opsguard", alert_port=9093):
         return StreamingResponse(iter(["\n".join(json.dumps(e) for e in run.events)+"\n"]),media_type="application/x-ndjson",
             headers={"Content-Disposition":f'attachment; filename="{run.id}.jsonl"'})
 
+    app.include_router(history_router(root, runs))
     dist = root / "demo-ui" / "dist"
     if dist.is_dir():
         app.mount("/",StaticFiles(directory=dist,html=True),name="react")
