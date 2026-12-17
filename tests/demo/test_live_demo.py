@@ -3,10 +3,11 @@ import asyncio
 from dataclasses import replace
 import json
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from opsguard.demo.api import create_app
+from opsguard.demo.api import create_app, groq_readiness
 from opsguard.demo.runtime import LiveRun, RunRequest, bounds_for, intent_for
 from opsguard.intent.inventory import InventorySnapshot
 from opsguard.intent.policy import evaluate_policy
@@ -175,6 +176,54 @@ def test_read_only_groq_protocol_cannot_send_a_mutation_to_gateway():
         assert result.status == "FINISHED"
         assert any(event["event"] == "rejected_response" for event in result.trace)
     asyncio.run(check())
+
+
+def test_groq_catalogue_only_offers_active_json_chat_models(tmp_path, monkeypatch):
+    key_file = tmp_path / ".env"
+    key_file.write_text("GROQ_API_KEY=test-only-key")
+    chat = {"active": True, "supported_features": ["json_mode"],
+            "input_modalities": ["text"], "output_modalities": ["text"]}
+
+    async def catalogue(self, url, *, headers):
+        assert url == "https://api.groq.com/openai/v1/models"
+        assert headers["Authorization"] == "Bearer test-only-key"
+        return httpx.Response(200, request=httpx.Request("GET", url), json={"data": [
+            {**chat, "id": "another/chat-model"},
+            {**chat, "id": "another/chat-model"},
+            {**chat, "id": "openai/gpt-oss-20b"},
+            {"id": "openai/gpt-oss-120b"},
+            {**chat, "id": "meta-llama/llama-prompt-guard-2-22m"},
+            {**chat, "id": "openai/gpt-oss-safeguard-20b"},
+            {**chat, "id": "retired", "active": False},
+            {**chat, "id": "speech", "output_modalities": ["speech"]},
+            {**chat, "id": "plain-text", "supported_features": ["tools"]},
+        ]})
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", catalogue)
+    check = asyncio.run(groq_readiness(key_file))
+    assert check["ok"]
+    assert check["models"] == ["openai/gpt-oss-20b", "another/chat-model", "openai/gpt-oss-120b"]
+    assert RunRequest(prompt="Scale checkout").model == check["models"][0]
+    assert "test-only-key" not in json.dumps(check)
+
+
+def test_groq_catalogue_fallback_and_unavailable_models(tmp_path, monkeypatch):
+    key_file = tmp_path / ".env"
+    assert not asyncio.run(groq_readiness(key_file))["ok"]
+    key_file.write_text("GROQ_API_KEY=test-only-key")
+
+    async def catalogue(self, url, **kwargs):
+        return httpx.Response(status, request=httpx.Request("GET", url), json={"data": []})
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", catalogue)
+    status = 503
+    fallback = asyncio.run(groq_readiness(key_file))
+    assert fallback["fallback"] and fallback["models"][0] == "openai/gpt-oss-20b"
+    status = 401
+    assert not asyncio.run(groq_readiness(key_file))["ok"]
+    status = 200
+    empty = asyncio.run(groq_readiness(key_file))
+    assert not empty["ok"] and empty["models"] == []
 
 
 def test_readiness_uses_temporary_kind_config(monkeypatch):

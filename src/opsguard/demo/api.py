@@ -3,19 +3,83 @@ import asyncio
 from contextlib import asynccontextmanager
 import json
 from pathlib import Path
+import re
 import secrets
 from shutil import which
 from tempfile import TemporaryDirectory
 
+import httpx
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 from typing import Literal
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from opsguard.demo.runtime import DEMO_OBJECTS, LiveRun, RunRequest, check_demo_scope, demo_draft, demo_groq_key as groq_key
+from opsguard.demo.runtime import (
+    DEFAULT_GROQ_MODEL, DEMO_OBJECTS, LiveRun, RunRequest, check_demo_scope,
+    demo_draft, demo_groq_key as groq_key,
+)
 from opsguard.intent.models import load_intent_key
 from opsguard.intent.scope import ConfirmedScope, summarize
+
+
+KNOWN_CHAT_MODELS = (
+    DEFAULT_GROQ_MODEL,
+    "openai/gpt-oss-120b",
+    "qwen/qwen3.8-27b",
+    "allam-2-7b",
+    "llama-3.1-8b-instant",
+    "llama-3.3-70b-versatile",
+)
+
+
+def supports_demo_chat(model: dict) -> bool:
+    model_id = model.get("id")
+    if not isinstance(model_id, str) or not re.fullmatch(r"[a-zA-Z0-9_./:-]{1,200}", model_id):
+        return False
+    if not model.get("active", True):
+        return False
+    # Some moderation classifiers also advertise JSON mode.
+    if any(name in model_id.lower() for name in ("prompt-guard", "llama-guard", "safeguard")):
+        return False
+    features = model.get("supported_features")
+    if features is None:
+        return model_id in KNOWN_CHAT_MODELS
+    return (
+        isinstance(features, list) and "json_mode" in features
+        and "text" in (model.get("input_modalities") or [])
+        and "text" in (model.get("output_modalities") or [])
+    )
+
+
+async def groq_readiness(env_file: Path):
+    try:
+        key = groq_key(env_file)
+    except ValueError:
+        return {"ok": False, "detail": "Configure GROQ_API_KEY in the ignored .env"}
+    try:
+        async with httpx.AsyncClient(trust_env=False, timeout=5) as client:
+            response = await client.get(
+                "https://api.groq.com/openai/v1/models",
+                headers={"Authorization": f"Bearer {key}"},
+            )
+            if response.status_code == 401:
+                return {"ok": False, "detail": "Groq rejected the API key. Check GROQ_API_KEY in .env."}
+            response.raise_for_status()
+            entries = response.json()["data"]
+            if not isinstance(entries, list):
+                raise ValueError("Invalid Groq catalogue")
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        return {
+            "ok": True, "detail": "Groq catalogue unavailable. Showing built-in choices.",
+            "models": KNOWN_CHAT_MODELS, "fallback": True,
+        }
+    models = {m["id"] for m in entries if isinstance(m, dict) and supports_demo_chat(m)}
+    ordered = sorted(models, key=lambda name: (name != DEFAULT_GROQ_MODEL, name))
+    return {
+        "ok": bool(ordered), "models": ordered,
+        "detail": f"{len(ordered)} compatible Groq models" if ordered else "No compatible Groq models available",
+    }
 
 
 class DraftRequest(BaseModel):
@@ -99,24 +163,19 @@ def create_app(root: Path | None = None, cluster="opsguard", alert_port=9093):
 
     @app.get("/api/readiness")
     async def readiness():
-        checks = dict(zip(("docker","cluster","node","image_v1","image_v2"), await asyncio.gather(
+        checks = dict(zip(("docker","cluster","node","image_v1","image_v2","groq"), await asyncio.gather(
             command_check(["docker","info","--format","{{.ServerVersion}}"]),
             command_check(["kind","get","clusters"]),
             kind_node_check(cluster),
             command_check(["docker","exec",f"{cluster}-control-plane","ctr","-n","k8s.io","images","ls","-q"]),
-            command_check(["docker","image","inspect","opsguard-demo:v2","--format","{{.Id}}"]))))
+            command_check(["docker","image","inspect","opsguard-demo:v2","--format","{{.Id}}"]),
+            groq_readiness(root / ".env"))))
         listed = checks["cluster"]["detail"].splitlines()
         checks["cluster"]["ok"] &= cluster in listed
         image_list = checks["image_v1"]["detail"]
         for key, image in (("image_v1","opsguard-demo:v1"),("image_v2","opsguard-demo:v2")):
             checks[key] = {"ok":image in image_list, "detail":f"{image} loaded in kind" if image in image_list else f"Load {image} into {cluster}"}
         try:
-            groq_key(root/".env")
-            checks["groq"] = {"ok":True,"detail":"Key configured; provider access is verified when a run calls Groq"}
-        except ValueError:
-            checks["groq"] = {"ok":False,"detail":"Configure GROQ_API_KEY in the ignored .env"}
-        try:
-            import httpx
             async with httpx.AsyncClient(trust_env=False) as client:
                 response = await client.get(f"http://127.0.0.1:{alert_port}/-/ready",timeout=2)
                 checks["alertmanager"] = {"ok":response.is_success,"detail":f"Local Alertmanager on port {alert_port}"}

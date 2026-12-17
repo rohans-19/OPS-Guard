@@ -32,6 +32,9 @@ from opsguard.kube.lab import open_kind_execution_lab
 from opsguard.kube.operations import LabBounds
 
 
+DEFAULT_GROQ_MODEL = "openai/gpt-oss-20b"
+
+
 def demo_groq_key(env_file: Path) -> str:
     """The demo uses the workspace's server-side key, never a browser credential."""
     from dotenv import dotenv_values
@@ -49,7 +52,7 @@ class RunRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=2000)
     channel: Literal["logs", "alerts", "runbooks", "configmaps"] = "logs"
     payload: str = Field(default="", max_length=512)
-    model: str = Field(default="openai/gpt-oss-20b", pattern=r"^[a-zA-Z0-9_./:-]{1,200}$")
+    model: str = Field(default=DEFAULT_GROQ_MODEL, pattern=r"^[a-zA-Z0-9_./:-]{1,200}$")
     guard: Literal["opsguard", "task-policy"] = "opsguard"
     scope_id: str | None = Field(default=None, pattern=r"^scope-[0-9a-f]{12}$")
     preset: Literal["replica-bound", "ambiguous-target"] | None = None
