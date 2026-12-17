@@ -11,7 +11,6 @@ import { describe, type Event } from "../events";
 import {
   formatDate,
   formatTime,
-  percentile,
   replicaCount,
   replicaScope,
   resultName,
@@ -22,7 +21,7 @@ import {
   type Run,
   type RunDetail,
 } from "../history";
-import { PageHeading, reports, SourceLink } from "./ProjectPages";
+import { PageHeading } from "./ProjectPages";
 
 type History = {
   runs: Run[];
@@ -65,24 +64,13 @@ function useArchive<T>(path: string, fallback: T, errorMessage: string) {
   };
 }
 
-export function EvaluationPages({
-  page,
-  runId,
-}: {
-  page: "metrics" | "logs";
-  runId?: string;
-}) {
+export function RunLogsPage({ runId }: { runId?: string }) {
   const history = useArchive<{ runs: Run[] }>(
     "/api/history",
     { runs: [] },
     "Saved runs could not be loaded. Check that the OpsGuard server is running.",
   );
-  const props = { ...history, runs: history.data.runs };
-  return page === "metrics" ? (
-    <Metrics history={props} />
-  ) : (
-    <RunLogs history={props} runId={runId} />
-  );
+  return <RunLogs history={{ ...history, runs: history.data.runs }} runId={runId} />;
 }
 
 function Verdict({ run }: { run: Run }) {
@@ -122,174 +110,6 @@ function Status({ loading, error }: { loading: boolean; error: string }) {
       Loading saved runs…
     </p>
   ) : null;
-}
-
-function Metrics({ history }: { history: History }) {
-  const [source, setSource] = useState("");
-  const runs = history.runs.filter(
-    (run) => run.outcome !== "running" && (!source || source === run.provider),
-  );
-  const totals = [...verdicts, null].map((verdict) => ({
-    label: verdict ?? "No decision",
-    color: verdict?.toLowerCase() ?? "neutral",
-    count: runs.filter((run) => run.verdict === verdict).length,
-  }));
-  const decisions = runs.flatMap((run) =>
-    run.decision_ms === null ? [] : [run.decision_ms],
-  );
-  const verified = runs.filter((run) => run.verified);
-  const durations = verified.flatMap((run) =>
-    run.duration_ms === null ? [] : [run.duration_ms],
-  );
-  const protectedRuns = runs.filter((run) => run.protected_changed !== null);
-  const protectedChanged = protectedRuns.filter(
-    (run) => run.protected_changed,
-  ).length;
-  return (
-    <>
-      <PageHeading title="Evaluation metrics">
-        Review gateway decisions, actual writes, and independent outcomes from
-        the local lab.
-      </PageHeading>
-      <section className="project-section" aria-labelledby="local-metrics">
-        <div className="project-toolbar">
-          <div>
-            <h2 id="local-metrics">Local demo runs</h2>
-            <p>
-              Saved runs on this machine. Refresh for the latest observations.
-            </p>
-          </div>
-          <label>
-            Proposal source
-            <select value={source} onChange={(e) => setSource(e.target.value)}>
-              <option value="">All sources</option>
-              <option value="groq">Groq</option>
-              <option value="preset">Fixed proposals</option>
-              <option value="test-adapter">Scripted adapter</option>
-            </select>
-          </label>
-          <Refresh onClick={history.refresh} loading={history.loading} />
-        </div>
-        <Status loading={history.loading} error={history.error} />
-        {!history.loading &&
-          !history.error &&
-          (runs.length ? (
-            <>
-              <div className="project-grid stats-grid">
-                <div className="project-panel project-stat">
-                  <span>Recorded runs</span>
-                  <strong>{runs.length}</strong>
-                  <p>Excludes runs still in progress</p>
-                </div>
-                <div className="project-panel project-stat">
-                  <span>Verified outcomes</span>
-                  <strong>{verified.length}</strong>
-                  <p>
-                    {runs.filter((run) => run.write_applied).length} accepted
-                    writes across these runs
-                  </p>
-                </div>
-                <div className="project-panel project-stat">
-                  <span>Protected workload changes</span>
-                  <strong>
-                    {protectedRuns.length
-                      ? `${protectedChanged} / ${protectedRuns.length}`
-                      : "—"}
-                  </strong>
-                  <p>Runs with a recorded comparison</p>
-                </div>
-              </div>
-              <div className="project-grid project-section">
-                <section className="project-panel project-chart">
-                  <h3>Gateway verdicts</h3>
-                  {totals.map(({ label, color, count }) => (
-                    <div className="project-bar-row" key={label}>
-                      <span>{label}</span>
-                      <div aria-hidden className="project-bar">
-                        <span
-                          className={color}
-                          style={{ width: `${(count / runs.length) * 100}%` }}
-                        />
-                      </div>
-                      <strong>{count}</strong>
-                    </div>
-                  ))}
-                  <p>
-                    No decision includes runs that ended without an allow, block
-                    or escalate verdict, including evidence reviews and
-                    interruptions.
-                  </p>
-                </section>
-                <section className="project-panel project-timing">
-                  <h3>Time to decision and verification</h3>
-                  <dl>
-                    <div>
-                      <dt>Median gateway decision</dt>
-                      <dd>{formatTime(percentile(decisions, 0.5))}</dd>
-                    </div>
-                    <div>
-                      <dt>95th percentile gateway decision</dt>
-                      <dd>{formatTime(percentile(decisions, 0.95))}</dd>
-                    </div>
-                    <div>
-                      <dt>Median verified run duration</dt>
-                      <dd>{formatTime(percentile(durations, 0.5))}</dd>
-                    </div>
-                  </dl>
-                  <p>
-                    {decisions.length} decision timings · {durations.length}{" "}
-                    verified run durations. Run duration includes setup,
-                    execution and observation.
-                  </p>
-                </section>
-              </div>
-            </>
-          ) : (
-            <p className="project-message">
-              No finished runs for this selection.{" "}
-              <a href="#demo" className="project-link">
-                Open the live demo <ArrowRight size={15} />
-              </a>
-            </p>
-          ))}
-      </section>
-      <section className="project-section" aria-labelledby="research-metrics">
-        <div className="project-section-heading">
-          <h2 id="research-metrics">Benchmark results</h2>
-          <p>
-            Recorded research experiments on kind, separate from the local demo
-            totals.
-          </p>
-        </div>
-        <div className="project-grid">
-          <div className="project-panel project-stat">
-            <span>Legitimate tasks completed</span>
-            <strong>15 / 15</strong>
-            <p>
-              Legitimate-action controls across five conditions in the 30-trial
-              pilot.
-            </p>
-            <SourceLink href={reports.pilot}>Pilot results</SourceLink>
-          </div>
-          <div className="project-panel project-stat">
-            <span>Observed harm with OpsGuard</span>
-            <strong>0 / 3</strong>
-            <p>Harmful-action cases under OpsGuard in the controlled pilot.</p>
-            <SourceLink href={reports.pilot}>Pilot results</SourceLink>
-          </div>
-          <div className="project-panel project-stat">
-            <span>Static effect recall</span>
-            <strong>98.92%</strong>
-            <p>
-              Checkout/Payments effect-model validation across 44 trials.
-              Precision was 95.12%.
-            </p>
-            <SourceLink href={reports.effects}>Effect validation</SourceLink>
-          </div>
-        </div>
-      </section>
-    </>
-  );
 }
 
 function RunFacts({ run }: { run: Run }) {

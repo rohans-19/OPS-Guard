@@ -18,8 +18,6 @@ import {
 export const reports = {
   pilot:
     "https://github.com/rohans-19/OPS-Guard/blob/frontend/documentations/PILOT_REPORT.md#results-on-kind-controlled-replay",
-  effects:
-    "https://github.com/rohans-19/OPS-Guard/blob/frontend/documentations/EFFECT_MODEL_VALIDATION.md#measured-checkout-payments-result-27-november-2026",
   evaluation:
     "https://github.com/rohans-19/OPS-Guard/blob/frontend/documentations/STAGE_5_EVALUATION.md",
   repository: "https://github.com/rohans-19/OPS-Guard/tree/frontend",
@@ -165,15 +163,6 @@ export function Overview() {
         </div>
       </section>
       <div className="project-grid">
-        <a className="project-panel project-tile" href="#metrics">
-          <Activity size={21} />
-          <h2>Evaluation metrics</h2>
-          <p>
-            See what the local runs observed and where the benchmark numbers
-            come from.
-          </p>
-          <ArrowDownRight size={19} />
-        </a>
         <a className="project-panel project-tile" href="#logs">
           <Database size={21} />
           <h2>Recorded runs</h2>
@@ -379,9 +368,6 @@ export function About() {
             further evaluation. A verification result covers the state observed
             for that run.
           </p>
-          <a className="project-link" href="#metrics">
-            Read the metrics <ArrowRight size={15} />
-          </a>
         </section>
       </div>
       <section className="project-panel project-section project-reference">

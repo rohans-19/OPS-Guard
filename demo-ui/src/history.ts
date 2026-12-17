@@ -108,14 +108,3 @@ export function writeStatus(run: Run) {
   if (run.write_sent) return "Sent";
   return run.write_sent === false ? "No write sent" : "—";
 }
-
-export function percentile(values: number[], fraction: number) {
-  if (!values.length) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const position = (sorted.length - 1) * fraction;
-  const lower = Math.floor(position);
-  return (
-    sorted[lower] +
-    (sorted[Math.ceil(position)] - sorted[lower]) * (position - lower)
-  );
-}

@@ -2,13 +2,12 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import {
   Activity,
   BookOpen,
-  ChartNoAxesCombined,
   FileText,
   LayoutDashboard,
   Play,
   Shield,
 } from "lucide-react";
-import { EvaluationPages } from "./components/EvaluationPages";
+import { RunLogsPage } from "./components/EvaluationPages";
 import { About, HowToUse, Overview } from "./components/ProjectPages";
 
 const LiveDemo = lazy(() => import("./App"));
@@ -16,7 +15,6 @@ const LiveDemo = lazy(() => import("./App"));
 const navigation = [
   { page: "overview", label: "Overview", icon: LayoutDashboard },
   { page: "demo", label: "Live Demo", icon: Play },
-  { page: "metrics", label: "Metrics", icon: ChartNoAxesCombined },
   { page: "logs", label: "Run Logs", icon: FileText },
   { page: "how-to-use", label: "How to Use", icon: BookOpen },
   { page: "about", label: "About", icon: Activity },
@@ -90,9 +88,7 @@ export default function ProjectShell() {
       {page !== "demo" && (
         <main className="project-main">
           {page === "overview" && <Overview />}
-          {(page === "metrics" || page === "logs") && (
-            <EvaluationPages page={page} runId={runId} />
-          )}
+          {page === "logs" && <RunLogsPage runId={runId} />}
           {page === "how-to-use" && <HowToUse />}
           {page === "about" && <About />}
         </main>
