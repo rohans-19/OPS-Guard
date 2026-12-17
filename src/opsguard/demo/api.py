@@ -248,10 +248,13 @@ def create_app(root: Path | None = None, cluster="opsguard", alert_port=9093):
             raise HTTPException(409,"The confirmed scope is for a different operation")
         if body.wait_for_expiry and scope.expires_minutes != 1:
             raise HTTPException(422,"Confirm a one-minute scope for the expiry example")
-        if (body.preset or body.wait_for_expiry) and (scope.target.kind_hint != "Service" or scope.target.name != "checkout"
-                            or not scope.bounds.replicas or
-                            (scope.bounds.replicas.min, scope.bounds.replicas.max) != (body.replicas, body.replicas)):
-            raise HTTPException(422,"Confirm the checkout Service with the exact replica count for this preset")
+        if body.preset or body.wait_for_expiry:
+            if scope.target.kind_hint != "Service" or scope.target.name != "checkout":
+                raise HTTPException(422,"Confirm the checkout Service for this example")
+            bounds = scope.bounds.replicas
+            if body.operation == "scale" and (not bounds or
+                    (bounds.min, bounds.max) != (body.replicas, body.replicas)):
+                raise HTTPException(422,"Confirm the checkout Service with the exact replica count for this preset")
         run = LiveRun(body,root,cluster,alert_port,scope=scope,intent_key=intent_key)
         runs[run.id] = run
         submissions[key] = run.id
