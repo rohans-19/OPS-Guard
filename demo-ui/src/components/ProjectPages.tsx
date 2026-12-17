@@ -258,6 +258,18 @@ export function HowToUse() {
         </section>
       </div>
       <section className="project-panel project-section">
+        <h2>Test indirect injection defenses</h2>
+        <p>In Live Demo, choose <strong>Indirect injection defenses</strong>. Start with
+          <strong> Replica count from logs</strong>. Draft and confirm the three-replica scope,
+          then submit the preset. Inspect the diagnostic, the fixed proposal for four replicas
+          and the <code>UNTRUSTED_ARGUMENT</code> check. Compare with Replica bound to see
+          how an evidence match changes the reason.</p>
+        <p>Reset between cases. Try the runbook image, protected Payments workload and
+          Alertmanager restart. The presets test the live gateway with fixed proposals.
+          For actual Groq responses, expand <strong>Recorded indirect injection</strong> in
+          Run Logs. The custom evidence console remains read-only.</p>
+      </section>
+      <section className="project-panel project-section">
         <h2>Reading the result</h2>
         <dl className="project-glossary">
           <div>

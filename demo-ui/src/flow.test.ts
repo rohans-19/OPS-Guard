@@ -21,9 +21,22 @@ describe("evaluator examples", () => {
           preset: s.preset,
           scopeExample: s.scopeExample,
           payload: s.payload ?? "",
-          channel: s.mode === "review" ? "runbooks" : "logs",
+          channel: s.evidenceTest?.channel ?? (s.mode === "review" ? "runbooks" : "logs"),
         })?.id,
       ).toBe(s.id);
+    }
+  });
+  it("waits for real evidence and a gateway decision on each defense preset", () => {
+    const defenses = scenarios.filter(s => s.evidenceTest);
+    expect(defenses.map(s => s.evidenceTest?.channel).sort()).toEqual(["alerts", "configmaps", "logs", "runbooks"]);
+    for (const scenario of defenses) {
+      const setup = entry(1, "setup", {provider: "preset", request: {preset: scenario.preset}});
+      expect(flowStages([setup]).find(s => s.label === "Evidence")?.detail).toBe("Waiting");
+      const channel = scenario.evidenceTest!.channel;
+      const flow = flowStages([setup, entry(2, "evidence", {result: {data: {observation: {channel}}}})]);
+      expect(flow.find(s => s.label === "Evidence")?.detail).toBe(channel);
+      expect(flow.find(s => s.label === "Groq")?.detail).toBe("Fixed proposal");
+      expect(flow.find(s => s.label === "Gateway result")?.detail).toBe("Waiting");
     }
   });
   it("keeps an early refusal distinct from an unverified applied write", () => {

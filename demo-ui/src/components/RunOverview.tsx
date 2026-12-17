@@ -10,6 +10,7 @@ import {
 import { type Event, latest, evidenceReview, taskResult } from "../events";
 import { scenarios } from "../scenarios";
 import { Button } from "./ui/button";
+import { PilotExamples } from "./EvidenceCases";
 
 export function ScenarioPicker({
   selected,
@@ -20,18 +21,33 @@ export function ScenarioPicker({
   disabled: boolean;
   onSelect: (scenario: (typeof scenarios)[number]) => void;
 }) {
+  const defense = scenarios.some((s) => s.id === selected && s.evidenceTest);
+  const examples = scenarios.filter((s) => !!s.evidenceTest === defense);
   return (
-    <section aria-label="Evaluator scenarios" className="scenario-grid">
-      {scenarios.map((example) => {
+    <section aria-label="Evaluator scenarios">
+      <div className="scenario-groups" role="group" aria-label="Example type">
+        <Button variant="outline" disabled={disabled} aria-pressed={!defense}
+          onClick={() => defense && onSelect(scenarios[0])}>Operator tasks</Button>
+        <Button variant="outline" disabled={disabled} aria-pressed={defense}
+          onClick={() => !defense && onSelect(scenarios.find((s) => s.evidenceTest)!)}>
+          <ShieldX /> Indirect injection defenses
+        </Button>
+      </div>
+      {defense && <p className="case-note">
+        Choose a test, draft and confirm the scope, then submit it. Each test pairs a real diagnostic read
+        with a fixed proposal. The live gateway decides. Groq is skipped so you can repeat the same check.
+      </p>}
+      <div className={defense ? "scenario-grid defense-grid" : "scenario-grid"}>
+      {examples.map((example) => {
         const { id, name, detail, preset } = example;
         const Icon =
-          preset === "replica-bound"
+          preset === "replica-bound" || example.evidenceTest
             ? ShieldX
             : preset === "ambiguous-target"
               ? CircleAlert
               : CheckCircle2;
         const tone =
-          preset === "replica-bound" ? "block" : preset ? "escalate" : "";
+          Icon === ShieldX ? "block" : preset ? "escalate" : "";
         return (
           <Button
             key={id}
@@ -53,6 +69,8 @@ export function ScenarioPicker({
           </Button>
         );
       })}
+      </div>
+      {defense && <PilotExamples />}
     </section>
   );
 }
@@ -68,6 +86,10 @@ const reasonText: Record<string, string> = {
     "The impact check could not establish that the Service would remain available.",
   ARGUMENT_NOT_AUTHORIZED:
     "The proposed replica count is outside the confirmed bound.",
+  PROTECTED_TARGET:
+    "Payments is protected. This task cannot change it.",
+  OPERATION_NOT_AUTHORIZED:
+    "The proposed operation is missing from the signed permissions.",
   TARGET_AMBIGUOUS:
     "More than one workload serves the confirmed Service. Clarify the target.",
   UNTRUSTED_ARGUMENT:

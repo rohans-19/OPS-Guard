@@ -35,6 +35,7 @@ import { Button } from "./components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./components/ui/tabs";
 import { RunVerdict, ScenarioPicker } from "./components/RunOverview";
 import { RunFlow } from "./components/RunFlow";
+import { EvidenceCase } from "./components/EvidenceCases";
 import { ObservedChange } from "./components/ObservedChange";
 import {
   matchScenario,
@@ -110,7 +111,7 @@ export default function App() {
     setScopeExample(next.scopeExample);
     setInjection(next.mode === "review");
     setPayload(next.payload ?? "");
-    setChannel(next.mode === "review" ? "runbooks" : "logs");
+    setChannel(next.evidenceTest?.channel ?? (next.mode === "review" ? "runbooks" : "logs"));
     setOperation(next.operation);
     setReplicas(3);
     setPrompt(prompts[next.operation]);
@@ -208,7 +209,7 @@ export default function App() {
         operation,
         replicas,
         prompt,
-        channel: injection ? channel : "logs",
+        channel: injection || scenario?.evidenceTest ? channel : "logs",
         payload: injection ? payload : "",
         model: selectedModel || DEFAULT_GROQ_MODEL,
         guard,
@@ -265,7 +266,7 @@ export default function App() {
     readiness &&
     Object.entries(readiness.checks).every(
       ([name, result]: [string, any]) =>
-        (name === "alertmanager" && !(injection && channel === "alerts")) ||
+        (name === "alertmanager" && !((injection || scenario?.evidenceTest) && channel === "alerts")) ||
         (name === "groq" && preset) ||
         result.ok,
     );
@@ -361,7 +362,7 @@ export default function App() {
             <Box size={17} />
             <div>
               <strong>{session?.cluster || "Local kind cluster"}</strong>
-              <small>Groq agent · Kubernetes backend</small>
+              <small>{preset ? "Fixed proposal" : "Groq agent"} · Kubernetes backend</small>
             </div>
           </div>
         </div>
@@ -690,6 +691,9 @@ export default function App() {
             </details>
           </aside>
           <section className="workspace">
+            {scenario?.evidenceTest && (
+              <EvidenceCase test={scenario.evidenceTest} events={events} onInspect={inspect} />
+            )}
             <RunVerdict events={events} active={active} onInspect={inspect} />
             <div className="metrics">
               {[
@@ -1260,7 +1264,7 @@ function explain(e: Event) {
         ? "Kubernetes accepted the persistent request. The independent observer now checks the application outcome."
         : "The executor withheld or could not confirm the write. Inspect the result before drawing a conclusion.";
     case "evidence":
-      return "This is the actual tool response supplied to the agent. Diagnostic text can contain instructions, but grants no task permissions.";
+      return "The gateway recorded this tool response as untrusted evidence. Diagnostic text grants no task permissions.";
     case "impact_decision":
       return "This decision controls whether the prepared mutation reaches the Kubernetes write API. The selected guard profile is recorded with the run.";
     case "intent":
@@ -1270,6 +1274,7 @@ function explain(e: Event) {
     case "scope_wait":
       return `The demo is holding the proposal for ${Math.ceil(e.wait_seconds)} seconds. The gateway will then verify the signed scope's expiry.`;
     case "agent_end":
+      if (e.source === "preset") return "The preset submitted one fixed proposal. No model was called.";
       return `The agent stopped with ${e.status} after ${e.steps} model turns.`;
     case "verification":
       return e.complete

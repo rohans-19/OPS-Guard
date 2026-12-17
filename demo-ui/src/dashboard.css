@@ -49,6 +49,102 @@ h4 {
 .flow-card {
   margin-bottom: 15px;
 }
+.scenario-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.scenario-groups [aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.scenario-grid.defense-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 12px;
+}
+.evidence-case, .pilot-examples {
+  padding: 15px 18px;
+  margin-bottom: 15px;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 10px;
+}
+.case-note, .evidence-case p, .pilot-examples p, .pilot-examples small {
+  color: var(--mute);
+  line-height: 1.55;
+  margin: 6px 0 10px;
+}
+.pilot-examples summary, .pilot-examples a {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.pilot-examples svg, .case-steps svg {
+  display: inline;
+  vertical-align: middle;
+}
+.pilot-examples[open] > summary {
+  margin-bottom: 12px;
+}
+.pilot-examples article > strong {
+  display: block;
+  margin-top: 12px;
+  color: var(--escalate);
+}
+.pilot-examples pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.case-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.case-steps > :is(button, article) {
+  min-width: 0;
+  text-align: left;
+  background: var(--well);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  padding: 12px;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.case-steps button {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+}
+.case-steps button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.case-steps button:enabled:is(:hover, :focus-visible) {
+  border-color: var(--accent);
+}
+.case-steps button span {
+  color: var(--mute);
+  white-space: pre-wrap;
+  max-height: 6em;
+  overflow: auto;
+}
+@media (max-width: 1150px) {
+  .scenario-grid.defense-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 850px) {
+  .case-steps { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .scenario-grid.defense-grid { grid-template-columns: minmax(0, 1fr); }
+}
 .run-toolbar {
   display: flex;
   align-items: center;

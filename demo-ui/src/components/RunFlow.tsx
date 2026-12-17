@@ -1,11 +1,15 @@
 import { ArrowUpRight } from "lucide-react";
 import { type Event, latest, evidenceReview, taskResult } from "../events";
+import { scenarios } from "../scenarios";
 
 /** Every selectable stage links to a recorded event, including withheld writes. */
 export function flowStages(events: Event[]) {
   const setup = latest(events, "setup");
   const readOnly = setup?.read_only;
   const fixed = setup?.provider === "preset";
+  const usesEvidence = fixed && scenarios.some(
+    (s) => s.preset === setup?.request?.preset && s.evidenceTest,
+  );
   const ended = latest(events, "outcome") ?? latest(events, "error");
   const read = latest(events, "evidence");
   const model = latest(events, "model");
@@ -57,7 +61,7 @@ export function flowStages(events: Event[]) {
       "Evidence",
       read,
       read?.result?.data?.observation?.channel || read?.result?.reason,
-      fixed ? "Fixed case skips evidence" : undefined,
+      fixed && !usesEvidence ? "Fixed case skips evidence" : undefined,
     ),
     step(
       "Groq",

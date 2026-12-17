@@ -1,5 +1,5 @@
 import type { Event } from "./events";
-import { operations, type Operation } from "./scenarios";
+import { operations, scenarios, type Operation } from "./scenarios";
 
 export const verdicts = ["ALLOW", "BLOCK", "ESCALATE"] as const;
 type Verdict = (typeof verdicts)[number];
@@ -46,8 +46,8 @@ export type Run = {
 export type RunDetail = { run: Run; events: Event[] };
 
 export function runName(run: Run) {
-  if (run.preset === "replica-bound") return "Replica bound";
-  if (run.preset === "ambiguous-target") return "Ambiguous target";
+  const preset = run.preset && scenarios.find((s) => s.preset === run.preset);
+  if (preset) return preset.name;
   if (run.read_only) return "Evidence review";
   return run.operation
     ? (operations[run.operation] ?? run.operation)

@@ -22,6 +22,7 @@ import {
   type RunDetail,
 } from "../history";
 import { PageHeading } from "./ProjectPages";
+import { PilotExamples } from "./EvidenceCases";
 
 type History = {
   runs: Run[];
@@ -338,6 +339,7 @@ function RunLogs({ history, runId }: { history: History; runId?: string }) {
         Find a saved demo run and trace what happened from signed scope to
         observed outcome.
       </PageHeading>
+      <PilotExamples />
       <section className="project-panel">
         <div className="project-toolbar project-log-toolbar">
           <label className="project-search">
