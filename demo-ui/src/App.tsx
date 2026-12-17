@@ -46,6 +46,7 @@ import {
 } from "./scenarios";
 
 const ReplicaChart = lazy(() => import("./components/ReplicaChart"));
+const DEFAULT_GROQ_MODEL = "openai/gpt-oss-20b";
 
 const json = (value: any) => JSON.stringify(value, null, 2);
 function Badge({ value }: { value: any }) {
@@ -79,7 +80,7 @@ export default function App() {
   const [channel, setChannel] = useState("logs");
   const [payload, setPayload] = useState("");
   const [injection, setInjection] = useState(false);
-  const [model, setModel] = useState("openai/gpt-oss-20b");
+  const [model, setModel] = useState(DEFAULT_GROQ_MODEL);
   const [fixedPreset, setFixedPreset] = useState<string | null>(null);
   const [scopeExample, setScopeExample] = useState<ScopeExample>();
   const [theme, setTheme] = useState(() =>
@@ -95,6 +96,11 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [connected, setConnected] = useState(false);
   const timelineRef = useRef<HTMLDivElement>(null);
+  const groq = readiness?.checks.groq;
+  const models: string[] = groq?.models ?? [DEFAULT_GROQ_MODEL];
+  // Keep the actual model visible when inspecting a run from an older catalogue.
+  const selectedModel =
+    runId || models.includes(model) ? model : (models[0] ?? "");
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem("opsguard-theme", theme);
@@ -204,7 +210,7 @@ export default function App() {
         prompt,
         channel: injection ? channel : "logs",
         payload: injection ? payload : "",
-        model,
+        model: selectedModel || DEFAULT_GROQ_MODEL,
         guard,
         scope_id: scopeId,
         preset: injection ? null : fixedPreset,
@@ -212,6 +218,7 @@ export default function App() {
       });
       setEvents([]);
       setSelected(null);
+      setModel(selectedModel);
       setRunId(data.id);
     } catch (e) {
       setError(String(e));
@@ -225,6 +232,7 @@ export default function App() {
       await mutate(`/api/runs/${runId}/${action}`);
       if (action === "reset") {
         setRunId(null);
+        setModel(DEFAULT_GROQ_MODEL);
         setScopeId(null);
         setEvents([]);
         setSelected(null);
@@ -504,12 +512,29 @@ export default function App() {
             {!preset && (
               <label>
                 Groq model
-                <input
-                  disabled={!!runId}
-                  value={model}
+                <select
+                  disabled={!!runId || busy || !models.length}
+                  value={selectedModel}
                   onChange={(e) => setModel(e.target.value)}
-                />
+                >
+                  {runId && !models.includes(model) && (
+                    <option value={model}>{model}</option>
+                  )}
+                  {!runId && !models.length && (
+                    <option value="">No compatible models available</option>
+                  )}
+                  {models.map((id) => (
+                    <option key={id} value={id}>
+                      {id}
+                    </option>
+                  ))}
+                </select>
               </label>
+            )}
+            {!preset && !runId && groq?.fallback && (
+              <p className="field-help">
+                Showing built-in models. Refresh readiness to check availability.
+              </p>
             )}
             {!preset && !injection && (
               <>
